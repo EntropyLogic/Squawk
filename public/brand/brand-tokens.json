@@ -1,0 +1,18 @@
+{
+  "name": "Squawk",
+  "tagline": "Open-source radio programming. Reimagined.",
+  "colors": {
+    "ink": "#0B1F2A",
+    "teal": "#00B3B8",
+    "parrotGreen": "#22C55E",
+    "amber": "#FBBF24",
+    "coral": "#FF5A3C",
+    "cloud": "#F7F8F5"
+  },
+  "fonts": {
+    "display": "Space Grotesk, Inter Display, sans-serif",
+    "interface": "Inter, sans-serif",
+    "data": "IBM Plex Mono, monospace"
+  },
+  "license_note": "These newly created brand illustrations are separate from the CHIRP upstream GPLv3 code; preserve upstream license and notices when distributing derivative software."
+}

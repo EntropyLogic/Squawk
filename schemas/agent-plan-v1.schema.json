@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://squawk.local/schemas/agent-plan-v1.schema.json",
+  "title": "Untrusted Squawk model proposal envelope",
+  "description": "Phase 3 starting interface. A policy engine must validate every action and revalidate before execution; no hardware write action is included.",
+  "type": "object", "additionalProperties": false,
+  "required": ["schemaVersion", "summary", "actions"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "summary": { "type": "string", "maxLength": 250 },
+    "actions": { "type": "array", "maxItems": 20, "items": { "oneOf": [
+      {"type":"object","additionalProperties":false,"required":["type","name"],"properties":{"type":{"const":"propose_rename_profile"},"name":{"type":"string","minLength":1,"maxLength":70}}},
+      {"type":"object","additionalProperties":false,"required":["type","name"],"properties":{"type":{"const":"propose_create_zone"},"name":{"type":"string","minLength":1,"maxLength":70}}},
+      {"type":"object","additionalProperties":false,"required":["type","name","rxMHz"],"properties":{"type":{"const":"propose_add_rx_channel"},"name":{"type":"string","minLength":1,"maxLength":32},"rxMHz":{"type":"number","exclusiveMinimum":0,"maximum":6000}}}
+    ] } }
+  }
+}

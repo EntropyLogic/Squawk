@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "sample-only",
+  "name": "Example listening profile",
+  "revision": 1,
+  "targetRadioModel": null,
+  "channels": [
+    {"id":"rx1","name":"2m call (receive)","rxMHz":146.52,"txMHz":null,"mode":"FM","source":"manual"},
+    {"id":"rx2","name":"NOAA weather receive","rxMHz":162.55,"txMHz":null,"mode":"NFM","source":"manual"}
+  ],
+  "contacts": [],
+  "zones": [{"id":"z1","name":"Listening","channelIds":["rx1","rx2"]}],
+  "updatedAt": "2026-11-19T00:00:00Z"
+}

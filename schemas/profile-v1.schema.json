@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://squawk.local/schemas/profile-v1.schema.json",
+  "title": "Squawk portable radio profile v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "name", "revision", "targetRadioModel", "channels", "contacts", "zones", "updatedAt"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 70 },
+    "revision": { "type": "integer", "minimum": 1 },
+    "targetRadioModel": { "type": ["string", "null"] },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "channels": { "type": "array", "items": { "$ref": "#/$defs/channel" } },
+    "contacts": { "type": "array", "items": { "$ref": "#/$defs/contact" } },
+    "zones": { "type": "array", "items": { "$ref": "#/$defs/zone" } }
+  },
+  "$defs": {
+    "channel": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "rxMHz", "txMHz", "mode", "source"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "rxMHz": { "type": "number", "exclusiveMinimum": 0, "maximum": 6000 },
+        "txMHz": { "type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 6000 },
+        "mode": { "enum": ["FM", "NFM", "AM", "DMR", "M17"] },
+        "toneHz": { "type": "number", "exclusiveMinimum": 0 },
+        "colorCode": { "type": "integer", "minimum": 0, "maximum": 15 },
+        "timeSlot": { "enum": [1, 2] },
+        "contactId": { "type": "string" },
+        "source": { "enum": ["manual", "import", "agent-draft"] }
+      }
+    },
+    "contact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "dmrId", "kind"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "dmrId": { "type": "integer", "minimum": 1, "maximum": 16777215 },
+        "kind": { "enum": ["group", "private"] }
+      }
+    },
+    "zone": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "channelIds"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "channelIds": { "type": "array", "uniqueItems": true, "items": { "type": "string" } }
+      }
+    }
+  }
+}

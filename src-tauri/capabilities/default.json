@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Minimal privileges for Phase 0 shell; no shell, filesystem or USB permissions granted.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
