@@ -1,0 +1,24 @@
+{
+  "$comment": "SHA-256 of the approved Squawk parrot brand SVGs, generated from the approved squawk-brand-assets folder on 2026-11-19. tests/reachability.test.ts fails if any file in public/brand differs. Do not regenerate to make a test pass: brand changes need explicit approval.",
+  "files": {
+    "brand-tokens.json": "ae351094f3ae10d0190083e090aba37d8b9c4d0d5ffc241d0735934fbb7f3d05",
+    "squawk-app-icon-dark.svg": "6bea44da169115b11d11062d877f7f3210a14c1c896bff619830d22eb97bea2f",
+    "squawk-app-icon-light.svg": "44a8531e81844baf6b27a0b4d96577f7592955590eb73763b48add812de450de",
+    "squawk-favicon.svg": "8173d71837640fc6b802aef20fdb429cd22a50dd9d66566b08fde2d8b0e9da8e",
+    "squawk-logo-horizontal-white-type.svg": "ced2d3f4612337c87d3d7da2f5f69de487bd182cc861baa1335f0b1369c80f50",
+    "squawk-logo-horizontal.svg": "81c36a4f63c777df58c02f2e7fb8461698953424e30145227bd687cf3e5b0bd6",
+    "squawk-logo-mono-ink.svg": "1a806f53b8ddd1fc89ddeb699e11851f1f76a2ab972117698470a0d0922df1eb",
+    "squawk-logo-mono-white.svg": "659a3fa040407ca9ab9b51e3e5142e730523554f4ab1a8cb2a4d11640ff61979",
+    "squawk-logo-stacked.svg": "a64ddf63f1ef72226ec122f035adbcde765334a25468456786c5415e616a754d",
+    "squawk-parrot-flat.svg": "d7d33d5a54297a8c080754599ab0fdfcd63689bd36a1ac717981df3af2f2cfcd",
+    "squawk-parrot-full-color.svg": "e5f5fadd92f004033b9b99e00d4222d03a5403d9d50e3d430a3a6ab3f203ae44",
+    "squawk-parrot-mono-ink.svg": "6c9048ba66ec098e7aac17a1dec11829e10316d2c01938900e0465b65afe44bb",
+    "squawk-parrot-mono-white.svg": "a9f9ccc0a04799af4b85199349cc1e92ece076ed4882bf8b3e5c6306fbd00175",
+    "squawk-ui-channels.svg": "61fb00bf6ecabab7d37e7102de6467f5e37d439adecf3dd6d07bebd7823df880",
+    "squawk-ui-compatibility.svg": "5947b441a0d1b26292791032c11f4f7770c6a9fb0213a25b317a8b3453998e8e",
+    "squawk-ui-profiles.svg": "e240854fde76adf1f7c4c1e0fe3f78ec15bc8166d3173c5f55c6687a293fd6d7",
+    "squawk-ui-radio.svg": "32d650b85d4330ba4efbc235236fa9b3651c076eb491711186d7ed3449cd9b9a",
+    "squawk-ui-signal.svg": "40f92fbfd3722fcff9a2b2ffc988fa99f894430413a593fec6f00d539ee5009f",
+    "squawk-ui-usb.svg": "899b6a4312fa0dfd933c3ffd7529425ced267a06d3c452693220f351b4a17d8f"
+  }
+}

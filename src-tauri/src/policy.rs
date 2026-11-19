@@ -63,6 +63,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::assertions_on_constants)] // intentional: pins the compile-time switch
     fn every_guarded_operation_is_denied() {
         assert!(!HARDWARE_WRITES_ENABLED);
         for op in GuardedOperation::ALL {

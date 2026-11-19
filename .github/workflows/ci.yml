@@ -15,4 +15,19 @@ jobs:
       - run: npm run check
       - run: npm run test
       - run: npm run build
-      - run: python3 -m unittest discover -s adapters -p 'test_*.py'
+      - run: python3 -m unittest discover -s adapters -p "test_*.py"
+  core:
+    # Rust core: SQLite store, profile validator, adapter supervisor (tests spawn
+    # the Python protocol simulator; no hardware). macOS first per AGENTS.md;
+    # a Linux job needs WebKitGTK dev packages and is planned for Phase 1.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
