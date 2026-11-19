@@ -1,19 +1,33 @@
 pub mod adapters;
+pub mod chirp;
 pub mod policy;
 pub mod profile;
 pub mod store;
 pub mod util;
 
+use base64::Engine as _;
 use serde::Serialize;
 use serde_json::Value;
 use std::sync::Mutex;
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
 /// Every command the webview may invoke. Kept as a constant so tests (Rust and
-/// tests/reachability.test.ts) can assert no hardware/firmware/transmit/shell
-/// command is reachable. Keep in sync with `generate_handler!` below.
+/// tests/reachability.test.ts) can assert exactly what is reachable. Keep in sync
+/// with `generate_handler!` below.
 pub const COMMANDS: &[&str] = &[
-    "native_status", "storage_status", "profile_load", "profile_save", "profile_snapshot", "profile_revisions", "audit_recent", "backups_list",
+    "native_status", "storage_status", "profile_load", "profile_save", "profile_snapshot", "profile_revisions", "profiles_list", "audit_recent",
+    "backups_list", "backup_export", "device_binding_get",
+    "chirp_status", "chirp_models", "chirp_capabilities", "chirp_discover", "chirp_identify_image", "chirp_import_image", "chirp_read_radio", "chirp_cancel",
+    "write_preview", "write_approve", "write_execute",
+];
+
+/// Commands whose names mention a hardware concept, with the reason each is safe.
+/// Anything else matching a hardware word fails the allowlist test.
+pub const HARDWARE_ADJACENT: &[(&str, &str)] = &[
+    ("chirp_read_radio", "read-only clone download; exact typed confirmation; port must come from the latest discovery"),
+    ("write_preview", "builds an in-memory candidate image and stores the plan; no device IO"),
+    ("write_approve", "records an in-core, single-use, expiring approval; no device IO"),
+    ("write_execute", "always refused with WRITE_DISABLED in Phase 1 (policy::tests, chirp service)"),
 ];
 
 #[derive(Serialize)]
@@ -34,26 +48,49 @@ pub struct CommandError {
     message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     issues: Option<Vec<profile::Issue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    details: Option<Value>,
+}
+
+impl CommandError {
+    fn new(code: impl Into<String>, message: impl Into<String>) -> Self { CommandError { code: code.into(), message: message.into(), issues: None, details: None } }
 }
 
 impl From<store::StoreError> for CommandError {
     fn from(e: store::StoreError) -> Self {
         let issues = if let store::StoreError::Invalid(i) = &e { Some(i.clone()) } else { None };
-        CommandError { code: e.code().into(), message: e.to_string(), issues }
+        CommandError { code: e.code().into(), message: e.to_string(), issues, details: None }
+    }
+}
+
+impl From<chirp::ServiceError> for CommandError {
+    fn from(e: chirp::ServiceError) -> Self {
+        match e {
+            chirp::ServiceError::Adapter(a) => CommandError { code: a.code.as_str(), message: a.message, issues: None, details: a.details },
+            chirp::ServiceError::Store(s) => s.into(),
+            chirp::ServiceError::Policy(p) => CommandError::new(p.code, p.reason),
+            chirp::ServiceError::Rejected { code, message } => CommandError::new(code, message),
+        }
     }
 }
 
 pub struct AppState {
     store: Result<Mutex<store::Store>, String>,
+    chirp: chirp::ChirpService,
 }
 
 impl AppState {
-    fn store(&self) -> Result<std::sync::MutexGuard<'_, store::Store>, CommandError> {
-        match &self.store {
-            Ok(m) => m.lock().map_err(|_| CommandError { code: "STORE_UNAVAILABLE".into(), message: "store lock poisoned".into(), issues: None }),
-            Err(reason) => Err(CommandError { code: "STORE_UNAVAILABLE".into(), message: reason.clone(), issues: None }),
-        }
+    fn store_mutex(&self) -> Result<&Mutex<store::Store>, CommandError> {
+        self.store.as_ref().map_err(|reason| CommandError::new("STORE_UNAVAILABLE", reason.clone()))
     }
+    fn store(&self) -> Result<std::sync::MutexGuard<'_, store::Store>, CommandError> {
+        self.store_mutex()?.lock().map_err(|_| CommandError::new("STORE_UNAVAILABLE", "store lock poisoned"))
+    }
+}
+
+fn decode_b64(s: &str) -> Result<Vec<u8>, CommandError> {
+    if s.len() > chirp::MAX_IMPORT_BYTES / 3 * 4 + 4 { return Err(CommandError::new("BACKUP_SIZE", "image file is too large")); }
+    base64::engine::general_purpose::STANDARD.decode(s.as_bytes()).map_err(|_| CommandError::new("parse.shape", "image is not valid base64"))
 }
 
 #[tauri::command]
@@ -64,7 +101,7 @@ fn native_status(state: State<'_, AppState>) -> NativeStatus {
         hardware_writes_enabled: policy::HARDWARE_WRITES_ENABLED,
         driver_backends_connected: false,
         storage: if state.store.is_ok() { "sqlite" } else { "unavailable" },
-        message: "Native shell initialized; device integrations require separately verified adapters.",
+        message: "Native shell initialized. Radio writes are disabled; CHIRP reads are experimental and unverified on hardware.",
     }
 }
 
@@ -77,7 +114,7 @@ async fn profile_load(state: State<'_, AppState>, id: String) -> Result<Option<p
 /// The webview is untrusted: the profile is re-parsed and re-validated here.
 #[tauri::command]
 async fn profile_save(state: State<'_, AppState>, profile: Value, expected_head: Option<i64>) -> Result<store::SaveOutcome, CommandError> {
-    let parsed = profile::parse_profile_value(profile).map_err(|e| CommandError { code: e.code().into(), message: e.to_string(), issues: None })?;
+    let parsed = profile::parse_profile_value(profile).map_err(|e| CommandError::new(e.code(), e.to_string()))?;
     Ok(state.store()?.save_profile(&parsed, expected_head, store::RevisionActor::User)?)
 }
 
@@ -88,10 +125,70 @@ async fn profile_snapshot(state: State<'_, AppState>, id: String) -> Result<stor
 async fn profile_revisions(state: State<'_, AppState>, id: String) -> Result<Vec<store::RevisionMeta>, CommandError> { Ok(state.store()?.list_revisions(&id)?) }
 
 #[tauri::command]
+async fn profiles_list(state: State<'_, AppState>) -> Result<Vec<store::ProfileSummary>, CommandError> { Ok(state.store()?.list_profiles()?) }
+
+#[tauri::command]
 async fn audit_recent(state: State<'_, AppState>, limit: Option<u32>) -> Result<Vec<store::AuditEntry>, CommandError> { Ok(state.store()?.recent_audit(limit.unwrap_or(50))?) }
 
 #[tauri::command]
 async fn backups_list(state: State<'_, AppState>) -> Result<Vec<store::BackupMeta>, CommandError> { Ok(state.store()?.list_backups()?) }
+
+#[tauri::command]
+async fn backup_export(state: State<'_, AppState>, backup_id: String) -> Result<chirp::ExportResult, CommandError> {
+    Ok(state.chirp.export_backup(state.store_mutex()?, &backup_id).await?)
+}
+
+#[tauri::command]
+async fn device_binding_get(state: State<'_, AppState>, profile_id: String) -> Result<Option<store::DeviceBinding>, CommandError> { Ok(state.store()?.device_binding(&profile_id)?) }
+
+#[tauri::command]
+async fn chirp_status(state: State<'_, AppState>) -> Result<chirp::ChirpStatus, CommandError> { Ok(state.chirp.status().await) }
+
+#[tauri::command]
+async fn chirp_models(state: State<'_, AppState>) -> Result<Vec<adapters::protocol::ModelInfo>, CommandError> { Ok(state.chirp.models().await?) }
+
+#[tauri::command]
+async fn chirp_capabilities(state: State<'_, AppState>, model: String) -> Result<adapters::protocol::Capabilities, CommandError> { Ok(state.chirp.capabilities(&model).await?) }
+
+#[tauri::command]
+async fn chirp_discover(state: State<'_, AppState>) -> Result<Vec<adapters::protocol::Candidate>, CommandError> { Ok(state.chirp.discover().await?) }
+
+#[tauri::command]
+async fn chirp_identify_image(state: State<'_, AppState>, image_b64: String) -> Result<adapters::protocol::ImageIdentity, CommandError> {
+    Ok(state.chirp.identify(&decode_b64(&image_b64)?).await?)
+}
+
+#[tauri::command]
+async fn chirp_import_image(state: State<'_, AppState>, image_b64: String, model: String) -> Result<chirp::ImportResult, CommandError> {
+    let bytes = decode_b64(&image_b64)?;
+    Ok(state.chirp.import_image(state.store_mutex()?, &bytes, &model).await?)
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProgressPayload { done: u64, total: u64, stage: String }
+
+#[tauri::command]
+async fn chirp_read_radio(app: tauri::AppHandle, state: State<'_, AppState>, port: String, model: String, confirmation: String) -> Result<chirp::ImportResult, CommandError> {
+    let mut on_progress = |e: adapters::protocol::AdapterEvent| {
+        if let adapters::protocol::AdapterEvent::Progress { done, total, stage } = e { let _ = app.emit("chirp-progress", ProgressPayload { done, total, stage }); }
+    };
+    Ok(state.chirp.read_radio(state.store_mutex()?, &port, &model, &confirmation, &mut on_progress).await?)
+}
+
+#[tauri::command]
+fn chirp_cancel(state: State<'_, AppState>) -> bool { state.chirp.cancel() }
+
+#[tauri::command]
+async fn write_preview(state: State<'_, AppState>, profile_id: String) -> Result<chirp::Preview, CommandError> { Ok(state.chirp.preview(state.store_mutex()?, &profile_id).await?) }
+
+#[tauri::command]
+fn write_approve(state: State<'_, AppState>, plan_id: String, confirmation: String) -> Result<policy::ApprovalReceipt, CommandError> {
+    Ok(state.chirp.approve(state.store_mutex()?, &plan_id, &confirmation)?)
+}
+
+#[tauri::command]
+fn write_execute(state: State<'_, AppState>, plan_id: String) -> Result<(), CommandError> { Ok(state.chirp.execute(state.store_mutex()?, &plan_id)?) }
 
 fn open_store(app: &tauri::App) -> Result<store::Store, String> {
     let dir = app.path().app_data_dir().map_err(|e| format!("no app data directory: {e}"))?;
@@ -109,11 +206,14 @@ pub fn run() {
         .setup(|app| {
             let store = open_store(app);
             if let Err(reason) = &store { eprintln!("squawk: local store unavailable: {reason}"); }
-            app.manage(AppState { store: store.map(Mutex::new) });
+            app.manage(AppState { store: store.map(Mutex::new), chirp: chirp::ChirpService::new(chirp::ChirpConfig::resolve()) });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            native_status, storage_status, profile_load, profile_save, profile_snapshot, profile_revisions, audit_recent, backups_list
+            native_status, storage_status, profile_load, profile_save, profile_snapshot, profile_revisions, profiles_list, audit_recent,
+            backups_list, backup_export, device_binding_get,
+            chirp_status, chirp_models, chirp_capabilities, chirp_discover, chirp_identify_image, chirp_import_image, chirp_read_radio, chirp_cancel,
+            write_preview, write_approve, write_execute
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Squawk desktop application");
@@ -122,7 +222,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn command_allowlist_matches_handler_and_has_no_hardware_commands() {
+    fn command_allowlist_matches_handler_and_hardware_words_are_justified() {
         let src = include_str!("lib.rs");
         let start = src.find("generate_handler![").unwrap() + "generate_handler![".len();
         let end = start + src[start..].find(']').unwrap();
@@ -131,10 +231,14 @@ mod tests {
         registered.sort();
         declared.sort();
         assert_eq!(registered, declared);
+        let justified: Vec<&str> = super::HARDWARE_ADJACENT.iter().map(|(c, _)| *c).collect();
         for c in super::COMMANDS {
-            for bad in ["write", "flash", "transmit", "upload", "shell", "exec", "spawn", "serial", "usb", "worker", "firmware"] {
-                assert!(!c.contains(bad), "{c} looks like a hardware/process command");
+            for bad in ["write", "read_radio", "flash", "transmit", "upload", "shell", "exec", "spawn", "serial", "usb", "firmware", "worker"] {
+                if c.contains(bad) { assert!(justified.contains(c), "{c} contains '{bad}' but is not in HARDWARE_ADJACENT"); }
             }
+        }
+        for forbidden in ["flash", "transmit", "upload", "shell", "spawn", "firmware"] {
+            assert!(!super::COMMANDS.iter().any(|c| c.contains(forbidden)), "no command may mention {forbidden}");
         }
     }
 }

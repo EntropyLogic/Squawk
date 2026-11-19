@@ -188,7 +188,7 @@ class Worker:
     # -- methods ----------------------------------------------------------
     def m_hello(self, rid, _params):
         self.ok(rid, {
-            "contractVersion": 2 if self.fault == "bad-version" else CONTRACT_VERSION,
+            "contractVersion": 99 if self.fault == "bad-version" else CONTRACT_VERSION,
             "adapter": {"id": "sim", "name": "Squawk protocol simulator", "version": "0.1.0"},
             "upstream": {"name": "none (simulator)", "version": None, "license": "GPL-3.0-only"},
             "methods": ["hello", "probe", "capabilities", "discover", "read_image", "decode", "cancel"],

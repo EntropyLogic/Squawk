@@ -9,7 +9,7 @@ Nothing produced by the simulator is evidence of support for any real radio.
 | Mode | Behaviour | Expected supervisor outcome |
 |---|---|---|
 | `none` | Normal hello/probe/capabilities/discover/read/decode | success |
-| `bad-version` | `hello` reports contract version 2 | `UNSUPPORTED_CONTRACT` |
+| `bad-version` | `hello` reports contract version 99 | `UNSUPPORTED_CONTRACT` |
 | `garbage` | `probe` writes a non-JSON line | `PROTOCOL_ERROR` |
 | `oversized` | `probe` writes a ~2 MB line | `MESSAGE_TOO_LARGE` |
 | `wrong-id` | `probe` answers with a different request id | `PROTOCOL_ERROR` |
