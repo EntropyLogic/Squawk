@@ -1,0 +1,6 @@
+# Runtime dependencies of the Squawk CHIRP worker (adapters/chirp/chirp_worker.py).
+# CHIRP drivers only need pyserial; requests/suds/yattag/lark are used by
+# chirp.sources / chirp.wxui, which the worker never imports.
+# Installed by scripts/chirp-dev-setup.sh with --require-hashes --only-binary=:all:
+pyserial==3.5 \
+    --hash=sha256:c4451db6ba391ca6ca299fb3ec7bae67a5c55dde170964c7a14ceefec02f2cf0

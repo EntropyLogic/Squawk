@@ -67,7 +67,7 @@ class ProbeSafetyTests(unittest.TestCase):
                 self.assertFalse(status.get("hardware_write_enabled", False))
                 self.assertFalse(status.get("transmit_enabled", False))
                 self.assertFalse(status.get("hardware_tools_enabled", False))
-                self.assertEqual(status["probe_version"], 2)
+                self.assertEqual(status["probe_version"], 3 if name == "chirp" else 2)
 
     def test_probes_succeed_with_no_tools_installed(self):
         with tempfile.TemporaryDirectory() as empty_bin, tempfile.TemporaryDirectory() as home:
@@ -140,6 +140,34 @@ class ChirpProbeTests(unittest.TestCase):
         status = self._probe_with_package(["chirp_common.py", "drivers/"])
         self.assertTrue(status["is_upstream_kk7ds_chirp"])
         self.assertFalse(status["chirpc_executed"])
+
+    def test_squawk_setup_detected_by_files_only(self):
+        commit = "86e9d31cd34f2caaf2a63e064810e2a9e52b1645"
+        with tempfile.TemporaryDirectory() as base, tempfile.TemporaryDirectory() as home:
+            root = pathlib.Path(base) / commit
+            (root / "src" / "chirp" / "drivers").mkdir(parents=True)
+            (root / "src" / "chirp" / "chirp_common.py").write_text("raise SystemExit('must not run')\n")
+            (root / "src" / "SQUAWK_PIN").write_text(commit)
+            (root / "venv" / "bin").mkdir(parents=True)
+            marker = pathlib.Path(home) / "python-executed"
+            fake_python = root / "venv" / "bin" / "python"
+            fake_python.write_text(f"#!/bin/sh\ntouch {marker}\n")
+            fake_python.chmod(0o755)
+            status = run_probe("chirp", dict(os.environ, SQUAWK_CHIRP_HOME=base, HOME=home))
+            self.assertTrue(status["squawk_setup"]["present"])
+            self.assertTrue(status["squawk_setup"]["worker_python_present"])
+            self.assertTrue(status["installed"])
+            self.assertFalse(marker.exists(), "probe must not execute the worker interpreter")
+
+    def test_squawk_setup_with_wrong_pin_is_not_present(self):
+        with tempfile.TemporaryDirectory() as base, tempfile.TemporaryDirectory() as home:
+            root = pathlib.Path(base) / "86e9d31cd34f2caaf2a63e064810e2a9e52b1645" / "src"
+            (root / "chirp" / "drivers").mkdir(parents=True)
+            (root / "chirp" / "chirp_common.py").write_text("")
+            (root / "SQUAWK_PIN").write_text("0" * 40)
+            status = run_probe("chirp", dict(os.environ, SQUAWK_CHIRP_HOME=base, HOME=home))
+            self.assertFalse(status["squawk_setup"]["present"])
+            self.assertFalse(status["squawk_setup"]["pin_matches"])
 
 
 class StubbedToolTests(unittest.TestCase):
