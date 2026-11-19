@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 export type ConformanceCase = {
   name: string;
-  expect: { parse: boolean; parseCode?: string; errors?: string[]; warnings?: string[] };
+  expect: { parse: boolean; parseCode?: string; migratedFrom?: 1; errors?: string[]; warnings?: string[] };
   profile?: unknown;
   raw?: string;
 };

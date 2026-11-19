@@ -14,7 +14,10 @@ pub struct Migration {
     pub sql: &'static str,
 }
 
-pub const MIGRATIONS: &[Migration] = &[Migration { version: 1, name: "initial", sql: include_str!("../../migrations/0001_initial.sql") }];
+pub const MIGRATIONS: &[Migration] = &[
+    Migration { version: 1, name: "initial", sql: include_str!("../../migrations/0001_initial.sql") },
+    Migration { version: 2, name: "profile_v2_device_bindings", sql: include_str!("../../migrations/0002_profile_v2_device_bindings.sql") },
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum MigrationError {
@@ -22,6 +25,8 @@ pub enum MigrationError {
     DatabaseNewerThanApp { found: u32, supported: u32 },
     #[error("applied migration v{version} does not match this build's copy (checksum mismatch); refusing to open")]
     Tampered { version: u32 },
+    #[error("migration v{version} left {violations} foreign-key violation(s) and was rolled back")]
+    ForeignKeys { version: u32, violations: usize },
     #[error("migration v{version} ({name}) failed and was rolled back: {source}")]
     Failed { version: u32, name: &'static str, source: rusqlite::Error },
     #[error(transparent)]
@@ -56,13 +61,24 @@ pub fn migrate(conn: &mut Connection, migrations: &[Migration]) -> Result<u32, M
     let current = applied.last().map(|(v, _)| *v).unwrap_or(0);
     let mut pending: Vec<&Migration> = migrations.iter().filter(|m| m.version > current).collect();
     pending.sort_by_key(|m| m.version);
-    for m in pending {
-        let tx = conn.transaction()?;
-        tx.execute_batch(m.sql).map_err(|source| MigrationError::Failed { version: m.version, name: m.name, source })?;
-        tx.execute("INSERT INTO schema_migrations (version, name, sha256) VALUES (?1, ?2, ?3)", params![m.version, m.name, checksum(m.sql)])?;
-        tx.pragma_update(None, "user_version", m.version)?;
-        tx.commit()?;
-    }
+    // SQLite's table-rebuild procedure needs foreign keys off (the pragma is a no-op
+    // inside a transaction), so integrity is re-checked explicitly before each commit.
+    let fk_was_on: bool = conn.pragma_query_value(None, "foreign_keys", |r| r.get(0))?;
+    conn.pragma_update(None, "foreign_keys", false)?;
+    let result = (|| -> Result<(), MigrationError> {
+        for m in pending {
+            let tx = conn.transaction()?;
+            tx.execute_batch(m.sql).map_err(|source| MigrationError::Failed { version: m.version, name: m.name, source })?;
+            let violations: usize = tx.prepare("PRAGMA foreign_key_check")?.query_map([], |_| Ok(()))?.count();
+            if violations > 0 { return Err(MigrationError::ForeignKeys { version: m.version, violations }); }
+            tx.execute("INSERT INTO schema_migrations (version, name, sha256) VALUES (?1, ?2, ?3)", params![m.version, m.name, checksum(m.sql)])?;
+            tx.pragma_update(None, "user_version", m.version)?;
+            tx.commit()?;
+        }
+        Ok(())
+    })();
+    conn.pragma_update(None, "foreign_keys", fk_was_on)?;
+    result?;
     Ok(conn.query_row("SELECT COALESCE(MAX(version), 0) FROM schema_migrations", [], |r| r.get(0))?)
 }
 
@@ -73,12 +89,12 @@ mod tests {
     #[test]
     fn fresh_database_reaches_latest_and_reopen_is_idempotent() {
         let mut conn = Connection::open_in_memory().unwrap();
-        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 1);
-        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 1);
+        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 2);
+        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 2);
         let n: i64 = conn.query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0)).unwrap();
-        assert_eq!(n, 1);
+        assert_eq!(n, 2);
         let uv: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-        assert_eq!(uv, 1);
+        assert_eq!(uv, 2);
     }
 
     #[test]
@@ -86,7 +102,7 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         migrate(&mut conn, MIGRATIONS).unwrap();
         conn.execute("INSERT INTO schema_migrations (version, name, sha256) VALUES (99, 'future', 'x')", []).unwrap();
-        assert!(matches!(migrate(&mut conn, MIGRATIONS), Err(MigrationError::DatabaseNewerThanApp { found: 99, supported: 1 })));
+        assert!(matches!(migrate(&mut conn, MIGRATIONS), Err(MigrationError::DatabaseNewerThanApp { found: 99, supported: 2 })));
     }
 
     #[test]
@@ -95,6 +111,37 @@ mod tests {
         migrate(&mut conn, &[Migration { version: 1, name: "a", sql: "CREATE TABLE a (x);" }]).unwrap();
         let edited = [Migration { version: 1, name: "a", sql: "CREATE TABLE a (x, y);" }];
         assert!(matches!(migrate(&mut conn, &edited), Err(MigrationError::Tampered { version: 1 })));
+    }
+
+    /// A database created by the Phase 0 build (v1 schema with tone_hz) upgrades in place:
+    /// channels keep their data, tone_hz becomes a transmit CTCSS squelch, history is untouched.
+    #[test]
+    fn v1_database_upgrades_to_v2_preserving_data() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        migrate(&mut conn, &MIGRATIONS[..1]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO profiles VALUES ('p','P',4,NULL,'2026-11-19T00:00:00Z','2026-11-19T00:00:00Z');
+             INSERT INTO contacts VALUES ('p','k',0,'TG',9,'group');
+             INSERT INTO channels (profile_id,id,position,name,rx_hz,tx_hz,mode,tone_hz,color_code,time_slot,contact_id,source)
+               VALUES ('p','a',0,'A',146520000,NULL,'FM',100.0,NULL,NULL,NULL,'manual'),
+                      ('p','b',1,'B',441000000,NULL,'DMR',NULL,1,2,'k','import');
+             INSERT INTO zones VALUES ('p','z',0,'Z');
+             INSERT INTO zone_channels VALUES ('p','z',0,'a'),('p','z',1,'b');
+             INSERT INTO profile_revisions VALUES ('p',4,1,'{}','0000000000000000000000000000000000000000000000000000000000000000','user','2026-11-19T00:00:00Z');",
+        ).unwrap();
+        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 2);
+        let row: (String, f64, Option<String>) = conn.query_row("SELECT tx_sq_type, tx_sq_hz, rx_sq_type FROM channels WHERE id = 'a'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        assert_eq!(row, ("ctcss".into(), 100.0, None));
+        let zone_members: i64 = conn.query_row("SELECT COUNT(*) FROM zone_channels", [], |r| r.get(0)).unwrap();
+        assert_eq!(zone_members, 2, "zone membership survives the channels rebuild");
+        let revs: i64 = conn.query_row("SELECT COUNT(*) FROM profile_revisions", [], |r| r.get(0)).unwrap();
+        assert_eq!(revs, 1, "immutable history untouched");
+        let fk_on: bool = conn.pragma_query_value(None, "foreign_keys", |r| r.get(0)).unwrap();
+        assert!(fk_on, "foreign keys restored after migration");
+        assert!(conn.execute("DELETE FROM channels WHERE id = 'a'", []).is_ok());
+        let after: i64 = conn.query_row("SELECT COUNT(*) FROM zone_channels", [], |r| r.get(0)).unwrap();
+        assert_eq!(after, 1, "ON DELETE CASCADE from zone_channels to the rebuilt channels table still works");
     }
 
     #[test]

@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://squawk.local/schemas/profile-v2.schema.json",
+  "title": "Squawk portable radio profile v2",
+  "description": "Device-neutral interchange profile (Phase 1). Adds device-neutral squelch (CTCSS/DCS) for transmit and receive, scan skip, analog modes and an optional device memory slot. Not a codeplug and not proof of device, capacity or legal validity. Vendor bytes live in immutable backups; fields Squawk does not model are preserved by the adapter's lossless merge.",
+  "$comment": "Kept in lock-step with src/domain/profileCodec.ts, src/domain/validation.ts and src-tauri/src/profile.rs. v1 documents are migrated on read (toneHz -> txSquelch ctcss). Rules JSON Schema cannot express are listed in NON_SCHEMA_RULES (id uniqueness, references, 1 Hz precision, slot uniqueness).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "name", "revision", "targetRadioModel", "channels", "contacts", "zones", "updatedAt"],
+  "properties": {
+    "schemaVersion": { "const": 2 },
+    "id": { "$ref": "#/$defs/id" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 70, "pattern": "\\S" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "targetRadioModel": { "type": ["string", "null"], "maxLength": 120 },
+    "updatedAt": { "type": "string", "format": "date-time", "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])[Tt](?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:[Zz]|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$" },
+    "channels": { "type": "array", "maxItems": 4000, "items": { "$ref": "#/$defs/channel" } },
+    "contacts": { "type": "array", "maxItems": 250000, "items": { "$ref": "#/$defs/contact" } },
+    "zones": { "type": "array", "maxItems": 1000, "items": { "$ref": "#/$defs/zone" } }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,64}$" },
+    "frequencyMHz": { "type": "number", "exclusiveMinimum": 0, "maximum": 6000 },
+    "squelch": {
+      "description": "Device-neutral sub-audible signalling. CTCSS uses the 50 standard tones; DCS uses the 104 standard codes with N (normal) or I (inverted) polarity.",
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "hz"],
+          "properties": {
+            "type": { "const": "ctcss" },
+            "hz": { "enum": [67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4, 100.0, 103.5, 107.2, 110.9, 114.8, 118.8, 123.0, 127.3, 131.8, 136.5, 141.3, 146.2, 151.4, 156.7, 159.8, 162.2, 165.5, 167.9, 171.3, 173.8, 177.3, 179.9, 183.5, 186.2, 189.9, 192.8, 196.6, 199.5, 203.5, 206.5, 210.7, 218.1, 225.7, 229.1, 233.6, 241.8, 250.3, 254.1] }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "code", "polarity"],
+          "properties": {
+            "type": { "const": "dcs" },
+            "code": { "enum": [23, 25, 26, 31, 32, 36, 43, 47, 51, 53, 54, 65, 71, 72, 73, 74, 114, 115, 116, 122, 125, 131, 132, 134, 143, 145, 152, 155, 156, 162, 165, 172, 174, 205, 212, 223, 225, 226, 243, 244, 245, 246, 251, 252, 255, 261, 263, 265, 266, 271, 274, 306, 311, 315, 325, 331, 332, 343, 346, 351, 356, 364, 365, 371, 411, 412, 413, 423, 431, 432, 445, 446, 452, 454, 455, 462, 464, 465, 466, 503, 506, 516, 523, 526, 532, 546, 565, 606, 612, 624, 627, 631, 632, 654, 662, 664, 703, 712, 723, 731, 732, 734, 743, 754] },
+            "polarity": { "enum": ["N", "I"] }
+          }
+        }
+      ]
+    },
+    "channel": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "rxMHz", "txMHz", "mode", "source"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "\\S" },
+        "rxMHz": { "$ref": "#/$defs/frequencyMHz" },
+        "txMHz": {
+          "description": "REQUIRED key. null is the explicit receive-only marker. Never inferred from rxMHz.",
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/frequencyMHz" }]
+        },
+        "mode": { "enum": ["FM", "NFM", "WFM", "AM", "NAM", "USB", "LSB", "CW", "DV", "DIG", "DMR", "M17"] },
+        "txSquelch": { "$ref": "#/$defs/squelch" },
+        "rxSquelch": { "$ref": "#/$defs/squelch" },
+        "scanSkip": { "type": "boolean" },
+        "slot": { "description": "Device memory number when the profile is bound to a radio image.", "type": "integer", "minimum": 0, "maximum": 99999 },
+        "colorCode": { "type": "integer", "minimum": 0, "maximum": 15 },
+        "timeSlot": { "enum": [1, 2] },
+        "contactId": { "$ref": "#/$defs/id" },
+        "source": { "enum": ["manual", "import", "agent-draft"] }
+      },
+      "allOf": [
+        {
+          "$comment": "DMR memories must state color code and time slot explicitly.",
+          "if": { "required": ["mode"], "properties": { "mode": { "const": "DMR" } } },
+          "then": { "required": ["colorCode", "timeSlot"] }
+        },
+        {
+          "$comment": "Assistant drafts can never carry a transmit frequency.",
+          "if": { "required": ["source"], "properties": { "source": { "const": "agent-draft" } } },
+          "then": { "properties": { "txMHz": { "type": "null" } } }
+        }
+      ]
+    },
+    "contact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "dmrId", "kind"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "\\S" },
+        "dmrId": { "type": "integer", "minimum": 1, "maximum": 16777215 },
+        "kind": { "enum": ["group", "private"] }
+      }
+    },
+    "zone": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "channelIds"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 70, "pattern": "\\S" },
+        "channelIds": { "type": "array", "maxItems": 4000, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } }
+      }
+    }
+  }
+}

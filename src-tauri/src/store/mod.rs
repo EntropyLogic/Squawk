@@ -6,12 +6,12 @@
 
 pub mod migrations;
 
-use crate::profile::{self, canonical_profile, has_errors, hz_to_mhz, mhz_to_hz, Channel, Contact, ContactKind, Issue, Mode, RadioProfile, Source, Zone};
+use crate::profile::{self, canonical_profile, has_errors, hz_to_mhz, mhz_to_hz, Channel, Contact, ContactKind, Issue, Mode, Polarity, RadioProfile, Source, Squelch, Zone};
 use crate::util::{now_rfc3339, sha256_hex};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub const MAX_BACKUP_BYTES: usize = 64 * 1024 * 1024;
 const GENESIS: &str = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -34,6 +34,8 @@ pub enum StoreError {
     Integrity(String),
     #[error("backup image is empty or larger than {MAX_BACKUP_BYTES} bytes")]
     BackupSize,
+    #[error("could not write the read-only backup mirror file: {0}")]
+    Mirror(String),
     #[error("backup checksum mismatch: bytes hash to {actual}, caller expected {expected}")]
     ChecksumMismatch { expected: String, actual: String },
 }
@@ -49,6 +51,7 @@ impl StoreError {
             StoreError::Integrity(_) => "INTEGRITY",
             StoreError::BackupSize => "BACKUP_SIZE",
             StoreError::ChecksumMismatch { .. } => "CHECKSUM_MISMATCH",
+            StoreError::Mirror(_) => "BACKUP_MIRROR",
         }
     }
 }
@@ -142,7 +145,32 @@ pub struct AuditVerification { pub entries: i64, pub intact: bool, pub first_bad
 #[serde(rename_all = "camelCase")]
 pub struct StoreStatus { pub backend: &'static str, pub schema_version: u32, pub profiles: i64, pub revisions: i64, pub backups: i64, pub audit: AuditVerification }
 
-pub struct Store { conn: Connection, schema_version: u32 }
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceBinding { pub profile_id: String, pub backup_id: String, pub model: String, pub adapter_id: String, pub created_at: String }
+
+pub struct NewWritePlan<'a> {
+    pub profile_id: &'a str,
+    pub profile_revision: i64,
+    pub backup_id: &'a str,
+    pub model: &'a str,
+    pub adapter_id: &'a str,
+    pub adapter_version: &'a str,
+    pub upstream_version: Option<&'a str>,
+    pub candidate_image: &'a [u8],
+    pub diff: &'a Value,
+    pub blocking: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WritePlanMeta {
+    pub id: String, pub created_at: String, pub profile_id: String, pub profile_revision: i64, pub backup_id: String, pub base_sha256: String,
+    pub model: String, pub adapter_id: String, pub adapter_version: String, pub upstream_version: Option<String>,
+    pub candidate_sha256: String, pub diff_sha256: String, pub blocking: bool,
+}
+
+pub struct Store { conn: Connection, schema_version: u32, mirror_dir: Option<PathBuf> }
 
 fn audit_hash(prev: &str, at: &str, actor: &str, action: &str, target: Option<&str>, outcome: &str, detail: &str) -> String {
     let material = json!([prev, at, actor, action, target, outcome, detail]);
@@ -150,8 +178,16 @@ fn audit_hash(prev: &str, at: &str, actor: &str, action: &str, target: Option<&s
 }
 
 impl Store {
-    pub fn open(path: &Path) -> Result<Self, StoreError> { Self::init(Connection::open(path)?) }
+    /// Opens (and migrates) the database. Original device images are additionally
+    /// mirrored as read-only, content-addressed files in `<db dir>/backups/`.
+    pub fn open(path: &Path) -> Result<Self, StoreError> {
+        let mut store = Self::init(Connection::open(path)?)?;
+        store.mirror_dir = path.parent().map(|d| d.join("backups"));
+        Ok(store)
+    }
     pub fn open_in_memory() -> Result<Self, StoreError> { Self::init(Connection::open_in_memory()?) }
+
+    pub fn mirror_dir(&self) -> Option<&Path> { self.mirror_dir.as_deref() }
 
     fn init(mut conn: Connection) -> Result<Self, StoreError> {
         conn.pragma_update(None, "foreign_keys", true)?;
@@ -159,7 +195,7 @@ impl Store {
         conn.pragma_update(None, "synchronous", "FULL")?;
         conn.pragma_update(None, "trusted_schema", false)?;
         let schema_version = migrations::migrate(&mut conn, migrations::MIGRATIONS)?;
-        Ok(Store { conn, schema_version })
+        Ok(Store { conn, schema_version, mirror_dir: None })
     }
 
     pub fn schema_version(&self) -> u32 { self.schema_version }
@@ -172,10 +208,16 @@ impl Store {
     /// last loaded (None when creating); mismatches fail with `Conflict` so
     /// concurrent edits or a stale approval can never silently overwrite data.
     pub fn save_profile(&mut self, p: &RadioProfile, expected_head: Option<i64>, actor: RevisionActor) -> Result<SaveOutcome, StoreError> {
+        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let out = Self::save_profile_in(&tx, p, expected_head, actor)?;
+        tx.commit()?;
+        Ok(out)
+    }
+
+    fn save_profile_in(tx: &Connection, p: &RadioProfile, expected_head: Option<i64>, actor: RevisionActor) -> Result<SaveOutcome, StoreError> {
         let issues = profile::validate_profile(p);
         if has_errors(&issues) { return Err(StoreError::Invalid(issues)); }
         let incoming = p.revision as i64;
-        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let head: Option<i64> = tx.query_row("SELECT head_revision FROM profiles WHERE id = ?1", [&p.id], |r| r.get(0)).optional()?;
         if head != expected_head { return Err(StoreError::Conflict { expected: expected_head, found: head }); }
         if let Some(h) = head { if incoming <= h { return Err(StoreError::StaleRevision { incoming, head: h }); } }
@@ -194,10 +236,15 @@ impl Store {
                 params![p.id, c.id, i as i64, c.name, c.dmr_id as i64, match c.kind { ContactKind::Group => "group", ContactKind::Private => "private" }])?;
         }
         for (i, c) in p.channels.iter().enumerate() {
+            let (tt, th, tc, tp) = squelch_cols(&c.tx_squelch);
+            let (rt, rh, rc, rp) = squelch_cols(&c.rx_squelch);
             tx.execute(
-                "INSERT INTO channels (profile_id, id, position, name, rx_hz, tx_hz, mode, tone_hz, color_code, time_slot, contact_id, source)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-                params![p.id, c.id, i as i64, c.name, mhz_to_hz(c.rx_mhz), c.tx_mhz.map(mhz_to_hz), mode_str(c.mode), c.tone_hz,
+                "INSERT INTO channels (profile_id, id, position, name, rx_hz, tx_hz, mode,
+                   tx_sq_type, tx_sq_hz, tx_sq_code, tx_sq_pol, rx_sq_type, rx_sq_hz, rx_sq_code, rx_sq_pol,
+                   scan_skip, slot, color_code, time_slot, contact_id, source)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
+                params![p.id, c.id, i as i64, c.name, mhz_to_hz(c.rx_mhz), c.tx_mhz.map(mhz_to_hz), mode_str(c.mode),
+                    tt, th, tc, tp, rt, rh, rc, rp, c.scan_skip, c.slot.map(|v| v as i64),
                     c.color_code.map(|v| v as i64), c.time_slot, c.contact_id, source_str(c.source)],
             )?;
         }
@@ -209,9 +256,8 @@ impl Store {
         }
         if head.is_none() || actor != RevisionActor::User {
             let action = if head.is_none() { "profile.create" } else { "profile.save" };
-            Self::append_audit_tx(&tx, AuditActor::from(actor), action, Some(&p.id), Outcome::Ok, json!({ "revision": incoming, "channels": p.channels.len(), "contacts": p.contacts.len(), "zones": p.zones.len() }))?;
+            Self::append_audit_tx(tx, AuditActor::from(actor), action, Some(&p.id), Outcome::Ok, json!({ "revision": incoming, "channels": p.channels.len(), "contacts": p.contacts.len(), "zones": p.zones.len() }))?;
         }
-        tx.commit()?;
         Ok(SaveOutcome { profile_id: p.id.clone(), head_revision: incoming, created: head.is_none() })
     }
 
@@ -221,12 +267,19 @@ impl Store {
             |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, String>(3)?)),
         ).optional()?;
         let Some((name, revision, target_radio_model, updated_at)) = head else { return Ok(None) };
-        let mut stmt = self.conn.prepare("SELECT id, name, rx_hz, tx_hz, mode, tone_hz, color_code, time_slot, contact_id, source FROM channels WHERE profile_id = ?1 ORDER BY position")?;
+        let mut stmt = self.conn.prepare(
+            "SELECT id, name, rx_hz, tx_hz, mode, tx_sq_type, tx_sq_hz, tx_sq_code, tx_sq_pol, rx_sq_type, rx_sq_hz, rx_sq_code, rx_sq_pol,
+                    scan_skip, slot, color_code, time_slot, contact_id, source
+             FROM channels WHERE profile_id = ?1 ORDER BY position")?;
         let channels = stmt.query_map([id], |r| {
             Ok(Channel {
                 id: r.get(0)?, name: r.get(1)?, rx_mhz: hz_to_mhz(r.get(2)?), tx_mhz: r.get::<_, Option<i64>>(3)?.map(hz_to_mhz),
-                mode: parse_mode(&r.get::<_, String>(4)?)?, tone_hz: r.get(5)?, color_code: r.get::<_, Option<i64>>(6)?.map(|v| v as f64),
-                time_slot: r.get::<_, Option<u8>>(7)?, contact_id: r.get(8)?, source: parse_source(&r.get::<_, String>(9)?)?,
+                mode: parse_mode(&r.get::<_, String>(4)?)?,
+                tx_squelch: squelch_from(r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)?,
+                rx_squelch: squelch_from(r.get(9)?, r.get(10)?, r.get(11)?, r.get(12)?)?,
+                scan_skip: r.get(13)?, slot: r.get::<_, Option<i64>>(14)?.map(|v| v as f64),
+                color_code: r.get::<_, Option<i64>>(15)?.map(|v| v as f64),
+                time_slot: r.get::<_, Option<u8>>(16)?, contact_id: r.get(17)?, source: parse_source(&r.get::<_, String>(18)?)?,
             })
         })?.collect::<Result<Vec<_>, _>>()?;
         let mut stmt = self.conn.prepare("SELECT id, name, dmr_id, kind FROM contacts WHERE profile_id = ?1 ORDER BY position")?;
@@ -242,9 +295,10 @@ impl Store {
             let channel_ids = stmt.query_map(params![id, zid], |r| r.get(0))?.collect::<Result<Vec<String>, _>>()?;
             zones.push(Zone { id: zid, name: zname, channel_ids });
         }
-        let p = RadioProfile { schema_version: profile::SCHEMA_VERSION, id: id.to_string(), name, revision: revision as f64, target_radio_model, channels, contacts, zones, updated_at };
-        if has_errors(&profile::validate_profile(&p)) { return Err(StoreError::Integrity(format!("stored profile {id} no longer validates"))); }
-        Ok(Some(p))
+        // Structure is guaranteed by CHECK constraints and fail-closed enum parsing. Semantic
+        // rules may tighten across schema versions (e.g. v1 free-form tones -> v2 standard
+        // tones), so validation findings are surfaced to the user rather than hiding the data.
+        Ok(Some(RadioProfile { schema_version: profile::SCHEMA_VERSION, id: id.to_string(), name, revision: revision as f64, target_radio_model, channels, contacts, zones, updated_at }))
     }
 
     pub fn list_profiles(&self) -> Result<Vec<ProfileSummary>, StoreError> {
@@ -328,6 +382,7 @@ impl Store {
                 return Err(StoreError::ChecksumMismatch { expected: expected.to_string(), actual: sha });
             }
         }
+        if let Some(dir) = &self.mirror_dir { write_mirror(dir, &sha, b.image)?; }
         let now = now_rfc3339();
         let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let id: String = tx.query_row("SELECT 'bk-' || lower(hex(randomblob(8)))", [], |r| r.get(0))?;
@@ -361,6 +416,78 @@ impl Store {
             vendor: r.get(6)?, model: r.get(7)?, firmware_version: r.get(8)?, size_bytes: r.get(9)?, sha256: r.get(10)?, created_at: r.get(11)?,
         }))?;
         Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    // ---- device-bound profiles ------------------------------------------------------------
+    /// Creates a profile decoded from `backup_id` and binds it to that backup and model,
+    /// atomically, after re-verifying the backup's SHA-256. Also freezes revision 1.
+    pub fn import_device_profile(&mut self, p: &RadioProfile, backup_id: &str, model: &str, adapter_id: &str) -> Result<DeviceBinding, StoreError> {
+        self.read_backup(backup_id)?; // fail closed: the original must exist and verify
+        let now = now_rfc3339();
+        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        Self::save_profile_in(&tx, p, None, RevisionActor::Import)?;
+        tx.execute("INSERT INTO device_bindings (profile_id, backup_id, model, adapter_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![p.id, backup_id, model, adapter_id, now])?;
+        let (json_text, sha) = canonical_profile(p);
+        tx.execute("INSERT INTO profile_revisions (profile_id, revision, schema_version, canonical_json, sha256, actor, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 'import', ?6)",
+            params![p.id, p.revision as i64, profile::SCHEMA_VERSION as i64, json_text, sha, now])?;
+        Self::append_audit_tx(&tx, AuditActor::System, "profile.import", Some(&p.id), Outcome::Ok, json!({ "backup": backup_id, "model": model, "channels": p.channels.len(), "sha256": sha }))?;
+        tx.commit()?;
+        Ok(DeviceBinding { profile_id: p.id.clone(), backup_id: backup_id.into(), model: model.into(), adapter_id: adapter_id.into(), created_at: now })
+    }
+
+    pub fn device_binding(&self, profile_id: &str) -> Result<Option<DeviceBinding>, StoreError> {
+        Ok(self.conn.query_row("SELECT profile_id, backup_id, model, adapter_id, created_at FROM device_bindings WHERE profile_id = ?1", [profile_id],
+            |r| Ok(DeviceBinding { profile_id: r.get(0)?, backup_id: r.get(1)?, model: r.get(2)?, adapter_id: r.get(3)?, created_at: r.get(4)? })).optional()?)
+    }
+
+    pub fn backup_meta(&self, id: &str) -> Result<BackupMeta, StoreError> {
+        self.list_backups()?.into_iter().find(|b| b.id == id).ok_or_else(|| StoreError::NotFound(format!("backup {id}")))
+    }
+
+    // ---- write plans (previews; never executed in Phase 1) -------------------------------
+    pub fn insert_write_plan(&mut self, w: &NewWritePlan) -> Result<WritePlanMeta, StoreError> {
+        let binding = self.device_binding(w.profile_id)?.ok_or_else(|| StoreError::NotFound(format!("device binding for {}", w.profile_id)))?;
+        if binding.backup_id != w.backup_id || binding.model != w.model {
+            return Err(StoreError::Integrity("write plan does not match the profile's bound backup/model".into()));
+        }
+        self.read_backup(w.backup_id)?; // re-verify the original before planning anything
+        let base_sha256 = self.backup_meta(w.backup_id)?.sha256;
+        if w.candidate_image.is_empty() || w.candidate_image.len() > MAX_BACKUP_BYTES { return Err(StoreError::BackupSize); }
+        let candidate_sha256 = sha256_hex(w.candidate_image);
+        let diff_json = profile::canonical_json(w.diff);
+        let diff_sha256 = sha256_hex(diff_json.as_bytes());
+        let now = now_rfc3339();
+        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let id: String = tx.query_row("SELECT 'wp-' || lower(hex(randomblob(8)))", [], |r| r.get(0))?;
+        tx.execute(
+            "INSERT INTO write_plans (id, created_at, profile_id, profile_revision, backup_id, base_sha256, model, adapter_id, adapter_version, upstream_version,
+               candidate_image, candidate_sha256, diff_json, diff_sha256, blocking) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+            params![id, now, w.profile_id, w.profile_revision, w.backup_id, base_sha256, w.model, w.adapter_id, w.adapter_version, w.upstream_version,
+                w.candidate_image, candidate_sha256, diff_json, diff_sha256, w.blocking],
+        )?;
+        Self::append_audit_tx(&tx, AuditActor::System, "write.preview", Some(&id), Outcome::Ok, json!({ "profile": w.profile_id, "revision": w.profile_revision, "candidate": candidate_sha256, "diff": diff_sha256, "blocking": w.blocking }))?;
+        tx.commit()?;
+        Ok(WritePlanMeta { id, created_at: now, profile_id: w.profile_id.into(), profile_revision: w.profile_revision, backup_id: w.backup_id.into(), base_sha256,
+            model: w.model.into(), adapter_id: w.adapter_id.into(), adapter_version: w.adapter_version.into(), upstream_version: w.upstream_version.map(Into::into),
+            candidate_sha256, diff_sha256, blocking: w.blocking })
+    }
+
+    /// Loads a plan, re-verifying the candidate image and diff against their stored hashes.
+    pub fn load_write_plan(&self, id: &str) -> Result<(WritePlanMeta, Vec<u8>, Value), StoreError> {
+        let row = self.conn.query_row(
+            "SELECT id, created_at, profile_id, profile_revision, backup_id, base_sha256, model, adapter_id, adapter_version, upstream_version,
+                    candidate_image, candidate_sha256, diff_json, diff_sha256, blocking FROM write_plans WHERE id = ?1", [id],
+            |r| Ok((WritePlanMeta { id: r.get(0)?, created_at: r.get(1)?, profile_id: r.get(2)?, profile_revision: r.get(3)?, backup_id: r.get(4)?, base_sha256: r.get(5)?,
+                model: r.get(6)?, adapter_id: r.get(7)?, adapter_version: r.get(8)?, upstream_version: r.get(9)?, candidate_sha256: r.get(11)?, diff_sha256: r.get(13)?, blocking: r.get(14)? },
+                r.get::<_, Vec<u8>>(10)?, r.get::<_, String>(12)?)),
+        ).optional()?.ok_or_else(|| StoreError::NotFound(format!("write plan {id}")))?;
+        let (meta, image, diff_text) = row;
+        if sha256_hex(&image) != meta.candidate_sha256 || sha256_hex(diff_text.as_bytes()) != meta.diff_sha256 {
+            return Err(StoreError::Integrity(format!("write plan {id} failed hash verification")));
+        }
+        let diff = serde_json::from_str(&diff_text).map_err(|_| StoreError::Integrity(format!("write plan {id} diff is not JSON")))?;
+        Ok((meta, image, diff))
     }
 
     // ---- audit ------------------------------------------------------------------------
@@ -425,17 +552,53 @@ impl From<RevisionActor> for AuditActor {
     }
 }
 
-fn mode_str(m: Mode) -> &'static str { match m { Mode::FM => "FM", Mode::NFM => "NFM", Mode::AM => "AM", Mode::DMR => "DMR", Mode::M17 => "M17" } }
+fn mode_str(m: Mode) -> String { serde_json::to_value(m).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default() }
 fn bad_column(col: usize, what: &str) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(col, rusqlite::types::Type::Text, format!("unknown {what} value in database").into())
 }
 /// Unknown stored enum values fail closed (they can only appear through tampering).
 fn parse_mode(s: &str) -> rusqlite::Result<Mode> {
-    match s { "FM" => Ok(Mode::FM), "NFM" => Ok(Mode::NFM), "AM" => Ok(Mode::AM), "DMR" => Ok(Mode::DMR), "M17" => Ok(Mode::M17), _ => Err(bad_column(4, "mode")) }
+    serde_json::from_value(Value::String(s.to_string())).map_err(|_| bad_column(4, "mode"))
 }
 fn source_str(s: Source) -> &'static str { match s { Source::Manual => "manual", Source::Import => "import", Source::AgentDraft => "agent-draft" } }
 fn parse_source(s: &str) -> rusqlite::Result<Source> {
     match s { "manual" => Ok(Source::Manual), "import" => Ok(Source::Import), "agent-draft" => Ok(Source::AgentDraft), _ => Err(bad_column(9, "source")) }
+}
+
+type SqCols = (Option<&'static str>, Option<f64>, Option<i64>, Option<&'static str>);
+fn squelch_cols(s: &Option<Squelch>) -> SqCols {
+    match s {
+        None => (None, None, None, None),
+        Some(Squelch::Ctcss { hz }) => (Some("ctcss"), Some(*hz), None, None),
+        Some(Squelch::Dcs { code, polarity }) => (Some("dcs"), None, Some(*code as i64), Some(match polarity { Polarity::N => "N", Polarity::I => "I" })),
+    }
+}
+fn squelch_from(kind: Option<String>, hz: Option<f64>, code: Option<i64>, pol: Option<String>) -> rusqlite::Result<Option<Squelch>> {
+    match (kind.as_deref(), hz, code, pol.as_deref()) {
+        (None, None, None, None) => Ok(None),
+        (Some("ctcss"), Some(hz), None, None) => Ok(Some(Squelch::Ctcss { hz })),
+        (Some("dcs"), None, Some(code), Some(p @ ("N" | "I"))) => Ok(Some(Squelch::Dcs { code: code as f64, polarity: if p == "N" { Polarity::N } else { Polarity::I } })),
+        _ => Err(bad_column(5, "squelch")),
+    }
+}
+
+/// Content-addressed, read-only copy of an original image. Written before the DB row
+/// so a backup is never recorded without its mirror (fail closed). Idempotent.
+fn write_mirror(dir: &Path, sha: &str, bytes: &[u8]) -> Result<PathBuf, StoreError> {
+    let io = |e: std::io::Error| StoreError::Mirror(e.kind().to_string());
+    std::fs::create_dir_all(dir).map_err(io)?;
+    let path = dir.join(format!("{sha}.img"));
+    if path.exists() {
+        if sha256_hex(&std::fs::read(&path).map_err(io)?) == sha { return Ok(path); }
+        return Err(StoreError::Mirror(format!("existing mirror {sha}.img does not match its name")));
+    }
+    let tmp = dir.join(format!(".{sha}.tmp"));
+    std::fs::write(&tmp, bytes).map_err(io)?;
+    let mut perms = std::fs::metadata(&tmp).map_err(io)?.permissions();
+    perms.set_readonly(true);
+    std::fs::set_permissions(&tmp, perms).map_err(io)?;
+    std::fs::rename(&tmp, &path).map_err(io)?;
+    Ok(path)
 }
 
 #[cfg(test)]

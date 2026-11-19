@@ -1,7 +1,7 @@
 import type { DeviceReference, RadioProfile } from './types';
 
 export const DEMO_PROFILE: RadioProfile = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   id: 'demo-home', name: 'Starter radio profile', revision: 1,
   targetRadioModel: 'DEMO DEVICE — NO HARDWARE',
   channels: [

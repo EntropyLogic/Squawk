@@ -1,17 +1,19 @@
-import type { Channel, Contact, RadioProfile, ValidationIssue, Zone } from './types';
+import type { Channel, Contact, RadioProfile, Squelch, ValidationIssue, Zone } from './types';
+import { MODES } from './types';
+import { isStandardDcs, isStandardTone } from './standards';
 
 /**
  * Semantic validation for the portable profile. This is NOT device, capacity or
  * legal validation; adapters add model-specific checks in later phases.
  *
  * The same rule codes are implemented by the authoritative Rust core
- * (src-tauri/src/profile.rs) and pinned by tests/fixtures/profiles/manifest.json.
+ * (src-tauri/src/profile.rs) and pinned by tests/fixtures/profiles/conformance.json.
  */
-const knownModes = new Set(['FM', 'NFM', 'AM', 'DMR', 'M17']);
+const knownModes: ReadonlySet<string> = new Set(MODES);
 export const ID_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/;
 export const MAX_MHZ = 6000;
 export const DMR_ID_MAX = 16_777_215;
-export const LIMITS = { profileName: 70, channelName: 32, contactName: 64, zoneName: 70, targetModel: 120, toneHzMax: 300 } as const;
+export const LIMITS = { profileName: 70, channelName: 32, contactName: 64, zoneName: 70, targetModel: 120, slotMax: 99_999 } as const;
 /** RFC 3339 date-time with mandatory offset; no leap seconds. Same pattern is in the JSON Schema and Rust core. */
 export const RFC3339_PATTERN = '^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])[Tt](?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:[Zz]|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$';
 const RFC3339 = new RegExp(RFC3339_PATTERN);
@@ -30,7 +32,7 @@ export function isRfc3339DateTime(s: string): boolean {
  */
 export const NON_SCHEMA_RULES: ReadonlySet<string> = new Set([
   'channels.duplicate-id', 'contacts.duplicate-id', 'zones.duplicate-id',
-  'zone.bad-reference', 'dmr.contact', 'channel.precision',
+  'zone.bad-reference', 'dmr.contact', 'channel.precision', 'channels.duplicate-slot',
 ]);
 
 /** Count Unicode code points, matching JSON Schema maxLength semantics. */
@@ -41,6 +43,11 @@ const inRange = (f: number) => Number.isFinite(f) && f > 0 && f <= MAX_MHZ;
 export const isHzPrecise = (mhz: number) => Math.abs(mhz * 1e6 - Math.round(mhz * 1e6)) < 1e-3;
 
 function err(code: string, detail: string): ValidationIssue { return { code, detail, level: 'error' }; }
+
+function validateSquelch(s: Squelch, which: 'transmit' | 'receive', name: string, out: ValidationIssue[]) {
+  if (s.type === 'ctcss' && !isStandardTone(s.hz)) out.push(err('squelch.ctcss', `${name}: ${which} CTCSS tone ${s.hz} Hz is not one of the 50 standard tones`));
+  if (s.type === 'dcs' && !isStandardDcs(s.code)) out.push(err('squelch.dcs', `${name}: ${which} DCS code ${s.code} is not one of the 104 standard codes`));
+}
 
 export function validateChannel(ch: Channel): ValidationIssue[] {
   const errors: ValidationIssue[] = [];
@@ -55,7 +62,10 @@ export function validateChannel(ch: Channel): ValidationIssue[] {
     if (ch.source === 'agent-draft') errors.push(err('channel.agent-tx', 'Assistant-drafted channels must be receive-only (txMHz null); a person must enter any transmit frequency'));
     errors.push({ code: 'channel.tx-review', detail: 'Transmit capability requires regional/license and device-specific authorization checks before writing', level: 'warning' });
   }
-  if (ch.toneHz !== undefined && !(Number.isFinite(ch.toneHz) && ch.toneHz > 0 && ch.toneHz <= LIMITS.toneHzMax)) errors.push(err('channel.tone', 'CTCSS tone must be between 0 and 300 Hz'));
+  if (ch.txSquelch) validateSquelch(ch.txSquelch, 'transmit', ch.name, errors);
+  if (ch.rxSquelch) validateSquelch(ch.rxSquelch, 'receive', ch.name, errors);
+  if (ch.txSquelch && ch.txMHz === null) errors.push({ code: 'squelch.tx-on-rx-only', detail: `${ch.name}: transmit signalling is set but the channel is receive-only; it has no effect`, level: 'warning' });
+  if (ch.slot !== undefined && !(Number.isInteger(ch.slot) && ch.slot >= 0 && ch.slot <= LIMITS.slotMax)) errors.push(err('channel.slot', `${ch.name}: memory slot must be an integer from 0 to ${LIMITS.slotMax}`));
   if (ch.colorCode !== undefined && !(Number.isInteger(ch.colorCode) && ch.colorCode >= 0 && ch.colorCode <= 15)) errors.push(err('dmr.color-code', 'DMR color code must be 0–15'));
   if (ch.contactId !== undefined && !ID_PATTERN.test(ch.contactId)) errors.push(err('id.format', `Channel ${ch.name} contact reference has an invalid id format`));
   if (ch.mode === 'DMR') {
@@ -83,7 +93,7 @@ export function validateZone(z: Zone): ValidationIssue[] {
 
 export function validateProfile(profile: RadioProfile): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
-  if (profile.schemaVersion !== 1) issues.push(err('schema.version', 'Unsupported profile version'));
+  if (profile.schemaVersion !== 2) issues.push(err('schema.version', 'Unsupported profile version'));
   if (!ID_PATTERN.test(profile.id)) issues.push(err('id.format', 'Profile id has an invalid format'));
   if (!goodName(profile.name, LIMITS.profileName)) issues.push(err('profile.name', 'Profile name must be 1–70 characters'));
   if (!Number.isInteger(profile.revision) || profile.revision < 1) issues.push(err('profile.revision', 'Profile revision must be a positive integer'));
@@ -105,6 +115,8 @@ export function validateProfile(profile: RadioProfile): ValidationIssue[] {
   for (const ch of profile.channels) {
     if (ch.contactId !== undefined && !contactIds.has(ch.contactId)) issues.push(err('dmr.contact', `${ch.name} refers to missing DMR contact`));
   }
+  const slots = profile.channels.filter(c => c.slot !== undefined).map(c => c.slot);
+  if (new Set(slots).size !== slots.length) issues.push(err('channels.duplicate-slot', 'Two channels use the same device memory slot'));
   return issues;
 }
 

@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-pub const SCHEMA_VERSION: u64 = 1;
+pub const SCHEMA_VERSION: u64 = 2;
 pub const MAX_JSON_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_STRING: usize = 4096;
 pub const MAX_CHANNELS: usize = 4000;
@@ -19,7 +19,43 @@ pub const MAX_ZONE_CHANNELS: usize = 4000;
 pub const DMR_ID_MAX: f64 = 16_777_215.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Mode { FM, NFM, AM, DMR, M17 }
+pub enum Mode { FM, NFM, WFM, AM, NAM, USB, LSB, CW, DV, DIG, DMR, M17 }
+
+/// Modes that existed in profile schema v1.
+const V1_MODES: [Mode; 5] = [Mode::FM, Mode::NFM, Mode::AM, Mode::DMR, Mode::M17];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Polarity { N, I }
+
+/// Device-neutral sub-audible signalling (schema v2).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
+pub enum Squelch {
+    Ctcss {
+        #[serde(serialize_with = "ser_num")]
+        hz: f64,
+    },
+    Dcs {
+        #[serde(serialize_with = "ser_num")]
+        code: f64,
+        polarity: Polarity,
+    },
+}
+
+/// Standard tables (mirrors src/domain/standards.ts and the v2 schema enums).
+pub const CTCSS_TONES: [f64; 50] = [
+    67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4, 100.0, 103.5, 107.2, 110.9, 114.8, 118.8, 123.0, 127.3,
+    131.8, 136.5, 141.3, 146.2, 151.4, 156.7, 159.8, 162.2, 165.5, 167.9, 171.3, 173.8, 177.3, 179.9, 183.5, 186.2, 189.9, 192.8, 196.6, 199.5,
+    203.5, 206.5, 210.7, 218.1, 225.7, 229.1, 233.6, 241.8, 250.3, 254.1,
+];
+pub const DCS_CODES: [f64; 104] = [
+    23.0, 25.0, 26.0, 31.0, 32.0, 36.0, 43.0, 47.0, 51.0, 53.0, 54.0, 65.0, 71.0, 72.0, 73.0, 74.0, 114.0, 115.0, 116.0, 122.0, 125.0, 131.0,
+    132.0, 134.0, 143.0, 145.0, 152.0, 155.0, 156.0, 162.0, 165.0, 172.0, 174.0, 205.0, 212.0, 223.0, 225.0, 226.0, 243.0, 244.0, 245.0, 246.0,
+    251.0, 252.0, 255.0, 261.0, 263.0, 265.0, 266.0, 271.0, 274.0, 306.0, 311.0, 315.0, 325.0, 331.0, 332.0, 343.0, 346.0, 351.0, 356.0, 364.0,
+    365.0, 371.0, 411.0, 412.0, 413.0, 423.0, 431.0, 432.0, 445.0, 446.0, 452.0, 454.0, 455.0, 462.0, 464.0, 465.0, 466.0, 503.0, 506.0, 516.0,
+    523.0, 526.0, 532.0, 546.0, 565.0, 606.0, 612.0, 624.0, 627.0, 631.0, 632.0, 654.0, 662.0, 664.0, 703.0, 712.0, 723.0, 731.0, 732.0, 734.0,
+    743.0, 754.0,
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -40,8 +76,14 @@ pub struct Channel {
     #[serde(rename = "txMHz", deserialize_with = "de_required_nullable", serialize_with = "ser_opt_num")]
     pub tx_mhz: Option<f64>,
     pub mode: Mode,
-    #[serde(rename = "toneHz", default, skip_serializing_if = "Option::is_none", deserialize_with = "de_present", serialize_with = "ser_opt_num")]
-    pub tone_hz: Option<f64>,
+    #[serde(rename = "txSquelch", default, skip_serializing_if = "Option::is_none", deserialize_with = "de_present")]
+    pub tx_squelch: Option<Squelch>,
+    #[serde(rename = "rxSquelch", default, skip_serializing_if = "Option::is_none", deserialize_with = "de_present")]
+    pub rx_squelch: Option<Squelch>,
+    #[serde(rename = "scanSkip", default, skip_serializing_if = "Option::is_none", deserialize_with = "de_present")]
+    pub scan_skip: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_present", serialize_with = "ser_opt_num")]
+    pub slot: Option<f64>,
     #[serde(rename = "colorCode", default, skip_serializing_if = "Option::is_none", deserialize_with = "de_present", serialize_with = "ser_opt_num")]
     pub color_code: Option<f64>,
     #[serde(rename = "timeSlot", default, skip_serializing_if = "Option::is_none", deserialize_with = "de_time_slot")]
@@ -49,6 +91,61 @@ pub struct Channel {
     #[serde(rename = "contactId", default, skip_serializing_if = "Option::is_none", deserialize_with = "de_present")]
     pub contact_id: Option<String>,
     pub source: Source,
+}
+
+/// Schema v1 channel, read-only: migrated to v2 on parse (toneHz -> txSquelch).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChannelV1 {
+    id: String,
+    name: String,
+    #[serde(rename = "rxMHz")]
+    rx_mhz: f64,
+    #[serde(rename = "txMHz", deserialize_with = "de_required_nullable")]
+    tx_mhz: Option<f64>,
+    mode: Mode,
+    #[serde(rename = "toneHz", default, deserialize_with = "de_present")]
+    tone_hz: Option<f64>,
+    #[serde(rename = "colorCode", default, deserialize_with = "de_present")]
+    color_code: Option<f64>,
+    #[serde(rename = "timeSlot", default, deserialize_with = "de_time_slot")]
+    time_slot: Option<u8>,
+    #[serde(rename = "contactId", default, deserialize_with = "de_present")]
+    contact_id: Option<String>,
+    source: Source,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RadioProfileV1 {
+    #[serde(rename = "schemaVersion")]
+    _schema_version: u64,
+    id: String,
+    name: String,
+    revision: f64,
+    #[serde(rename = "targetRadioModel", deserialize_with = "de_required_nullable")]
+    target_radio_model: Option<String>,
+    channels: Vec<ChannelV1>,
+    contacts: Vec<Contact>,
+    zones: Vec<Zone>,
+    #[serde(rename = "updatedAt")]
+    updated_at: String,
+}
+
+fn migrate_v1(v1: RadioProfileV1) -> Result<RadioProfile, ParseError> {
+    let mut channels = Vec::with_capacity(v1.channels.len());
+    for c in v1.channels {
+        if !V1_MODES.contains(&c.mode) { return Err(ParseError::Shape(format!("mode {:?} is not valid in schema v1", c.mode))); }
+        channels.push(Channel {
+            id: c.id, name: c.name, rx_mhz: c.rx_mhz, tx_mhz: c.tx_mhz, mode: c.mode,
+            tx_squelch: c.tone_hz.map(|hz| Squelch::Ctcss { hz }), rx_squelch: None, scan_skip: None, slot: None,
+            color_code: c.color_code, time_slot: c.time_slot, contact_id: c.contact_id, source: c.source,
+        });
+    }
+    Ok(RadioProfile {
+        schema_version: SCHEMA_VERSION, id: v1.id, name: v1.name, revision: v1.revision, target_radio_model: v1.target_radio_model,
+        channels, contacts: v1.contacts, zones: v1.zones, updated_at: v1.updated_at,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -137,13 +234,21 @@ pub fn parse_profile_json(text: &str) -> Result<RadioProfile, ParseError> {
     parse_profile_value(value)
 }
 
-pub fn parse_profile_value(value: Value) -> Result<RadioProfile, ParseError> {
+pub fn parse_profile_value(value: Value) -> Result<RadioProfile, ParseError> { parse_profile_versioned(value).map(|(p, _)| p) }
+
+/// Parses schema v2, or v1 migrated to v2. Returns the source version when migrated.
+pub fn parse_profile_versioned(value: Value) -> Result<(RadioProfile, Option<u64>), ParseError> {
     let obj = value.as_object().ok_or_else(|| ParseError::Shape("profile must be a JSON object".into()))?;
-    match obj.get("schemaVersion") {
-        Some(v) if v.as_u64() == Some(SCHEMA_VERSION) && !v.is_f64() => {}
+    let version = match obj.get("schemaVersion") {
+        Some(v) if !v.is_f64() && matches!(v.as_u64(), Some(1) | Some(2)) => v.as_u64().unwrap(),
         other => return Err(ParseError::SchemaVersion(other.map(|v| v.to_string()).unwrap_or_else(|| "null".into()))),
-    }
-    let p: RadioProfile = serde_json::from_value(value).map_err(|e| ParseError::Shape(e.to_string()))?;
+    };
+    let (p, migrated) = if version == 1 {
+        let v1: RadioProfileV1 = serde_json::from_value(value).map_err(|e| ParseError::Shape(e.to_string()))?;
+        (migrate_v1(v1)?, Some(1))
+    } else {
+        (serde_json::from_value::<RadioProfile>(value).map_err(|e| ParseError::Shape(e.to_string()))?, None)
+    };
     let too_long = |s: &str| s.len() > MAX_STRING;
     if p.channels.len() > MAX_CHANNELS || p.contacts.len() > MAX_CONTACTS || p.zones.len() > MAX_ZONES
         || p.zones.iter().any(|z| z.channel_ids.len() > MAX_ZONE_CHANNELS) {
@@ -155,7 +260,7 @@ pub fn parse_profile_value(value: Value) -> Result<RadioProfile, ParseError> {
     for c in &p.contacts { strings.push(&c.id); strings.push(&c.name); }
     for z in &p.zones { strings.push(&z.id); strings.push(&z.name); strings.extend(z.channel_ids.iter().map(String::as_str)); }
     if strings.into_iter().any(too_long) { return Err(ParseError::Shape(format!("string exceeds {MAX_STRING} characters"))); }
-    Ok(p)
+    Ok((p, migrated))
 }
 
 // ---- validation (mirror of src/domain/validation.ts) -----------------------------
@@ -203,6 +308,17 @@ pub fn is_rfc3339(s: &str) -> bool {
 
 fn err(code: &'static str, detail: impl Into<String>) -> Issue { Issue { code, detail: detail.into(), level: Level::Error } }
 
+pub fn is_standard_tone(hz: f64) -> bool { CTCSS_TONES.contains(&hz) }
+pub fn is_standard_dcs(code: f64) -> bool { DCS_CODES.contains(&code) }
+
+fn validate_squelch(s: &Squelch, out: &mut Vec<Issue>) {
+    match s {
+        Squelch::Ctcss { hz } if !is_standard_tone(*hz) => out.push(err("squelch.ctcss", "CTCSS tone is not one of the 50 standard tones")),
+        Squelch::Dcs { code, .. } if !is_standard_dcs(*code) => out.push(err("squelch.dcs", "DCS code is not one of the 104 standard codes")),
+        _ => {}
+    }
+}
+
 pub fn validate_channel(ch: &Channel, out: &mut Vec<Issue>) {
     if !valid_id(&ch.id) { out.push(err("id.format", "Channel id has an invalid format")); }
     if !good_name(&ch.name, 32) { out.push(err("channel.name", "Channel name must be 1–32 characters")); }
@@ -214,7 +330,12 @@ pub fn validate_channel(ch: &Channel, out: &mut Vec<Issue>) {
         if ch.source == Source::AgentDraft { out.push(err("channel.agent-tx", "Assistant-drafted channels must be receive-only")); }
         out.push(Issue { code: "channel.tx-review", detail: "Transmit capability requires regional/license and device-specific authorization checks before writing".into(), level: Level::Warning });
     }
-    if let Some(t) = ch.tone_hz { if !(t.is_finite() && t > 0.0 && t <= 300.0) { out.push(err("channel.tone", "CTCSS tone must be between 0 and 300 Hz")); } }
+    if let Some(s) = &ch.tx_squelch { validate_squelch(s, out); }
+    if let Some(s) = &ch.rx_squelch { validate_squelch(s, out); }
+    if ch.tx_squelch.is_some() && ch.tx_mhz.is_none() {
+        out.push(Issue { code: "squelch.tx-on-rx-only", detail: "Transmit signalling is set but the channel is receive-only".into(), level: Level::Warning });
+    }
+    if let Some(slot) = ch.slot { if !(is_integer(slot) && (0.0..=99_999.0).contains(&slot)) { out.push(err("channel.slot", "Memory slot must be an integer from 0 to 99999")); } }
     if let Some(cc) = ch.color_code { if !(is_integer(cc) && (0.0..=15.0).contains(&cc)) { out.push(err("dmr.color-code", "DMR color code must be 0–15")); } }
     if let Some(k) = &ch.contact_id { if !valid_id(k) { out.push(err("id.format", "Contact reference has an invalid id format")); } }
     if ch.mode == Mode::DMR {
@@ -251,6 +372,8 @@ pub fn validate_profile(p: &RadioProfile) -> Vec<Issue> {
     if zone_ids.len() != p.zones.len() { out.push(err("zones.duplicate-id", "Duplicate zone IDs")); }
     for z in &p.zones { for id in &z.channel_ids { if !channel_ids.contains(id.as_str()) { out.push(err("zone.bad-reference", format!("Zone {} refers to a missing channel", z.name))); } } }
     for ch in &p.channels { if let Some(k) = &ch.contact_id { if !contact_ids.contains(k.as_str()) { out.push(err("dmr.contact", format!("{} refers to missing DMR contact", ch.name))); } } }
+    let slots: Vec<u64> = p.channels.iter().filter_map(|c| c.slot).map(|s| if s == 0.0 { 0 } else { s.to_bits() }).collect();
+    if slots.iter().collect::<std::collections::HashSet<_>>().len() != slots.len() { out.push(err("channels.duplicate-slot", "Two channels use the same device memory slot")); }
     out
 }
 
@@ -313,20 +436,23 @@ mod tests {
     #[test]
     fn shared_conformance_corpus_matches_typescript_expectations() {
         let cases = corpus();
-        assert!(cases.len() >= 40);
+        assert!(cases.len() >= 55);
         for case in cases {
             let name = case["name"].as_str().unwrap();
             let expect = &case["expect"];
             let parsed = match case.get("raw") {
-                Some(raw) => parse_profile_json(raw.as_str().unwrap()),
-                None => parse_profile_value(case["profile"].clone()),
+                Some(raw) => parse_profile_json(raw.as_str().unwrap()).map(|p| (p, None)),
+                None => parse_profile_versioned(case["profile"].clone()),
             };
             assert_eq!(parsed.is_ok(), expect["parse"].as_bool().unwrap(), "{name}: parse outcome {parsed:?}");
             if let Err(e) = &parsed {
                 if expect["parseCode"] == "schema.version" { assert_eq!(e.code(), "schema.version", "{name}"); }
                 continue;
             }
-            let issues = validate_profile(&parsed.unwrap());
+            let (profile, migrated) = parsed.unwrap();
+            assert_eq!(migrated, expect.get("migratedFrom").and_then(Value::as_u64), "{name}: migratedFrom");
+            assert_eq!(profile.schema_version, 2);
+            let issues = validate_profile(&profile);
             let want = |k: &str| expect.get(k).and_then(Value::as_array).map(|a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect()).unwrap_or_default();
             assert_eq!(codes(&issues, Level::Error), want("errors"), "{name}: errors");
             assert_eq!(codes(&issues, Level::Warning), want("warnings"), "{name}: warnings");
@@ -335,7 +461,7 @@ mod tests {
 
     #[test]
     fn serializes_like_javascript_and_round_trips() {
-        let text = r#"{"schemaVersion":1,"id":"p","name":"P","revision":3,"targetRadioModel":null,"channels":[{"id":"c","name":"C","rxMHz":441,"txMHz":null,"mode":"DMR","colorCode":1,"timeSlot":2,"source":"agent-draft"}],"contacts":[{"id":"k","name":"K","dmrId":9,"kind":"group"}],"zones":[],"updatedAt":"2026-11-19T00:00:00Z"}"#;
+        let text = r#"{"schemaVersion":2,"id":"p","name":"P","revision":3,"targetRadioModel":null,"channels":[{"id":"c","name":"C","rxMHz":441,"txMHz":null,"mode":"DMR","colorCode":1,"timeSlot":2,"source":"agent-draft"}],"contacts":[{"id":"k","name":"K","dmrId":9,"kind":"group"}],"zones":[],"updatedAt":"2026-11-19T00:00:00Z"}"#;
         let p = parse_profile_json(text).unwrap();
         let back = serde_json::to_string(&p).unwrap();
         assert!(back.contains(r#""rxMHz":441,"txMHz":null"#), "{back}");
