@@ -2,43 +2,62 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://squawk.local/schemas/profile-v1.schema.json",
   "title": "Squawk portable radio profile v1",
+  "description": "Device-neutral interchange profile. Not a codeplug and not proof of device, capacity or legal validity. Vendor-specific bytes are kept separately as immutable backups (see docs/design/BACKUPS.md).",
+  "$comment": "Kept in lock-step with src/domain/profileCodec.ts (shape), src/domain/validation.ts (rules) and src-tauri/src/profile.rs (authoritative core). Rules JSON Schema cannot express (id uniqueness across objects, zone/contact cross references, 1 Hz precision) are enforced in code; see NON_SCHEMA_RULES. Versioning: schemaVersion is bumped for any breaking change; readers reject versions they do not know rather than guessing.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "id", "name", "revision", "targetRadioModel", "channels", "contacts", "zones", "updatedAt"],
   "properties": {
     "schemaVersion": { "const": 1 },
-    "id": { "type": "string", "minLength": 1 },
-    "name": { "type": "string", "minLength": 1, "maxLength": 70 },
+    "id": { "$ref": "#/$defs/id" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 70, "pattern": "\\S" },
     "revision": { "type": "integer", "minimum": 1 },
-    "targetRadioModel": { "type": ["string", "null"] },
-    "updatedAt": { "type": "string", "format": "date-time" },
-    "channels": { "type": "array", "items": { "$ref": "#/$defs/channel" } },
-    "contacts": { "type": "array", "items": { "$ref": "#/$defs/contact" } },
-    "zones": { "type": "array", "items": { "$ref": "#/$defs/zone" } }
+    "targetRadioModel": { "type": ["string", "null"], "maxLength": 120 },
+    "updatedAt": { "type": "string", "format": "date-time", "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])[Tt](?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:[Zz]|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$" },
+    "channels": { "type": "array", "maxItems": 4000, "items": { "$ref": "#/$defs/channel" } },
+    "contacts": { "type": "array", "maxItems": 250000, "items": { "$ref": "#/$defs/contact" } },
+    "zones": { "type": "array", "maxItems": 1000, "items": { "$ref": "#/$defs/zone" } }
   },
   "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,64}$" },
+    "frequencyMHz": { "type": "number", "exclusiveMinimum": 0, "maximum": 6000 },
     "channel": {
       "type": "object", "additionalProperties": false,
       "required": ["id", "name", "rxMHz", "txMHz", "mode", "source"],
       "properties": {
-        "id": { "type": "string", "minLength": 1 },
-        "name": { "type": "string", "minLength": 1, "maxLength": 32 },
-        "rxMHz": { "type": "number", "exclusiveMinimum": 0, "maximum": 6000 },
-        "txMHz": { "type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 6000 },
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "\\S" },
+        "rxMHz": { "$ref": "#/$defs/frequencyMHz" },
+        "txMHz": {
+          "description": "REQUIRED key. null is the explicit receive-only marker. Never inferred from rxMHz.",
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/frequencyMHz" }]
+        },
         "mode": { "enum": ["FM", "NFM", "AM", "DMR", "M17"] },
-        "toneHz": { "type": "number", "exclusiveMinimum": 0 },
+        "toneHz": { "type": "number", "exclusiveMinimum": 0, "maximum": 300 },
         "colorCode": { "type": "integer", "minimum": 0, "maximum": 15 },
         "timeSlot": { "enum": [1, 2] },
-        "contactId": { "type": "string" },
+        "contactId": { "$ref": "#/$defs/id" },
         "source": { "enum": ["manual", "import", "agent-draft"] }
-      }
+      },
+      "allOf": [
+        {
+          "$comment": "DMR memories must state color code and time slot explicitly.",
+          "if": { "required": ["mode"], "properties": { "mode": { "const": "DMR" } } },
+          "then": { "required": ["colorCode", "timeSlot"] }
+        },
+        {
+          "$comment": "Assistant drafts can never carry a transmit frequency.",
+          "if": { "required": ["source"], "properties": { "source": { "const": "agent-draft" } } },
+          "then": { "properties": { "txMHz": { "type": "null" } } }
+        }
+      ]
     },
     "contact": {
       "type": "object", "additionalProperties": false,
       "required": ["id", "name", "dmrId", "kind"],
       "properties": {
-        "id": { "type": "string", "minLength": 1 },
-        "name": { "type": "string", "minLength": 1 },
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "\\S" },
         "dmrId": { "type": "integer", "minimum": 1, "maximum": 16777215 },
         "kind": { "enum": ["group", "private"] }
       }
@@ -47,9 +66,9 @@
       "type": "object", "additionalProperties": false,
       "required": ["id", "name", "channelIds"],
       "properties": {
-        "id": { "type": "string", "minLength": 1 },
-        "name": { "type": "string", "minLength": 1 },
-        "channelIds": { "type": "array", "uniqueItems": true, "items": { "type": "string" } }
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 70, "pattern": "\\S" },
+        "channelIds": { "type": "array", "maxItems": 4000, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } }
       }
     }
   }
