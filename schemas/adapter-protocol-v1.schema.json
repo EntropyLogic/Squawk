@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://squawk.local/schemas/adapter-protocol-v1.schema.json",
+  "title": "Squawk adapter worker protocol v1",
+  "description": "Line-delimited JSON over the worker's stdin/stdout. One request in flight per worker (the worker owns one device session); 'cancel' is the only out-of-band request. The Rust supervisor is authoritative: it enforces per-method size limits, timeouts, request-id matching, unknown-field rejection and capability policy, and kills the worker on any violation. There is deliberately NO write, upload, firmware or transmit method in contract v1.",
+  "$comment": "Binary images travel as base64 in read_image/decode for contract v1 (bounded by the supervisor's per-method line limit, 32 MiB). A later contract version may move large images to file descriptors. Error codes: schemas/adapter-error-codes-v1.json.",
+  "oneOf": [
+    { "$ref": "#/$defs/request" },
+    { "$ref": "#/$defs/response" },
+    { "$ref": "#/$defs/event" }
+  ],
+  "$defs": {
+    "requestId": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,40}$" },
+    "method": { "enum": ["hello", "probe", "capabilities", "discover", "read_image", "decode", "cancel"] },
+    "supportLevel": {
+      "description": "Per-device claim. 'squawk-verified' requires physical evidence in docs/TEST-MATRIX.md; workers may not self-assign it.",
+      "enum": ["unsupported", "unverified", "upstream-reference", "experimental", "squawk-verified"]
+    },
+    "request": {
+      "type": "object", "additionalProperties": false,
+      "required": ["v", "id", "method", "params"],
+      "properties": {
+        "v": { "const": 1 },
+        "id": { "$ref": "#/$defs/requestId" },
+        "method": { "$ref": "#/$defs/method" },
+        "params": { "type": "object" }
+      }
+    },
+    "response": {
+      "type": "object", "additionalProperties": false,
+      "required": ["v", "id", "ok"],
+      "properties": {
+        "v": { "const": 1 },
+        "id": { "$ref": "#/$defs/requestId" },
+        "ok": { "type": "boolean" },
+        "result": { "type": "object" },
+        "error": { "$ref": "#/$defs/error" }
+      },
+      "if": { "properties": { "ok": { "const": true } } },
+      "then": { "required": ["result"], "not": { "required": ["error"] } },
+      "else": { "required": ["error"], "not": { "required": ["result"] } }
+    },
+    "error": {
+      "type": "object", "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "enum": ["NOT_INSTALLED", "PERMISSION_DENIED", "DEVICE_NOT_FOUND", "BUSY", "DISCONNECTED", "PARTIAL_READ", "INVALID_IMAGE", "UNSUPPORTED", "CANCELLED", "INTERNAL"] },
+        "message": { "type": "string", "maxLength": 2000 }
+      }
+    },
+    "event": {
+      "type": "object", "additionalProperties": false,
+      "required": ["v", "id", "event", "data"],
+      "properties": {
+        "v": { "const": 1 },
+        "id": { "$ref": "#/$defs/requestId" },
+        "event": { "enum": ["progress", "log"] },
+        "data": { "type": "object" }
+      }
+    },
+    "helloResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contractVersion", "adapter", "upstream", "methods"],
+      "properties": {
+        "contractVersion": { "const": 1 },
+        "adapter": { "type": "object", "additionalProperties": false, "required": ["id", "name", "version"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "version": { "type": "string" } } },
+        "upstream": { "type": "object", "additionalProperties": false, "required": ["name", "version", "license"], "properties": { "name": { "type": "string" }, "version": { "type": ["string", "null"] }, "license": { "type": "string" } } },
+        "methods": { "type": "array", "items": { "$ref": "#/$defs/method" } },
+        "simulated": { "type": "boolean" }
+      }
+    },
+    "capabilitiesResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["model", "read", "decode", "encode", "write", "firmware", "transmit", "sdrReceive"],
+      "properties": {
+        "model": { "type": "string" },
+        "imageSize": { "type": ["integer", "null"], "minimum": 1 },
+        "read": { "$ref": "#/$defs/supportLevel" },
+        "decode": { "$ref": "#/$defs/supportLevel" },
+        "encode": { "$ref": "#/$defs/supportLevel" },
+        "write": { "const": "disabled" },
+        "firmware": { "const": "disabled" },
+        "transmit": { "const": "disabled" },
+        "sdrReceive": { "$ref": "#/$defs/supportLevel" },
+        "notes": { "type": "string", "maxLength": 2000 }
+      }
+    },
+    "readImageResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["identity", "imageB64", "size", "sha256"],
+      "properties": {
+        "identity": { "$ref": "#/$defs/identity" },
+        "imageB64": { "type": "string", "contentEncoding": "base64" },
+        "size": { "type": "integer", "minimum": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "identity": {
+      "type": "object", "additionalProperties": false,
+      "required": ["vendor", "model", "firmwareVersion"],
+      "properties": {
+        "vendor": { "type": "string", "maxLength": 80 },
+        "model": { "type": "string", "maxLength": 80 },
+        "firmwareVersion": { "type": ["string", "null"], "maxLength": 80 },
+        "hardwareRevision": { "type": ["string", "null"], "maxLength": 80 }
+      }
+    }
+  }
+}

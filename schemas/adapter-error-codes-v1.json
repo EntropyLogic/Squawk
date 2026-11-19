@@ -1,0 +1,26 @@
+{
+  "$comment": "Normalized adapter error catalogue, contract v1. Single source of truth for the Rust supervisor (src-tauri/src/adapters/protocol.rs, checked by a unit test), the TypeScript UI (src/domain/adapterErrors.ts) and adapter workers. 'origin' says who may raise it: 'worker' codes may arrive on the wire; 'supervisor' codes are only produced by the Rust core and are rejected as a protocol violation if a worker sends them. No code ever triggers an automatic retry of a write.",
+  "version": 1,
+  "codes": {
+    "NOT_INSTALLED": { "origin": "worker", "retryable": false, "title": "Backend not installed", "recovery": "Install the upstream tool listed in Settings, then run the probe again." },
+    "PERMISSION_DENIED": { "origin": "worker", "retryable": false, "title": "Device permission denied", "recovery": "Grant access to this device for your user account (see docs/design/HARDWARE-PERMISSIONS.md). Squawk never requests administrator rights." },
+    "DEVICE_NOT_FOUND": { "origin": "worker", "retryable": true, "title": "Device not found", "recovery": "Check the cable and power, then discover devices again. Squawk never guesses a port." },
+    "BUSY": { "origin": "worker", "retryable": true, "title": "Device busy", "recovery": "Another program or operation is using this port. Close it and try again." },
+    "DISCONNECTED": { "origin": "worker", "retryable": false, "title": "Device disconnected", "recovery": "The device stopped responding mid-operation. Nothing was written. Reconnect and start a new read; partial data was discarded." },
+    "PARTIAL_READ": { "origin": "worker", "retryable": false, "title": "Incomplete read", "recovery": "The image is shorter or longer than this model requires and was not stored. Start a new read." },
+    "INVALID_IMAGE": { "origin": "worker", "retryable": false, "title": "Unrecognized image", "recovery": "The data does not match the selected model's format. Confirm the exact model and firmware." },
+    "UNSUPPORTED": { "origin": "worker", "retryable": false, "title": "Not supported", "recovery": "This adapter does not support that operation for this model." },
+    "CANCELLED": { "origin": "worker", "retryable": false, "title": "Cancelled", "recovery": "The operation was cancelled. Nothing was written." },
+    "INTERNAL": { "origin": "worker", "retryable": false, "title": "Adapter internal error", "recovery": "The adapter failed unexpectedly. Save diagnostics (personal data redacted) and report the issue." },
+    "TIMEOUT": { "origin": "supervisor", "retryable": false, "title": "Timed out", "recovery": "The adapter did not answer in time and was stopped. Nothing was written. Check the connection and try again." },
+    "WORKER_EXITED": { "origin": "supervisor", "retryable": false, "title": "Adapter stopped", "recovery": "The adapter process exited before finishing. Nothing was written. See diagnostics." },
+    "PROTOCOL_ERROR": { "origin": "supervisor", "retryable": false, "title": "Adapter protocol violation", "recovery": "The adapter sent a malformed or unexpected message and was stopped. Its output was not used." },
+    "MESSAGE_TOO_LARGE": { "origin": "supervisor", "retryable": false, "title": "Adapter message too large", "recovery": "The adapter exceeded the message size limit and was stopped. Its output was not used." },
+    "UNSUPPORTED_CONTRACT": { "origin": "supervisor", "retryable": false, "title": "Incompatible adapter version", "recovery": "This adapter speaks a different contract version. Update Squawk or the adapter." },
+    "WRONG_MODEL": { "origin": "supervisor", "retryable": false, "title": "Different model detected", "recovery": "The connected radio is not the model you selected. Squawk will not reuse settings across models or firmware variants." },
+    "CHECKSUM_MISMATCH": { "origin": "supervisor", "retryable": false, "title": "Checksum mismatch", "recovery": "The image bytes do not match their SHA-256. The data was discarded. Start a new read." },
+    "INVALID_PROFILE": { "origin": "supervisor", "retryable": false, "title": "Decoded data failed validation", "recovery": "The decoded profile has invalid values (for example DMR IDs outside 1–16777215). It was not imported." },
+    "POLICY_VIOLATION": { "origin": "supervisor", "retryable": false, "title": "Blocked by safety policy", "recovery": "The adapter claimed or attempted a capability Squawk does not allow (for example radio writes, firmware or transmit). It was stopped." },
+    "WRITE_DISABLED": { "origin": "supervisor", "retryable": false, "title": "Writing is disabled", "recovery": "Radio writes, firmware flashing and transmit are not available in this build." }
+  }
+}
