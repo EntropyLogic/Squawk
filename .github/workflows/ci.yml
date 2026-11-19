@@ -11,8 +11,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # Once package-lock.json is checked in, replace with npm ci.
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm run check
       - run: npm run test
       - run: npm run build
