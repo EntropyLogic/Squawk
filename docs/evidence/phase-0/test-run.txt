@@ -1,0 +1,102 @@
+# Phase 0 full test run — 2026-11-19T20:39:56Z
+# macOS 26.5.2 arm64 | node v20.20.1 | npm 10.8.2 | Python 3.14.8 | rustc 1.93.1 (01f6ddf75 2026-02-11)
+# commit 37d8fd8 (+ uncommitted docs only)
+
+$ npm ci
+
+added 117 packages in 2s
+
+$ npm run check
+> squawk@0.1.0 check
+> tsc --noEmit
+
+exit=0
+
+$ npm run test
+ ✓ tests/assets.test.ts (3 tests) 3ms
+ ✓ tests/validation.test.ts (7 tests) 7ms
+ ✓ tests/agent.test.ts (4 tests) 9ms
+ ✓ tests/reachability.test.ts (29 tests) 13ms
+ ✓ tests/conformance.test.ts (44 tests) 10ms
+ ✓ tests/repository.test.ts (11 tests) 16ms
+ ✓ tests/profile-schema.test.ts (8 tests) 307ms
+ Test Files  7 passed (7)
+      Tests  106 passed (106)
+   Duration  639ms (transform 142ms, setup 0ms, collect 384ms, tests 364ms, environment 1ms, prepare 328ms)
+
+$ npm run build
+dist/index.html                   0.54 kB │ gzip:  0.35 kB
+dist/assets/index-DPEnQZ0t.css   16.19 kB │ gzip:  4.48 kB
+dist/assets/core-DV6XEvTN.js      0.10 kB │ gzip:  0.11 kB
+dist/assets/index-BAGXJFjF.js   292.51 kB │ gzip: 89.32 kB
+✓ built in 827ms
+
+$ python3 -m unittest discover -s adapters -p "test_*.py" -v
+test_unrelated_pypi_chirp_is_not_reported_as_installed (test_probes.ChirpProbeTests.test_unrelated_pypi_chirp_is_not_reported_as_installed) ... ok
+test_upstream_layout_detected_without_import (test_probes.ChirpProbeTests.test_upstream_layout_detected_without_import) ... ok
+test_ai_probe_only_targets_loopback (test_probes.ProbeSafetyTests.test_ai_probe_only_targets_loopback) ... ok
+test_probe_subprocess_arguments_are_allowlisted (test_probes.ProbeSafetyTests.test_probe_subprocess_arguments_are_allowlisted) ... ok
+test_probes_are_noninvasive_and_json (test_probes.ProbeSafetyTests.test_probes_are_noninvasive_and_json) ... ok
+test_probes_succeed_with_no_tools_installed (test_probes.ProbeSafetyTests.test_probes_succeed_with_no_tools_installed) ... ok
+test_probes_write_nothing_to_home (test_probes.ProbeSafetyTests.test_probes_write_nothing_to_home) ... ok
+test_dmrconf_version_parsed_and_only_version_flag_used (test_probes.StubbedToolTests.test_dmrconf_version_parsed_and_only_version_flag_used) ... ok
+test_hanging_dmrconf_is_bounded_by_timeout (test_probes.StubbedToolTests.test_hanging_dmrconf_is_bounded_by_timeout) ... ok
+test_soapysdr_info_parsed_without_device_enumeration (test_probes.StubbedToolTests.test_soapysdr_info_parsed_without_device_enumeration) ... ok
+test_cancel_stops_a_slow_read (test_sim_worker.SimWorkerTests.test_cancel_stops_a_slow_read) ... ok
+test_dump_image_is_deterministic (test_sim_worker.SimWorkerTests.test_dump_image_is_deterministic) ... ok
+test_fault_modes_behave_as_documented (test_sim_worker.SimWorkerTests.test_fault_modes_behave_as_documented) ... ok
+test_hello_read_decode_round_trip (test_sim_worker.SimWorkerTests.test_hello_read_decode_round_trip) ... ok
+test_source_imports_no_device_or_network_modules (test_sim_worker.SimWorkerTests.test_source_imports_no_device_or_network_modules) ... ok
+test_write_like_methods_are_unsupported (test_sim_worker.SimWorkerTests.test_write_like_methods_are_unsupported) ... ok
+Ran 16 tests in 6.975s
+OK
+
+$ cargo test --manifest-path src-tauri/Cargo.toml --lib
+test adapters::protocol::tests::error_codes_match_shared_catalogue_exactly ... ok
+test adapters::protocol::tests::method_enum_matches_protocol_schema_and_has_no_write ... ok
+test adapters::supervisor_tests::environment_is_scrubbed ... ok
+test adapters::supervisor_tests::missing_backend_is_not_installed ... ok
+test adapters::supervisor_tests::contract_version_mismatch_is_refused ... ok
+test adapters::supervisor_tests::malformed_output_kills_and_poisons_worker ... ok
+test adapters::supervisor_tests::invalid_dmr_ids_in_decoded_data_are_rejected ... ok
+test adapters::supervisor_tests::worker_advertising_write_method_is_refused ... ok
+test adapters::supervisor_tests::oversized_lines_are_cut_off_without_buffering_them ... ok
+test policy::tests::every_guarded_operation_is_denied ... ok
+test profile::tests::canonical_hash_is_key_order_independent ... ok
+test profile::tests::hertz_conversion_is_exact_for_hz_precise_values ... ok
+test profile::tests::serializes_like_javascript_and_round_trips ... ok
+test profile::tests::shared_conformance_corpus_matches_typescript_expectations ... ok
+test profile::tests::whitespace_rules_match_javascript_trim ... ok
+test store::migrations::tests::failing_migration_rolls_back_completely ... ok
+test store::migrations::tests::fresh_database_reaches_latest_and_reopen_is_idempotent ... ok
+test store::migrations::tests::refuses_database_from_newer_build ... ok
+test store::migrations::tests::refuses_edited_migration ... ok
+test store::tests::audit_chain_is_append_only_and_detects_tampering ... ok
+test store::tests::audit_detail_contains_no_profile_names_or_contact_names ... ok
+test adapters::supervisor_tests::mismatched_request_id_and_unknown_fields_are_protocol_errors ... ok
+test store::tests::backup_tampering_is_detected_on_read ... ok
+test store::tests::backups_store_exact_bytes_and_cannot_be_modified_or_deleted ... ok
+test store::tests::check_constraint_blocks_unknown_mode ... ok
+test adapters::supervisor_tests::stderr_flood_does_not_deadlock_and_is_bounded ... ok
+test store::tests::backup_refuses_checksum_mismatch_empty_and_oversized_images ... ok
+test store::tests::device_serials_are_never_stored_raw ... ok
+test store::tests::database_constraints_block_unsafe_rows_even_if_validation_is_bypassed ... ok
+test store::tests::frequencies_are_stored_as_integer_hertz ... ok
+test store::tests::every_valid_corpus_profile_round_trips_losslessly ... ok
+test store::tests::revisions_are_immutable_idempotent_and_checksummed ... ok
+test store::tests::on_disk_database_persists_across_reopen_and_reports_status ... ok
+test tests::command_allowlist_matches_handler_and_has_no_hardware_commands ... ok
+test util::tests::formats_known_instants ... ok
+test store::tests::optimistic_concurrency_rejects_stale_and_conflicting_saves ... ok
+test adapters::supervisor_tests::worker_claiming_write_capability_is_a_policy_violation ... ok
+test store::tests::save_rejects_invalid_profiles_and_writes_nothing ... ok
+test adapters::supervisor_tests::malformed_events_and_mixed_envelopes_are_protocol_errors ... ok
+test adapters::supervisor_tests::read_faults_are_normalized ... ok
+test adapters::supervisor_tests::hung_worker_times_out_and_is_killed ... ok
+test adapters::supervisor_tests::cancellation_stops_a_slow_read_and_keeps_worker_usable ... ok
+test adapters::supervisor_tests::cancelling_a_hung_worker_kills_it_after_the_grace_period ... ok
+test adapters::supervisor_tests::happy_path_read_verify_decode_and_store_immutable_backup ... ok
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.09s
+
+$ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.76s

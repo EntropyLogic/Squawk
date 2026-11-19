@@ -1,0 +1,184 @@
+/**
+ * Platform repository: the UI talks to this interface only.
+ *  - BrowserDemoRepository: localStorage, unencrypted, demo only (browser preview).
+ *  - NativeSqliteRepository: Tauri commands backed by the Rust SQLite store.
+ * Neither performs any device IO. Profile snapshots are NOT radio EEPROM backups.
+ */
+import { DEMO_PROFILE } from '../domain/fixtures';
+import { parseProfile, parseProfileJson } from '../domain/profileCodec';
+import type { RadioProfile, ValidationIssue } from '../domain/types';
+import { validateProfile } from '../domain/validation';
+import { normalizeError, type NormalizedError } from '../domain/adapterErrors';
+
+export type Backend = 'browser-demo' | 'native-sqlite';
+export interface SnapshotMeta { revision: number; createdAt: string; sha256?: string }
+export interface StorageInfo { backend: Backend; label: string; detail: string; schemaVersion?: number; auditIntact?: boolean; auditEntries?: number; deviceBackups?: number }
+export interface LoadResult { profile: RadioProfile; source: 'stored' | 'starter-sample'; notice?: string }
+export type SaveStatus =
+  | { state: 'saved'; revision: number }
+  | { state: 'skipped-invalid'; issues: ValidationIssue[] }
+  | { state: 'error'; error: NormalizedError };
+
+export interface ProfileRepository {
+  readonly backend: Backend;
+  load(): Promise<LoadResult>;
+  save(profile: RadioProfile): Promise<SaveStatus>;
+  snapshot(profile: RadioProfile): Promise<SnapshotMeta>;
+  listSnapshots(): Promise<SnapshotMeta[]>;
+  reset(current: RadioProfile): Promise<RadioProfile>;
+  info(): Promise<StorageInfo>;
+}
+
+const starter = () => structuredClone(DEMO_PROFILE);
+
+// ---- browser demo -----------------------------------------------------------------
+export const BROWSER_KEYS = { profile: 'squawk.demo.profile.v1', snapshots: 'squawk.demo.backups.v1' } as const;
+const MAX_BROWSER_SNAPSHOTS = 25;
+
+export class BrowserDemoRepository implements ProfileRepository {
+  readonly backend = 'browser-demo' as const;
+  constructor(private readonly storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null = BrowserDemoRepository.defaultStorage()) {}
+
+  static defaultStorage(): Storage | null {
+    try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
+  }
+  private get(key: string): string | null { try { return this.storage?.getItem(key) ?? null; } catch { return null; } }
+  private set(key: string, value: string): boolean { try { this.storage?.setItem(key, value); return !!this.storage; } catch { return false; } }
+
+  async load(): Promise<LoadResult> {
+    const raw = this.get(BROWSER_KEYS.profile);
+    if (raw === null) return { profile: starter(), source: 'starter-sample' };
+    const parsed = parseProfileJson(raw);
+    if (parsed.ok) return { profile: parsed.value, source: 'stored' };
+    return { profile: starter(), source: 'starter-sample', notice: 'The demo profile saved in this browser was unreadable and was ignored; the starter sample is shown instead.' };
+  }
+
+  /** Browser demo keeps drafts even with validation errors (it is never written to a device). */
+  async save(profile: RadioProfile): Promise<SaveStatus> {
+    return this.set(BROWSER_KEYS.profile, JSON.stringify(profile))
+      ? { state: 'saved', revision: profile.revision }
+      : { state: 'error', error: normalizeError({ code: 'STORE_UNAVAILABLE', message: 'Browser storage is blocked or full; changes live in this tab only.' }) };
+  }
+
+  private readSnapshots(): Array<{ timestamp: string; profile: RadioProfile }> {
+    let list: unknown;
+    try { list = JSON.parse(this.get(BROWSER_KEYS.snapshots) ?? '[]'); } catch { return []; }
+    if (!Array.isArray(list)) return [];
+    return list.flatMap(item => {
+      if (typeof item !== 'object' || item === null || typeof (item as { timestamp?: unknown }).timestamp !== 'string') return [];
+      const p = parseProfile((item as { profile?: unknown }).profile);
+      return p.ok ? [{ timestamp: (item as { timestamp: string }).timestamp, profile: p.value }] : [];
+    });
+  }
+
+  async snapshot(profile: RadioProfile): Promise<SnapshotMeta> {
+    const list = this.readSnapshots();
+    const createdAt = new Date().toISOString();
+    list.unshift({ timestamp: createdAt, profile: structuredClone(profile) });
+    if (!this.set(BROWSER_KEYS.snapshots, JSON.stringify(list.slice(0, MAX_BROWSER_SNAPSHOTS)))) throw { code: 'STORE_UNAVAILABLE', message: 'Browser storage is blocked or full.' };
+    return { revision: profile.revision, createdAt };
+  }
+
+  async listSnapshots(): Promise<SnapshotMeta[]> { return this.readSnapshots().map(s => ({ revision: s.profile.revision, createdAt: s.timestamp })); }
+
+  async reset(): Promise<RadioProfile> {
+    try { this.storage?.removeItem(BROWSER_KEYS.profile); } catch { /* storage blocked */ }
+    return starter();
+  }
+
+  async info(): Promise<StorageInfo> {
+    return { backend: this.backend, label: 'Browser demo storage', detail: 'localStorage in this browser only. Not encrypted; do not store secrets or sensitive codeplugs. Snapshots are not radio backups.' };
+  }
+}
+
+// ---- native SQLite (Tauri) ------------------------------------------------------------
+export type Invoke = <T>(command: NativeCommand, args?: Record<string, unknown>) => Promise<T>;
+/** The only native commands the UI uses. Must stay a subset of src-tauri/src/lib.rs COMMANDS (tests/reachability.test.ts). */
+export const NATIVE_COMMANDS = ['native_status', 'storage_status', 'profile_load', 'profile_save', 'profile_snapshot', 'profile_revisions', 'audit_recent', 'backups_list'] as const;
+export type NativeCommand = typeof NATIVE_COMMANDS[number];
+
+interface NativeRevisionMeta { profileId: string; revision: number; sha256: string; actor: string; createdAt: string }
+interface NativeStoreStatus { backend: string; schemaVersion: number; profiles: number; revisions: number; backups: number; audit: { entries: number; intact: boolean } }
+
+export class NativeSqliteRepository implements ProfileRepository {
+  readonly backend = 'native-sqlite' as const;
+  private head: number | null = null;
+  private chain: Promise<unknown> = Promise.resolve();
+  constructor(private readonly invoke: Invoke, private readonly profileId = DEMO_PROFILE.id) {}
+
+  async load(): Promise<LoadResult> {
+    const stored = await this.invoke<unknown>('profile_load', { id: this.profileId });
+    if (stored !== null && stored !== undefined) {
+      const parsed = parseProfile(stored);
+      if (!parsed.ok) throw { code: 'INTEGRITY', message: 'The native store returned a profile that does not match schema v1.' };
+      this.head = parsed.value.revision;
+      return { profile: parsed.value, source: 'stored' };
+    }
+    const seed = starter();
+    await this.invoke('profile_save', { profile: seed, expectedHead: null });
+    this.head = seed.revision;
+    return { profile: seed, source: 'starter-sample', notice: 'Created the starter sample profile in the local SQLite database.' };
+  }
+
+  /** Saves are serialized; drafts with validation errors are kept in memory and not persisted. */
+  save(profile: RadioProfile): Promise<SaveStatus> {
+    const run = async (): Promise<SaveStatus> => {
+      const parsed = parseProfile(profile);
+      const issues = parsed.ok ? validateProfile(parsed.value).filter(i => i.level === 'error') : parsed.issues;
+      if (issues.length) return { state: 'skipped-invalid', issues };
+      if (this.head !== null && profile.revision <= this.head) return { state: 'saved', revision: this.head };
+      try {
+        const out = await this.invoke<{ headRevision: number }>('profile_save', { profile, expectedHead: this.head });
+        this.head = out.headRevision;
+        return { state: 'saved', revision: out.headRevision };
+      } catch (e) {
+        return { state: 'error', error: normalizeError(e) };
+      }
+    };
+    const next = this.chain.then(run, run);
+    this.chain = next;
+    return next;
+  }
+
+  async snapshot(): Promise<SnapshotMeta> {
+    await this.chain.catch(() => undefined);
+    const meta = await this.invoke<NativeRevisionMeta>('profile_snapshot', { id: this.profileId });
+    return { revision: meta.revision, createdAt: meta.createdAt, sha256: meta.sha256 };
+  }
+
+  async listSnapshots(): Promise<SnapshotMeta[]> {
+    const list = await this.invoke<NativeRevisionMeta[]>('profile_revisions', { id: this.profileId });
+    return list.map(m => ({ revision: m.revision, createdAt: m.createdAt, sha256: m.sha256 }));
+  }
+
+  /** History is append-only, so "reset" saves the starter content as a NEW head revision. */
+  async reset(current: RadioProfile): Promise<RadioProfile> {
+    await this.chain.catch(() => undefined);
+    const next = { ...starter(), revision: Math.max(current.revision, this.head ?? 0) + 1, updatedAt: new Date().toISOString() };
+    const status = await this.save(next);
+    if (status.state !== 'saved') throw status.state === 'error' ? status.error : { code: 'INVALID_PROFILE', message: 'starter profile failed validation' };
+    return next;
+  }
+
+  async info(): Promise<StorageInfo> {
+    const s = await this.invoke<NativeStoreStatus>('storage_status');
+    return {
+      backend: this.backend, label: `Local SQLite (schema v${s.schemaVersion})`,
+      detail: `${s.profiles} profile(s), ${s.revisions} frozen revision(s). Stored unencrypted in the app data folder.`,
+      schemaVersion: s.schemaVersion, auditIntact: s.audit.intact, auditEntries: s.audit.entries, deviceBackups: s.backups,
+    };
+  }
+}
+
+export function isNativeShell(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+export async function tauriInvoke(): Promise<Invoke> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return (command, args) => invoke(command, args);
+}
+
+export async function createRepository(): Promise<ProfileRepository> {
+  return isNativeShell() ? new NativeSqliteRepository(await tauriInvoke()) : new BrowserDemoRepository();
+}

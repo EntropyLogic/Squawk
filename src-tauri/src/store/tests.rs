@@ -1,0 +1,201 @@
+//! Storage tests: real SQLite (in-memory and on-disk), no hardware.
+use super::*;
+use crate::profile::parse_profile_value;
+use serde_json::Value;
+
+fn corpus_valid_profiles() -> Vec<RadioProfile> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures/profiles/conformance.json");
+    let doc: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    doc["cases"].as_array().unwrap().iter()
+        .filter(|c| c["expect"]["parse"] == true && c["expect"]["errors"].as_array().is_some_and(|e| e.is_empty()) && c.get("profile").is_some())
+        .map(|c| parse_profile_value(c["profile"].clone()).unwrap())
+        .collect()
+}
+
+fn base() -> RadioProfile { corpus_valid_profiles().remove(0) }
+
+fn sim_image() -> Vec<u8> { (0..4096u32).map(|i| (i * 31 % 251) as u8).collect() }
+
+fn backup(image: &[u8], expected: Option<&str>) -> NewBackup<'static> {
+    let image: &'static [u8] = Box::leak(image.to_vec().into_boxed_slice());
+    let expected: Option<&'static str> = expected.map(|s| &*Box::leak(s.to_string().into_boxed_str()));
+    NewBackup { device_id: None, source: "simulator", adapter_id: "sim", adapter_version: "0.1.0", upstream_version: None, vendor: "Squawk Simulator", model: "SIM-UV1", firmware_version: Some("SIM-FW 1.0"), image, expected_sha256: expected }
+}
+
+#[test]
+fn every_valid_corpus_profile_round_trips_losslessly() {
+    let mut store = Store::open_in_memory().unwrap();
+    let profiles = corpus_valid_profiles();
+    assert!(profiles.len() >= 4);
+    for (i, p) in profiles.into_iter().enumerate() {
+        let mut p = p;
+        p.id = format!("rt-{i}");
+        store.save_profile(&p, None, RevisionActor::User).unwrap();
+        assert_eq!(store.load_profile(&p.id).unwrap().unwrap(), p, "profile {i}");
+    }
+}
+
+#[test]
+fn frequencies_are_stored_as_integer_hertz() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_profile(&base(), None, RevisionActor::User).unwrap();
+    let (rx, tx): (i64, Option<i64>) = store.raw().query_row("SELECT rx_hz, tx_hz FROM channels WHERE id = 'c1'", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    assert_eq!((rx, tx), (146_520_000, None));
+}
+
+#[test]
+fn save_rejects_invalid_profiles_and_writes_nothing() {
+    let mut store = Store::open_in_memory().unwrap();
+    let mut p = base();
+    p.contacts[0].dmr_id = 16_777_216.0;
+    assert!(matches!(store.save_profile(&p, None, RevisionActor::User), Err(StoreError::Invalid(_))));
+    assert!(store.load_profile(&p.id).unwrap().is_none());
+}
+
+#[test]
+fn database_constraints_block_unsafe_rows_even_if_validation_is_bypassed() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_profile(&base(), None, RevisionActor::User).unwrap();
+    let c = store.raw();
+    let insert = |sql: &str| c.execute(sql, []).is_err();
+    assert!(insert("INSERT INTO channels (profile_id,id,position,name,rx_hz,tx_hz,mode,source) VALUES ('conf-base','x',99,'X',146520000,146520000,'FM','agent-draft')"), "agent draft with TX");
+    assert!(insert("INSERT INTO channels (profile_id,id,position,name,rx_hz,mode,source) VALUES ('conf-base','y',98,'Y',441000000,'DMR','manual')"), "DMR without colour code");
+    assert!(insert("INSERT INTO contacts (profile_id,id,position,name,dmr_id,kind) VALUES ('conf-base','bad',9,'B',16777216,'group')"), "DMR id > 24 bits");
+    assert!(insert("INSERT INTO channels (profile_id,id,position,name,rx_hz,mode,source) VALUES ('conf-base','z',97,'Z',0,'FM','manual')"), "zero rx");
+}
+
+#[test]
+fn optimistic_concurrency_rejects_stale_and_conflicting_saves() {
+    let mut store = Store::open_in_memory().unwrap();
+    let mut p = base();
+    assert!(store.save_profile(&p, None, RevisionActor::User).unwrap().created);
+    // creating again without expected head conflicts
+    assert!(matches!(store.save_profile(&p, None, RevisionActor::User), Err(StoreError::Conflict { .. })));
+    // wrong expected head
+    p.revision = 5.0;
+    assert!(matches!(store.save_profile(&p, Some(1), RevisionActor::User), Err(StoreError::Conflict { found: Some(3), .. })));
+    // same/older revision
+    p.revision = 3.0;
+    assert!(matches!(store.save_profile(&p, Some(3), RevisionActor::User), Err(StoreError::StaleRevision { .. })));
+    p.revision = 4.0;
+    p.name = "Renamed".into();
+    assert_eq!(store.save_profile(&p, Some(3), RevisionActor::User).unwrap().head_revision, 4);
+    assert_eq!(store.load_profile(&p.id).unwrap().unwrap().name, "Renamed");
+}
+
+#[test]
+fn revisions_are_immutable_idempotent_and_checksummed() {
+    let mut store = Store::open_in_memory().unwrap();
+    let p = base();
+    store.save_profile(&p, None, RevisionActor::User).unwrap();
+    let a = store.snapshot_profile(&p.id, RevisionActor::User).unwrap();
+    let b = store.snapshot_profile(&p.id, RevisionActor::User).unwrap();
+    assert_eq!(a, b, "snapshot of unchanged head is idempotent");
+    assert_eq!(store.load_revision(&p.id, a.revision).unwrap(), p);
+    let c = store.raw();
+    assert!(c.execute("UPDATE profile_revisions SET canonical_json = '{}'", []).unwrap_err().to_string().contains("immutable"));
+    assert!(c.execute("DELETE FROM profile_revisions", []).unwrap_err().to_string().contains("immutable"));
+    // Simulate an attacker with file access who drops the trigger and edits the row.
+    c.execute_batch("DROP TRIGGER profile_revisions_no_update; UPDATE profile_revisions SET canonical_json = replace(canonical_json, 'RX simplex', 'RX simplez');").unwrap();
+    assert!(matches!(store.load_revision(&p.id, a.revision), Err(StoreError::Integrity(_))));
+}
+
+#[test]
+fn backups_store_exact_bytes_and_cannot_be_modified_or_deleted() {
+    let mut store = Store::open_in_memory().unwrap();
+    let image = sim_image();
+    let meta = store.insert_backup(&backup(&image, Some(&crate::util::sha256_hex(&image)))).unwrap();
+    assert_eq!(meta.size_bytes, 4096);
+    assert_eq!(meta.sha256, crate::util::sha256_hex(&image));
+    assert_eq!(store.read_backup(&meta.id).unwrap(), image);
+    let c = store.raw();
+    assert!(c.execute("UPDATE device_backups SET image = x'00'", []).unwrap_err().to_string().contains("immutable"));
+    assert!(c.execute("UPDATE device_backups SET model = 'OTHER'", []).unwrap_err().to_string().contains("immutable"));
+    assert!(c.execute("DELETE FROM device_backups", []).unwrap_err().to_string().contains("immutable"));
+    assert_eq!(store.list_backups().unwrap().len(), 1);
+}
+
+#[test]
+fn backup_tampering_is_detected_on_read() {
+    let mut store = Store::open_in_memory().unwrap();
+    let image = sim_image();
+    let meta = store.insert_backup(&backup(&image, None)).unwrap();
+    let mut flipped = image.clone();
+    flipped[100] ^= 0xFF;
+    store.raw().execute("DROP TRIGGER device_backups_no_update", []).unwrap();
+    store.raw().execute("UPDATE device_backups SET image = ?1 WHERE id = ?2", rusqlite::params![flipped, meta.id]).unwrap();
+    assert!(matches!(store.read_backup(&meta.id), Err(StoreError::Integrity(_))));
+}
+
+#[test]
+fn backup_refuses_checksum_mismatch_empty_and_oversized_images() {
+    let mut store = Store::open_in_memory().unwrap();
+    let image = sim_image();
+    let wrong = crate::util::sha256_hex(b"something else");
+    assert!(matches!(store.insert_backup(&backup(&image, Some(&wrong))), Err(StoreError::ChecksumMismatch { .. })));
+    assert!(matches!(store.insert_backup(&backup(&[], None)), Err(StoreError::BackupSize)));
+    let big = vec![0u8; MAX_BACKUP_BYTES + 1];
+    assert!(matches!(store.insert_backup(&backup(&big, None)), Err(StoreError::BackupSize)));
+    assert!(store.list_backups().unwrap().is_empty(), "nothing stored on refusal");
+}
+
+#[test]
+fn audit_chain_is_append_only_and_detects_tampering() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_profile(&base(), None, RevisionActor::User).unwrap();
+    store.snapshot_profile("conf-base", RevisionActor::User).unwrap();
+    store.insert_backup(&backup(&sim_image(), None)).unwrap();
+    store.append_audit(AuditActor::System, "policy.write-denied", None, Outcome::Rejected, json!({ "op": "radio-write" })).unwrap();
+    let v = store.verify_audit_chain().unwrap();
+    assert!(v.intact && v.entries == 4, "{v:?}");
+    let c = store.raw();
+    assert!(c.execute("UPDATE audit_log SET outcome = 'ok'", []).is_err());
+    assert!(c.execute("DELETE FROM audit_log WHERE seq = 2", []).is_err());
+    c.execute_batch("DROP TRIGGER audit_log_no_delete; DELETE FROM audit_log WHERE seq = 2;").unwrap();
+    let v = store.verify_audit_chain().unwrap();
+    assert!(!v.intact);
+    assert_eq!(v.first_bad_seq, Some(3));
+}
+
+#[test]
+fn audit_detail_contains_no_profile_names_or_contact_names() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_profile(&base(), None, RevisionActor::AssistantApproved).unwrap();
+    let all: Vec<String> = store.recent_audit(50).unwrap().iter().map(|e| e.detail.to_string()).collect();
+    for s in all { assert!(!s.contains("Talkgroup") && !s.contains("RX simplex") && !s.contains("Conformance base"), "{s}"); }
+}
+
+#[test]
+fn device_serials_are_never_stored_raw() {
+    let mut store = Store::open_in_memory().unwrap();
+    let d = store.upsert_device(&DeviceInput { id: "dev-1", vendor: "Squawk Simulator", model: "SIM-UV1", hardware_revision: None, firmware_version: Some("SIM-FW 1.0"),
+        interface_kind: "simulated", usb_vid: None, usb_pid: None, raw_serial: Some("SN-123456"), adapter_id: "sim", support_level: "experimental" }).unwrap();
+    assert_eq!(d.serial_fingerprint.as_ref().unwrap().len(), 64);
+    let dump: String = store.raw().query_row("SELECT group_concat(quote(serial_fingerprint) || id || vendor) FROM devices", [], |r| r.get(0)).unwrap();
+    assert!(!dump.contains("SN-123456"));
+    assert!(store.raw().execute("UPDATE devices SET support_level = 'magic'", []).is_err(), "support level is constrained");
+}
+
+#[test]
+fn on_disk_database_persists_across_reopen_and_reports_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("squawk.sqlite3");
+    {
+        let mut store = Store::open(&path).unwrap();
+        store.save_profile(&base(), None, RevisionActor::User).unwrap();
+        store.insert_backup(&backup(&sim_image(), None)).unwrap();
+    }
+    let store = Store::open(&path).unwrap();
+    assert_eq!(store.load_profile("conf-base").unwrap().unwrap(), base());
+    let st = store.status().unwrap();
+    assert_eq!((st.schema_version, st.profiles, st.backups), (1, 1, 1));
+    assert!(st.audit.intact);
+}
+
+#[test]
+fn check_constraint_blocks_unknown_mode() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_profile(&base(), None, RevisionActor::User).unwrap();
+    // load_profile additionally fails closed on unknown enum text (parse_mode/parse_source).
+    assert!(store.raw().execute("UPDATE channels SET mode = 'SSB' WHERE id = 'c1'", []).is_err());
+}

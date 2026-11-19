@@ -1,0 +1,2587 @@
+{
+  "$comment": "Shared conformance corpus for the TypeScript parser/validator (tests/conformance.test.ts) and the Rust core (src-tauri/src/profile.rs tests). \"errors\"/\"warnings\" are exact sets of rule codes. \"raw\" cases are parsed from the literal JSON text. parseCode is the TypeScript parser issue code; Rust only asserts the parse fails.",
+  "cases": [
+    {
+      "name": "valid base profile",
+      "expect": {
+        "parse": true,
+        "errors": []
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "valid shipped sample",
+      "expect": {
+        "parse": true,
+        "errors": []
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "sample-only",
+        "name": "Example listening profile",
+        "revision": 1,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "rx1",
+            "name": "2m call (receive)",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "rx2",
+            "name": "NOAA weather receive",
+            "rxMHz": 162.55,
+            "txMHz": null,
+            "mode": "NFM",
+            "source": "manual"
+          }
+        ],
+        "contacts": [],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Listening",
+            "channelIds": [
+              "rx1",
+              "rx2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00Z"
+      }
+    },
+    {
+      "name": "valid manual TX channel only warns",
+      "expect": {
+        "parse": true,
+        "errors": [],
+        "warnings": [
+          "channel.tx-review"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": 146.52,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "valid 32 code point emoji name",
+      "expect": {
+        "parse": true,
+        "errors": []
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "valid boundary DMR IDs",
+      "expect": {
+        "parse": true,
+        "errors": []
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          },
+          {
+            "id": "k2",
+            "name": "Max",
+            "dmrId": 16777215,
+            "kind": "private"
+          },
+          {
+            "id": "k3",
+            "name": "Min",
+            "dmrId": 1,
+            "kind": "private"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "missing txMHz (receive-only must be explicit null)",
+      "expect": {
+        "parse": false,
+        "parseCode": "parse.missing-field"
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "missing targetRadioModel",
+      "expect": {
+        "parse": false,
+        "parseCode": "parse.missing-field"
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "unknown channel field",
+      "expect": {
+        "parse": false,
+        "parseCode": "parse.unknown-field"
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual",
+            "power": "high"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "prototype key smuggling",
+      "expect": {
+        "parse": false,
+        "parseCode": "parse.unknown-field"
+      },
+      "raw": "{\"__proto__\":{\"admin\":true},\"schemaVersion\":1,\"id\":\"x\",\"name\":\"x\",\"revision\":1,\"targetRadioModel\":null,\"channels\":[],\"contacts\":[],\"zones\":[],\"updatedAt\":\"2026-11-19T00:00:00Z\"}"
+    },
+    {
+      "name": "future schema version",
+      "expect": {
+        "parse": false,
+        "parseCode": "schema.version"
+      },
+      "profile": {
+        "schemaVersion": 2,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "txMHz as string",
+      "expect": {
+        "parse": false,
+        "parseCode": "parse.type"
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": "146.52",
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "toneHz null is not absence",
+      "expect": {
+        "parse": false,
+        "parseCode": "parse.type"
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual",
+            "toneHz": null
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "channels not an array",
+      "expect": {
+        "parse": false,
+        "parseCode": "parse.type"
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": {},
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "top-level array",
+      "expect": {
+        "parse": false,
+        "parseCode": "parse.type"
+      },
+      "profile": []
+    },
+    {
+      "name": "top-level string",
+      "expect": {
+        "parse": false,
+        "parseCode": "parse.type"
+      },
+      "profile": "squawk"
+    },
+    {
+      "name": "unknown mode",
+      "expect": {
+        "parse": false,
+        "parseCode": "parse.enum"
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "SSB",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "time slot 3",
+      "expect": {
+        "parse": false,
+        "parseCode": "parse.enum"
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 3,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "assistant draft with TX",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "channel.agent-tx"
+        ],
+        "warnings": [
+          "channel.tx-review"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": 146.52,
+            "mode": "FM",
+            "source": "agent-draft"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "DMR channel missing color code and slot",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "dmr.color-code",
+          "dmr.time-slot"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "color code 16",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "dmr.color-code"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 16,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "DMR ID zero",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "dmr.contact-id"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 0,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "DMR ID above 24 bits",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "dmr.contact-id"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 16777216,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "DMR ID fractional",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "dmr.contact-id"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9.5,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "DMR ID negative",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "dmr.contact-id"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": -9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "zone references missing channel",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "zone.bad-reference"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2",
+              "nope"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "zone lists channel twice",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "zone.duplicate-channel"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2",
+              "c1"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "dangling contact reference",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "dmr.contact"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k404",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "receive frequency zero",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "channel.rx"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 0,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "receive frequency above 6 GHz",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "channel.rx"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 6000.1,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "transmit frequency negative",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "channel.tx"
+        ],
+        "warnings": [
+          "channel.tx-review"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": -1,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "sub-hertz receive precision",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "channel.precision"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.5200001,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "id with spaces",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "id.format",
+          "zone.bad-reference"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "has space",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "duplicate channel ids",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "channels.duplicate-id"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c1",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "duplicate contact ids",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "contacts.duplicate-id"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          },
+          {
+            "id": "k1",
+            "name": "Dup",
+            "dmrId": 91,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "duplicate zone ids",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "zones.duplicate-id"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          },
+          {
+            "id": "z1",
+            "name": "Zone B",
+            "channelIds": []
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "33 code point channel name",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "channel.name"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻📻",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "whitespace-only channel name",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "channel.name"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "   ",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "whitespace-only zone name",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "zone.name"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "\t",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "empty contact name",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "contact.name"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "CTCSS tone 400 Hz",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "channel.tone"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 400,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "revision zero",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "profile.revision"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 0,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "updatedAt not a date-time",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "profile.updated-at"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "Conformance base",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "yesterday"
+      }
+    },
+    {
+      "name": "profile name too long",
+      "expect": {
+        "parse": true,
+        "errors": [
+          "profile.name"
+        ]
+      },
+      "profile": {
+        "schemaVersion": 1,
+        "id": "conf-base",
+        "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "revision": 3,
+        "targetRadioModel": null,
+        "channels": [
+          {
+            "id": "c1",
+            "name": "RX simplex",
+            "rxMHz": 146.52,
+            "txMHz": null,
+            "mode": "FM",
+            "source": "manual"
+          },
+          {
+            "id": "c2",
+            "name": "DMR RX",
+            "rxMHz": 441,
+            "txMHz": null,
+            "mode": "DMR",
+            "colorCode": 1,
+            "timeSlot": 2,
+            "contactId": "k1",
+            "source": "import"
+          },
+          {
+            "id": "c3",
+            "name": "Tone RX",
+            "rxMHz": 147.03,
+            "txMHz": null,
+            "mode": "NFM",
+            "toneHz": 100,
+            "source": "manual"
+          }
+        ],
+        "contacts": [
+          {
+            "id": "k1",
+            "name": "Talkgroup 9",
+            "dmrId": 9,
+            "kind": "group"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "name": "Zone A",
+            "channelIds": [
+              "c1",
+              "c2"
+            ]
+          }
+        ],
+        "updatedAt": "2026-11-19T00:00:00.000Z"
+      }
+    }
+  ]
+}

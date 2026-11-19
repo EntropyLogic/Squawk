@@ -12,3 +12,4 @@ src-tauri/target/
 *.conf
 *.backup
 coverage/
+*.tsbuildinfo

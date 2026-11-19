@@ -21,6 +21,8 @@ Open http://127.0.0.1:1420 in your browser. The demo runs with sample data saved
 npm run test
 npm run check
 npm run build
+python3 -m unittest discover -s adapters -p "test_*.py"
+cargo test --manifest-path src-tauri/Cargo.toml --lib   # needs Rust
 ```
 
 ### Native macOS desktop dev
@@ -33,7 +35,7 @@ rustup update stable
 npm run desktop
 ```
 
-On Windows/Linux, follow the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/). `npm run desktop:build` packages the Tauri shell once the platform toolchain is configured. The Tauri backend currently exposes only `native_status()` and grants no shell, filesystem or USB permissions.
+On Windows/Linux, follow the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/). `npm run desktop:build` packages the Tauri shell once the platform toolchain is configured. The Tauri backend exposes only status and local-storage commands (`src-tauri/src/lib.rs` `COMMANDS`) and grants no shell, filesystem or USB permissions. Developer setup, test commands and the database location are in [docs/ONBOARDING.md](docs/ONBOARDING.md).
 
 ## Where to start with Codex
 
@@ -75,7 +77,9 @@ samples/                  Sample JSON profile without transmit permissions
 | Local draft edits, JSON export, browser snapshots | Working demo |
 | Profile format validation | Working baseline (not device/legal validation) |
 | Deterministic sample natural-language plans + review | Working demo (not LLM) |
-| Tauri native container | Scaffold only; requires Rust/toolchain |
+| Tauri native container | Builds and launches on macOS arm64 (Phase 0 evidence); Windows/Linux not yet tested |
+| Local SQLite store (native app) | Working: migrations, profile head + immutable revisions, immutable checksummed image backups, hash-chained audit log |
+| Adapter contract v1 + Rust supervisor | Implemented and tested **against a simulator only**; no real backend connected |
 | CHIRP device reads/writes | **Not implemented** |
 | QDMR DMR hardware reads/writes | **Not implemented** |
 | SDR receiver signal sampling/decoder | **Not implemented** |
