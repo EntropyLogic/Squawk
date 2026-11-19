@@ -1,3 +1,5 @@
+> **Superseded (2026-11-19).** This is the original starter delivery note. Phase 0 re-ran everything on real toolchains: see [`docs/TEST-MATRIX.md`](TEST-MATRIX.md), [`docs/evidence/phase-0/`](evidence/phase-0/) and [`docs/reports/PHASE-0-REPORT.md`](reports/PHASE-0-REPORT.md). `npm install/check/test/build` and the native Tauri build now pass on macOS arm64.
+
 # Verification report for the delivered starter
 
 **Performed inside the artifact creation environment:**

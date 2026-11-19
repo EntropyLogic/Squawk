@@ -33,12 +33,12 @@ Each adapter implements:
 - `readbackCompare()` → byte- or semantic-equivalent verification per model, with unsupported fields reported.
 - `cancel()` → safe where protocol supports it; never cut power mid-write casually.
 
-All commands are typed, progress/cancellation-aware, auditable, OS-specific, time-limited. **Current starter implements NONE of these hardware operations**: only a safe `probe` blueprint and `native_status`.
+All commands are typed, progress/cancellation-aware, auditable, OS-specific, time-limited. **Phase 0 status:** contract v1 (`docs/design/ADAPTER-CONTRACT.md`) defines `hello/probe/capabilities/discover/read_image/decode/cancel`, and the Rust supervisor enforces it. It is exercised **only against a protocol simulator** (`adapters/sim/`); no real backend is connected, no Tauri command starts a worker, and `write` does not exist in the contract. `encode`/`validate`/`readbackCompare`/`write` remain Phase 1+ (write only behind `docs/design/APPROVAL-CONTROLLER.md`).
 
 ## Data architecture
 Shared `RadioProfile` (`src/domain/types.ts`, `schemas/profile-v1.schema.json`) holds channels, optional TX, DMR contacts and zones; versioned and separate from vendor codeplug bytes. This initial schema is intentionally narrow. During Phase 0, complete lossless extension planning for vendor-specific data without prematurely claiming full fidelity.
 
-Use SQLite for proper persistent data after Phase 0. Keep: profile revisions, independently versioned source data, model/firmware, immutable original binary image SHA-256, user-approved derived write image, write receipt, readback hash, and recovery instructions. Encrypt stored sensitive data if that feature is offered; do not mislabel `localStorage` as secure.
+SQLite is implemented as of Phase 0 (ADR-005, `docs/design/BACKUPS.md`). Keep: profile revisions, independently versioned source data, model/firmware, immutable original binary image SHA-256, user-approved derived write image, write receipt, readback hash, and recovery instructions. Encrypt stored sensitive data if that feature is offered; do not mislabel `localStorage` as secure.
 
 ## Adapter versioning and capability matrix
 An adapter's reported support is bound to exact `vendor + model + hardware revision + firmware version + cable/interface + platform + adapter commit`. Device capabilities may vary. Treat unknown as unverified. Version interchange schema separately from device protocol version.
@@ -58,4 +58,4 @@ Examples of allowlisted tools: `list_devices`, `read_profile`, `search_local_cha
 Browser/Webview UI is not trusted for hardware safety decisions; Rust policy module is authoritative. Local model JSON is untrusted. Third-party drivers and device data are untrusted. Device firmware metadata is not proof of device identity unless verified against approved model-specific methods.
 
 ## First proof
-Phase 0 implements a connected real CHIRP read-only dump on one user-owned radio in a separate test harness, QDMR read-only export on a second radio (as available), and an SDR++/SoapySDR receive-only hardware spike. Then choose exact integration boundaries from observed behavior rather than guesses.
+Phase 0 planned a real CHIRP read-only dump on one user-owned radio, a QDMR read-only export on a second radio, and an SDR++/SoapySDR receive-only hardware spike. **No hardware was available, so these are BLOCKED.** Offline spikes (CHIRP image decode, SoapySDR discovery, Ollama on loopback; QDMR from source only) informed provisional ADRs in `docs/decisions/`. The hardware reads move to the Phase 1/2/4 entry tasks.
