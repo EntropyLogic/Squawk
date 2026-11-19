@@ -1,0 +1,187 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
+import { CircleAlert, Download, FileUp, HardDriveDownload, LockKeyhole, Radio, RefreshCw, ShieldCheck, Usb, X } from 'lucide-react';
+import { describeError } from '../domain/adapterErrors';
+import { RADIO_REFERENCES } from '../domain/fixtures';
+import { ConfirmDialog } from './ConfirmDialog';
+import {
+  bytesToBase64, downloadBase64, readConfirmationPhrase,
+  type ApprovalReceipt, type BackupMeta, type Candidate, type ChirpStatus, type ExportResult, type ImageIdentity, type ModelInfo, type Preview, type ProfileSummary, type RadioClient,
+} from '../services/radio';
+
+type Tone = 'muted' | 'teal' | 'green' | 'amber' | 'red';
+const Pill = ({ children, tone = 'muted' }: { children: ReactNode; tone?: Tone }) => <span className={`pill pill-${tone}`}>{children}</span>;
+const short = (sha: string) => `${sha.slice(0, 12)}…`;
+const fmtBytes = (n: number) => n >= 1024 ? `${(n / 1024).toFixed(1)} KiB` : `${n} B`;
+const show = (v: unknown) => v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+
+export function RadiosPage({ client, onOpenProfile, notify }: { client: RadioClient | null; onOpenProfile: (profileId: string) => void; notify: (m: string) => void }) {
+  const native = client !== null;
+  const [status, setStatus] = useState<ChirpStatus | null>(null);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [backups, setBackups] = useState<BackupMeta[]>([]);
+  const [profiles, setProfiles] = useState<ProfileSummary[]>([]);
+  const [ports, setPorts] = useState<Candidate[] | null>(null);
+  const [port, setPort] = useState('');
+  const [readModel, setReadModel] = useState('');
+  const [file, setFile] = useState<{ name: string; b64: string; identity: ImageIdentity | null } | null>(null);
+  const [importModel, setImportModel] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [confirmRead, setConfirmRead] = useState(false);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [confirmApprove, setConfirmApprove] = useState(false);
+  const [receipt, setReceipt] = useState<ApprovalReceipt | null>(null);
+  const [exported, setExported] = useState<ExportResult | null>(null);
+  const modelIds = useMemo(() => new Set(models.map(m => m.id)), [models]);
+
+  const refresh = useCallback(async () => {
+    if (!client) return;
+    try { setBackups(await client.backups()); setProfiles((await client.profiles()).filter(p => p.id.startsWith('radio-'))); } catch (e) { notify(describeError(e)); }
+  }, [client, notify]);
+
+  useEffect(() => {
+    if (!client) return;
+    let live = true;
+    (async () => {
+      const s = await client.status();
+      if (!live) return;
+      setStatus(s);
+      if (s.ready) setModels(await client.models().catch(() => []));
+      await refresh();
+    })().catch(e => notify(describeError(e)));
+    let unlisten: (() => void) | undefined;
+    import('@tauri-apps/api/event').then(({ listen }) => listen<{ done: number; total: number }>('chirp-progress', e => setProgress(e.payload)).then(u => { unlisten = u; })).catch(() => undefined);
+    return () => { live = false; unlisten?.(); };
+  }, [client, refresh, notify]);
+
+  async function run<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {
+    setBusy(label);
+    try { return await fn(); } catch (e) { notify(`${label} failed: ${describeError(e)}`); return undefined; } finally { setBusy(null); setProgress(null); }
+  }
+
+  async function chooseFile(f: File | undefined) {
+    setFile(null); setImportModel('');
+    if (!f || !client) return;
+    if (f.size > 16 * 1024 * 1024) { notify('That file is larger than 16 MiB and is not a radio image.'); return; }
+    const b64 = bytesToBase64(new Uint8Array(await f.arrayBuffer()));
+    const identity = await run('Identify image', () => client.identifyImage(b64)) ?? null;
+    setFile({ name: f.name, b64, identity });
+    if (identity?.model) setImportModel(identity.model);
+  }
+
+  async function doImport() {
+    if (!client || !file) return;
+    const r = await run('Import', () => client.importImage(file.b64, importModel));
+    if (!r) return;
+    notify(`Original image stored as immutable backup ${short(r.backup.sha256)} and decoded into “${r.profile.name}” (${r.profile.channels.length} channels${r.unmapped.length ? `, ${r.unmapped.length} memories kept but not editable` : ''}).`);
+    setFile(null); await refresh();
+  }
+
+  async function doRead(typed: string) {
+    setConfirmRead(false);
+    if (!client) return;
+    const r = await run('Read radio', () => client.readRadio(port, readModel, typed));
+    if (!r) return;
+    notify(`Radio read complete. Original stored as immutable backup ${short(r.backup.sha256)}; editable copy “${r.profile.name}”.`);
+    await refresh();
+  }
+
+  async function doPreview(profileId: string) {
+    if (!client) return;
+    setPreview(null); setReceipt(null);
+    const p = await run('Write preview', () => client.preview(profileId));
+    if (p) setPreview(p);
+  }
+
+  async function doApprove(typed: string) {
+    setConfirmApprove(false);
+    if (!client || !preview?.plan) return;
+    const r = await run('Approve plan', () => client.approve(preview.plan!.id, typed));
+    if (r) { setReceipt(r); notify('Plan approved and recorded in the audit log. Writing to the radio is still disabled in this build.'); }
+  }
+
+  async function doExport(b: BackupMeta) {
+    if (!client) return;
+    const r = await run('Export backup', () => client.exportBackup(b.id));
+    if (r) { downloadBase64(r.fileName, r.imageB64); setExported(r); }
+  }
+
+  const errors = preview?.findings.filter(f => f.level === 'error') ?? [];
+  const canRead = native && status?.ready && port && modelIds.has(readModel) && !busy;
+
+  return <>
+    <div className="dev-banner warn-banner"><ShieldCheck size={18} /><span><strong>Radio writes are disabled.</strong> Squawk can back up and inspect radio images and prepare a write plan, but it will not write to a radio until an operator-supervised physical test has passed. Reading from a radio is <strong>experimental and not yet verified on any hardware</strong>.</span></div>
+    {!native && <div className="panel"><h3>Native app required</h3><p>Importing, reading and backing up radio images run in the Squawk desktop app, which supervises the CHIRP worker. This browser preview cannot access radios or files.</p><button className="secondary" disabled><HardDriveDownload size={16} /> Read device (native app only)</button></div>}
+    {native && status && !status.ready && <div className="inline-warning"><CircleAlert size={17} /> CHIRP is not set up: {status.missing.join('; ') || status.error?.message || 'worker unavailable'}. Run <code>scripts/chirp-dev-setup.sh</code>, then reopen this page.</div>}
+    {native && status?.ready && <p className="microcopy">Using {status.upstream?.name} {status.upstream?.version?.slice(0, 7)} ({status.upstream?.license}) via the supervised worker, contract v{status.contract}. {models.length} radio models known to CHIRP; support in CHIRP is not Squawk verification.</p>}
+
+    <div className="two-columns">
+      <div className="panel">
+        <div className="panel-header"><div><div className="eyebrow">STEP 1 · OFFLINE</div><h3>Import a CHIRP image file</h3><p>Stores the file unchanged as an immutable backup, then decodes an editable copy. No radio is contacted.</p></div><FileUp className="muted-icon" size={20} /></div>
+        <input type="file" accept=".img,application/octet-stream" disabled={!native || !status?.ready || !!busy} aria-label="CHIRP image file" onChange={e => chooseFile(e.target.files?.[0])} />
+        {file && <div className="stack">
+          <p className="microcopy">{file.name}: {file.identity?.model ? <>CHIRP suggests <strong>{file.identity.model}</strong>{file.identity.hasMetadata ? ' (from file metadata)' : ' (by image matching)'}. Confirm the exact model.</> : 'CHIRP could not identify this file; choose the model.'}</p>
+          <ModelPicker id="import-model" models={models} value={importModel} onChange={setImportModel} />
+          <button className="primary" disabled={!modelIds.has(importModel) || !!busy} onClick={doImport}><FileUp size={16} /> Import and back up</button>
+        </div>}
+      </div>
+      <div className="panel">
+        <div className="panel-header"><div><div className="eyebrow">STEP 1 · EXPERIMENTAL</div><h3>Read from a radio</h3><p>Downloads the radio's memory with CHIRP's driver. Read-only. Unverified on hardware.</p></div><Usb className="muted-icon" size={20} /></div>
+        <div className="input-action"><button className="secondary" disabled={!native || !status?.ready || !!busy} onClick={async () => { const p = await run('Find ports', () => client!.discover()); if (p) { setPorts(p); setPort(''); } }}><RefreshCw size={16} /> Find serial ports</button></div>
+        {ports && (ports.length === 0 ? <p className="microcopy">No serial ports found. Connect the programming cable and try again.</p> :
+          <div className="radio-list" role="radiogroup" aria-label="Serial port">{ports.map(p => <label key={p.port} className={`port-option ${port === p.port ? 'selected' : ''}`}><input type="radio" name="port" value={p.port} checked={port === p.port} onChange={() => setPort(p.port)} /><span><strong className="mono">{p.port}</strong><small>{p.description}{p.vid !== null ? ` · USB ${p.vid.toString(16).padStart(4, '0')}:${(p.pid ?? 0).toString(16).padStart(4, '0')}` : ''}</small></span>{p.permission === 'denied' ? <Pill tone="red">No permission</Pill> : null}</label>)}</div>)}
+        <ModelPicker id="read-model" models={models} value={readModel} onChange={setReadModel} />
+        <button className="primary" disabled={!canRead} onClick={() => setConfirmRead(true)}><HardDriveDownload size={16} /> Read radio…</button>
+        {busy === 'Read radio' && <div className="progress-row"><progress max={progress?.total ?? 1} value={progress?.done ?? 0} aria-label="Read progress" /><button className="subtle-button" onClick={() => client?.cancel()}><X size={15} /> Cancel</button></div>}
+      </div>
+    </div>
+
+    <div className="panel">
+      <div className="panel-header"><div><div className="eyebrow">STEP 2</div><h3>Original image backups</h3><p>Immutable, checksummed, and mirrored as read-only files. Export one to restore it with upstream CHIRP.</p></div></div>
+      {backups.length === 0 ? <p className="microcopy">No radio images backed up yet.</p> :
+        <div className="table-scroll"><table className="data-table"><thead><tr><th>CREATED</th><th>MODEL</th><th>SOURCE</th><th>SIZE</th><th>SHA-256</th><th /></tr></thead><tbody>
+          {backups.map(b => <tr key={b.id}><td>{b.createdAt.replace('T', ' ').slice(0, 19)}</td><td>{b.model}</td><td><span className="source-tag">{b.source}</span></td><td>{fmtBytes(b.sizeBytes)}</td><td className="mono" title={b.sha256}>{short(b.sha256)}</td><td><button className="subtle-button" disabled={!!busy} onClick={() => doExport(b)}><Download size={15} /> Export .img</button></td></tr>)}
+        </tbody></table></div>}
+      {exported && <div className="inline-warning"><ShieldCheck size={17} /><pre className="restore">{exported.restoreInstructions}</pre></div>}
+    </div>
+
+    <div className="panel">
+      <div className="panel-header"><div><div className="eyebrow">STEP 3</div><h3>Radio profiles</h3><p>Editable copies bound to their original image. Edit in the channel library, then preview the changes.</p></div></div>
+      {profiles.length === 0 ? <p className="microcopy">Import or read a radio to create one.</p> : profiles.map(p => <div className="detail-row" key={p.id}><div className="mini-icon"><Radio size={17} /></div><div><strong>{p.name}</strong><span>revision {p.headRevision}</span></div><div className="header-actions"><button className="subtle-button" onClick={() => onOpenProfile(p.id)}>Edit in library</button><button className="secondary" disabled={!!busy} onClick={() => doPreview(p.id)}>Preview write</button></div></div>)}
+    </div>
+
+    {preview && <div className="panel">
+      <div className="panel-header"><div><div className="eyebrow">WRITE PREVIEW · NOTHING IS WRITTEN</div><h3>{preview.plan ? `${preview.changedMemories} memories would change` : 'No plan created'}</h3>{preview.plan && <p className="mono">plan {preview.plan.id} · original {short(preview.plan.baseSha256)} · candidate {short(preview.plan.candidateSha256)} · revision {preview.plan.profileRevision}</p>}</div>{errors.length ? <Pill tone="red">Blocked</Pill> : preview.plan ? <Pill tone="green">Checks passed</Pill> : null}</div>
+      {preview.findings.map((f, i) => <div key={i} className="validation-row"><CircleAlert size={16} /><span>{f.number !== null ? `Memory ${f.number}: ` : ''}{f.text}</span><Pill tone={f.level === 'error' ? 'red' : f.level === 'warning' ? 'amber' : 'muted'}>{f.level}</Pill></div>)}
+      {preview.diff.memories && preview.diff.memories.length > 0 && <div className="table-scroll"><table className="data-table"><thead><tr><th>MEMORY</th><th>FIELD</th><th>ON RADIO NOW</th><th>AFTER WRITE</th></tr></thead><tbody>
+        {preview.diff.memories.map((r, i) => <tr key={i}><td>{r.number}</td><td className="mono">{r.field}</td><td className="mono">{show(r.before)}</td><td className="mono">{show(r.after)}</td></tr>)}
+      </tbody></table></div>}
+      {preview.diff.bytes && <p className="microcopy">{preview.diff.bytes.changedBytes} bytes differ in {preview.diff.bytes.rangesTotal} range(s). Every memory you did not edit was verified identical after an independent decode of the candidate image.</p>}
+      {preview.plan && <div className="review-actions">
+        <button className="secondary" disabled={!preview.confirmationPhrase || !!receipt} onClick={() => setConfirmApprove(true)}><LockKeyhole size={16} /> {receipt ? 'Approved' : 'Approve plan…'}</button>
+        <button className="primary" disabled title="Radio writes are disabled in this build"><HardDriveDownload size={16} /> Write to radio (disabled in this build)</button>
+      </div>}
+      {receipt && <p className="microcopy">Approval recorded (binding {short(receipt.bindingSha256)}, expires in {receipt.expiresInSeconds} s). Radio writes stay disabled until Squawk passes an operator-supervised write and readback test on a physical radio. To change a radio today, use the exported original and upstream CHIRP.</p>}
+    </div>}
+
+    <div className="panel"><div className="panel-header"><div><h3>Reference devices</h3><p>Upstream support is not Squawk verification.</p></div></div><div className="radio-card-grid">{RADIO_REFERENCES.map(r => <div key={r.id} className="radio-card"><div className="radio-icon"><Radio size={25} /></div><strong>{r.vendor} {r.model}</strong><span>{r.kind.toUpperCase()} · {r.upstream}</span><Pill tone="amber">Unverified</Pill></div>)}</div></div>
+
+    {confirmRead && <ConfirmDialog title="Read from radio" phrase={readConfirmationPhrase(readModel, port)} confirmLabel="Read radio" onCancel={() => setConfirmRead(false)} onConfirm={doRead}>
+      <p>Squawk will send CHIRP's <strong>{readModel}</strong> clone-download commands to <code className="mono">{port}</code>. This reads the radio's memory and does not change it. The complete original is stored before anything is decoded.</p>
+      <p className="microcopy">Experimental: this model has not been verified with Squawk on physical hardware. Use the cable and settings you would use with CHIRP. Do not disconnect during the read.</p>
+    </ConfirmDialog>}
+    {confirmApprove && preview?.plan && preview.confirmationPhrase && <ConfirmDialog title="Approve write plan" phrase={preview.confirmationPhrase} confirmLabel="Approve plan" onCancel={() => setConfirmApprove(false)} onConfirm={doApprove}>
+      <p>You are approving plan <code className="mono">{preview.plan.id}</code> for <strong>{preview.plan.model}</strong>, bound to original {short(preview.plan.baseSha256)}, candidate {short(preview.plan.candidateSha256)} and profile revision {preview.plan.profileRevision}. Any change to these invalidates the approval. It expires after two minutes.</p>
+      <p className="microcopy">This build cannot write to radios; approving records your review in the audit log.</p>
+    </ConfirmDialog>}
+  </>;
+}
+
+function ModelPicker({ id, models, value, onChange }: { id: string; models: ModelInfo[]; value: string; onChange: (v: string) => void }) {
+  return <div className="model-picker">
+    <label htmlFor={id}>Radio model (CHIRP driver)</label>
+    <input id={id} list={`${id}-list`} value={value} onChange={e => onChange(e.target.value)} placeholder="Start typing, e.g. Baofeng_UV-5R" autoComplete="off" spellCheck={false} disabled={models.length === 0} />
+    <datalist id={`${id}-list`}>{models.map(m => <option key={m.id} value={m.id}>{m.vendor} {m.model}{m.variant ? ` (${m.variant})` : ''}</option>)}</datalist>
+  </div>;
+}

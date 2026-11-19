@@ -31,3 +31,7 @@ jobs:
           python-version: '3.12'
       - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      # Phase 1: pinned upstream CHIRP (SHA-256 verified, never vendored), worker + end-to-end tests.
+      - run: scripts/chirp-dev-setup.sh
+      - run: python3 -m unittest discover -s adapters/chirp -p "test_*.py"
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored chirp_integration

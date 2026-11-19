@@ -20,16 +20,26 @@ function walk(dir: string, exts: string[]): string[] {
     return exts.some(e => name.endsWith(e)) ? [rel] : [];
   });
 }
-const FORBIDDEN_COMMAND_WORDS = ['write', 'flash', 'transmit', 'upload', 'shell', 'exec', 'spawn', 'serial', 'usb', 'firmware', 'worker'];
+const HARDWARE_WORDS = ['write', 'read_radio', 'flash', 'transmit', 'upload', 'shell', 'exec', 'spawn', 'serial', 'usb', 'firmware', 'worker'];
+const NEVER_ALLOWED = ['flash', 'transmit', 'upload', 'shell', 'spawn', 'firmware'];
 
 describe('native command surface', () => {
   const lib = read('src-tauri', 'src', 'lib.rs');
   const handler = lib.slice(lib.indexOf('generate_handler![') + 'generate_handler!['.length);
   const registered = handler.slice(0, handler.indexOf(']')).split(',').map(s => s.trim()).filter(Boolean);
 
-  it('registers only storage/status commands', () => {
-    expect(registered.sort()).toEqual([...NATIVE_COMMANDS].sort());
-    for (const c of registered) for (const bad of FORBIDDEN_COMMAND_WORDS) expect(c).not.toContain(bad);
+  const justifiedBlock = lib.slice(lib.indexOf('pub const HARDWARE_ADJACENT'), lib.indexOf('];', lib.indexOf('pub const HARDWARE_ADJACENT')));
+  const justified = [...justifiedBlock.matchAll(/\("([a-z_]+)",/g)].map(m => m[1]);
+
+  it('registers exactly the commands the UI knows about', () => {
+    expect([...registered].sort()).toEqual([...NATIVE_COMMANDS].sort());
+  });
+  it('every hardware-adjacent command is explicitly justified, and none can flash, transmit, upload or run programs', () => {
+    expect(justified.sort()).toEqual(['chirp_read_radio', 'write_approve', 'write_execute', 'write_preview']);
+    for (const c of registered) {
+      if (HARDWARE_WORDS.some(w => c.includes(w))) expect(justified, c).toContain(c);
+      for (const bad of NEVER_ALLOWED) expect(c).not.toContain(bad);
+    }
   });
   it('UI invokes only allowlisted commands', () => {
     const literals = walk('src', ['.ts', '.tsx']).flatMap(f => [...read(f).matchAll(/invoke(?:<[^>]*>)?\(\s*['"]([a-z_]+)['"]/g)].map(m => m[1]));
@@ -50,12 +60,23 @@ describe('native command surface', () => {
     const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
     for (const d of deps) expect(d).not.toMatch(/plugin-shell|plugin-fs|plugin-http|serialport|axios|node-fetch|usb/);
   });
-  it('keeps hardware buttons disabled in the UI', () => {
+  it('keeps writes, receiver and browser-mode hardware controls disabled and labelled', () => {
     const app = read('src', 'App.tsx');
-    expect(app).toMatch(/<button className="secondary" disabled><HardDriveDownload[^>]*\/> Read device \(not implemented\)<\/button>/);
+    const radios = read('src', 'radio', 'RadiosPage.tsx');
+    expect(radios).toMatch(/<button className="primary" disabled title="Radio writes are disabled in this build"><HardDriveDownload[^>]*\/> Write to radio \(disabled in this build\)<\/button>/);
+    expect(radios).toMatch(/<button className="secondary" disabled><HardDriveDownload[^>]*\/> Read device \(native app only\)<\/button>/);
+    expect(radios).toContain('Radio writes are disabled.');
+    expect(radios).toContain('experimental and not yet verified on any hardware');
+    expect(radios).not.toMatch(/execute\(/); // the UI never calls write_execute in Phase 1
     expect(app).toMatch(/<button className="subtle-button" disabled><Headphones[^>]*\/> Start receiver \(Phase 4\)<\/button>/);
     expect(app).toContain('Hardware access disabled');
     expect(app).toContain('No USB radio writes, live SDR sampling, or AI hardware actions are implemented.');
+  });
+  it('reads from a radio only after an exact typed confirmation', () => {
+    const radios = read('src', 'radio', 'RadiosPage.tsx');
+    expect(radios).toContain('phrase={readConfirmationPhrase(readModel, port)}');
+    expect(read('src', 'services', 'radio.ts')).toContain('`READ ${model} FROM ${port}`');
+    expect(read('src-tauri', 'src', 'chirp.rs')).toContain('format!("READ {model} FROM {port}")');
   });
 });
 

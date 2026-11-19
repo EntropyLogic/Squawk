@@ -619,3 +619,7 @@ impl ChirpService {
         Err(denied.into())
     }
 }
+
+#[cfg(test)]
+#[path = "chirp_integration_tests.rs"]
+mod integration_tests;
