@@ -22,13 +22,27 @@ export interface Channel {
   slot?: number;
   colorCode?: number;
   timeSlot?: 1 | 2;
+  /** DMR: transmit contact (talkgroup / private / all-call). */
   contactId?: string;
+  /** DMR: RX group list the channel listens to. */
+  groupListId?: string;
+  /** DMR: radio ID used on this channel (else the profile default). */
+  radioId?: string;
+  /** DMR admit criteria. */
+  admit?: Admit;
   source: Source;
 }
-export interface Contact { id: string; name: string; dmrId: number; kind: 'group' | 'private' }
-export interface Zone { id: string; name: string; channelIds: string[] }
+export type Admit = 'always' | 'channel-free' | 'color-code';
+export const ADMITS: readonly Admit[] = ['always', 'channel-free', 'color-code'];
+/** The operator's own DMR ID. Personal data: never logged. */
+export interface RadioIdEntry { id: string; name: string; dmrId: number }
+/** RX group list: talkgroups a DMR channel listens to. */
+export interface GroupList { id: string; name: string; contactIds: string[] }
+export type ContactKind = 'group' | 'private' | 'all-call';
+export interface Contact { id: string; name: string; dmrId: number; kind: ContactKind }
+export interface Zone { id: string; name: string; channelIds: string[]; /** Second list (e.g. AnyTone zone B). */ channelIdsB?: string[] }
 export interface RadioProfile {
-  schemaVersion: 2;
+  schemaVersion: 3;
   id: string;
   name: string;
   revision: number;
@@ -36,6 +50,9 @@ export interface RadioProfile {
   channels: Channel[];
   contacts: Contact[];
   zones: Zone[];
+  radioIds: RadioIdEntry[];
+  defaultRadioId?: string;
+  groupLists: GroupList[];
   updatedAt: string;
 }
 export interface DeviceReference {

@@ -1,0 +1,107 @@
+---
+# Squawk test codeplug (QDMR YAML). Written from scratch for Squawk; fictional
+# names and radio IDs, amateur-band frequencies. SPDX-License-Identifier: GPL-3.0-only
+version: 0.15.1
+settings:
+  introLine1: SQUAWK
+  introLine2: TEST
+  micLevel: 3
+  speech: false
+  power: High
+  squelch: 1
+  vox: 0
+  tot: 0
+  defaultID: rid1
+radioIDs:
+  - dmr: {id: rid1, name: SQUAWK, number: 1234567}
+  - dmr: {id: rid2, name: SQUAWK TWO, number: 1234568}
+contacts:
+  - dmr: {id: tg91, name: SQK TG 91, ring: false, type: GroupCall, number: 91}
+  - dmr: {id: tg9, name: SQK Local 9, ring: false, type: GroupCall, number: 9}
+  - dmr: {id: pc1, name: SQK Buddy, ring: false, type: PrivateCall, number: 1234569}
+  - dmr: {id: all, name: SQK All Call, ring: false, type: AllCall, number: 16777215}
+groupLists:
+  - {id: gl1, name: SQK Group One, contacts: [tg91, tg9]}
+  - {id: gl2, name: SQK Group Two, contacts: [tg9]}
+channels:
+  - dmr:
+      id: d1
+      name: SQK DMR TS1
+      rxFrequency: 439.5625 MHz
+      txFrequency: 431.9625 MHz
+      rxOnly: false
+      admit: ColorCode
+      colorCode: 1
+      timeSlot: TS1
+      groupList: gl1
+      contact: tg91
+      power: High
+  - dmr:
+      id: d2
+      name: SQK DMR TS2
+      rxFrequency: 438.2 MHz
+      txFrequency: 430.6 MHz
+      rxOnly: false
+      admit: Free
+      colorCode: 15
+      timeSlot: TS2
+      radioId: rid2
+      groupList: gl2
+      contact: tg9
+      power: Low
+  - dmr:
+      id: d3
+      name: SQK DMR Simplex
+      rxFrequency: 433.45 MHz
+      txFrequency: 433.45 MHz
+      rxOnly: false
+      admit: Always
+      colorCode: 0
+      timeSlot: TS1
+      contact: pc1
+      power: High
+  - dmr:
+      id: d4
+      name: SQK DMR Listen
+      rxFrequency: 439.4 MHz
+      txFrequency: 431.8 MHz
+      rxOnly: true
+      admit: ColorCode
+      colorCode: 7
+      timeSlot: TS2
+      contact: all
+      power: Low
+  - fm:
+      id: a1
+      name: SQK FM CTCSS
+      rxFrequency: 145.6 MHz
+      txFrequency: 145.0 MHz
+      rxOnly: false
+      admit: Always
+      rxTone: {ctcss: 88.5 Hz}
+      txTone: {ctcss: 100.0 Hz}
+      bandwidth: Narrow
+      power: High
+  - fm:
+      id: a2
+      name: SQK FM DCS
+      rxFrequency: 439.0 MHz
+      txFrequency: 431.4 MHz
+      rxOnly: false
+      admit: Always
+      rxTone: {dcs: n023}
+      txTone: {dcs: i754}
+      bandwidth: Wide
+      power: Low
+  - fm:
+      id: a3
+      name: SQK FM Listen
+      rxFrequency: 145.5 MHz
+      txFrequency: 145.5 MHz
+      rxOnly: true
+      admit: Always
+      bandwidth: Wide
+      power: Low
+zones:
+  - {id: z1, name: SQK Zone DMR, A: [d1, d2, d3], B: [d4]}
+  - {id: z2, name: SQK Zone FM, A: [a1, a2, a3]}

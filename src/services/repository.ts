@@ -102,6 +102,7 @@ export const NATIVE_COMMANDS = [
   'native_status', 'storage_status', 'profile_load', 'profile_save', 'profile_snapshot', 'profile_revisions', 'profiles_list', 'audit_recent',
   'backups_list', 'backup_export', 'device_binding_get',
   'chirp_status', 'chirp_models', 'chirp_capabilities', 'chirp_discover', 'chirp_identify_image', 'chirp_import_image', 'chirp_read_radio', 'chirp_cancel',
+  'dmr_status', 'dmr_models', 'dmr_capabilities', 'dmr_discover', 'dmr_identify_codeplug', 'dmr_import_codeplug', 'dmr_read_radio', 'dmr_cancel', 'dmr_convert_preview',
   'write_preview', 'write_approve', 'write_execute',
 ] as const;
 export type NativeCommand = typeof NATIVE_COMMANDS[number];

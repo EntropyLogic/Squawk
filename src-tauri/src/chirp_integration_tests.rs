@@ -194,6 +194,7 @@ async fn chirp_integration_read_over_pty_emulator_through_supervisor() {
     let decoded = w.decode(UV5R, &read.image).await.unwrap();
     assert!(decoded.profile.channels.len() >= 30);
     w.shutdown().await;
+    let _ = std::fs::remove_dir_all(&home);
 }
 
 /// Coverage sweep: every upstream CHIRP test image through Squawk's real pipeline.

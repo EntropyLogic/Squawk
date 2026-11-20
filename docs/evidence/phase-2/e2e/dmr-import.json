@@ -1,0 +1,210 @@
+{
+  "backup": {
+    "id": "bk-80a4f69d3f13c608",
+    "deviceId": null,
+    "source": "file-import",
+    "adapterId": "qdmr",
+    "adapterVersion": "0.3.0",
+    "upstreamVersion": "0.15.1",
+    "vendor": "Radioddity",
+    "model": "qdmr:gd77",
+    "firmwareVersion": null,
+    "sizeBytes": 2655,
+    "sha256": "2aa21ea596825195b8cdee922b1de2b8199d526b6e6775557e5bb306d7603d5d",
+    "createdAt": "2026-11-20T19:28:44.256Z"
+  },
+  "binding": {
+    "profileId": "radio-80a4f69d3f13c608",
+    "backupId": "bk-80a4f69d3f13c608",
+    "model": "qdmr:gd77",
+    "adapterId": "qdmr",
+    "createdAt": "2026-11-20T19:28:44.257Z"
+  },
+  "profile": {
+    "schemaVersion": 3,
+    "id": "radio-80a4f69d3f13c608",
+    "name": "Radioddity GD-77 import 2026-11-20",
+    "revision": 1,
+    "targetRadioModel": "qdmr:gd77",
+    "channels": [
+      {
+        "id": "ch1",
+        "name": "SQK DMR TS1",
+        "rxMHz": 439.5625,
+        "txMHz": 431.9625,
+        "mode": "DMR",
+        "slot": 0,
+        "colorCode": 1,
+        "timeSlot": 1,
+        "contactId": "cont1",
+        "groupListId": "grp1",
+        "admit": "color-code",
+        "source": "import"
+      },
+      {
+        "id": "ch2",
+        "name": "SQK DMR TS2",
+        "rxMHz": 438.2,
+        "txMHz": 430.6,
+        "mode": "DMR",
+        "slot": 1,
+        "colorCode": 15,
+        "timeSlot": 2,
+        "contactId": "cont2",
+        "groupListId": "grp2",
+        "admit": "channel-free",
+        "source": "import"
+      },
+      {
+        "id": "ch3",
+        "name": "SQK DMR Simplex",
+        "rxMHz": 433.45,
+        "txMHz": 433.45,
+        "mode": "DMR",
+        "slot": 2,
+        "colorCode": 0,
+        "timeSlot": 1,
+        "contactId": "cont3",
+        "admit": "always",
+        "source": "import"
+      },
+      {
+        "id": "ch4",
+        "name": "SQK DMR Listen",
+        "rxMHz": 439.4,
+        "txMHz": null,
+        "mode": "DMR",
+        "slot": 3,
+        "colorCode": 7,
+        "timeSlot": 2,
+        "contactId": "cont4",
+        "admit": "color-code",
+        "source": "import"
+      },
+      {
+        "id": "ch5",
+        "name": "SQK FM CTCSS",
+        "rxMHz": 145.6,
+        "txMHz": 145,
+        "mode": "NFM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 100
+        },
+        "rxSquelch": {
+          "type": "ctcss",
+          "hz": 88.5
+        },
+        "slot": 4,
+        "admit": "always",
+        "source": "import"
+      },
+      {
+        "id": "ch6",
+        "name": "SQK FM DCS",
+        "rxMHz": 439,
+        "txMHz": 431.4,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "dcs",
+          "code": 754,
+          "polarity": "I"
+        },
+        "rxSquelch": {
+          "type": "dcs",
+          "code": 23,
+          "polarity": "N"
+        },
+        "slot": 5,
+        "admit": "always",
+        "source": "import"
+      },
+      {
+        "id": "ch7",
+        "name": "SQK FM Listen",
+        "rxMHz": 145.5,
+        "txMHz": null,
+        "mode": "FM",
+        "slot": 6,
+        "admit": "always",
+        "source": "import"
+      }
+    ],
+    "contacts": [
+      {
+        "id": "cont1",
+        "name": "SQK TG 91",
+        "dmrId": 91,
+        "kind": "group"
+      },
+      {
+        "id": "cont2",
+        "name": "SQK Local 9",
+        "dmrId": 9,
+        "kind": "group"
+      },
+      {
+        "id": "cont3",
+        "name": "SQK Buddy",
+        "dmrId": 1234569,
+        "kind": "private"
+      },
+      {
+        "id": "cont4",
+        "name": "SQK All Call",
+        "dmrId": 16777215,
+        "kind": "all-call"
+      }
+    ],
+    "zones": [
+      {
+        "id": "zone1",
+        "name": "SQK Zone DMR",
+        "channelIds": [
+          "ch1",
+          "ch2",
+          "ch3"
+        ],
+        "channelIdsB": [
+          "ch4"
+        ]
+      },
+      {
+        "id": "zone2",
+        "name": "SQK Zone FM",
+        "channelIds": [
+          "ch5",
+          "ch6",
+          "ch7"
+        ]
+      }
+    ],
+    "radioIds": [
+      {
+        "id": "id1",
+        "name": "SQUAWK",
+        "dmrId": 1234567
+      }
+    ],
+    "defaultRadioId": "id1",
+    "groupLists": [
+      {
+        "id": "grp1",
+        "name": "SQK Group One",
+        "contactIds": [
+          "cont1",
+          "cont2"
+        ]
+      },
+      {
+        "id": "grp2",
+        "name": "SQK Group Two",
+        "contactIds": [
+          "cont2"
+        ]
+      }
+    ],
+    "updatedAt": "2026-11-20T19:28:44.256Z"
+  },
+  "unmapped": []
+}

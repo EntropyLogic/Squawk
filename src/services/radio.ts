@@ -14,20 +14,28 @@ export interface Features {
 }
 export interface Capabilities { model: string; read: string; decode: string; encode: string; write: 'disabled'; firmware: 'disabled'; transmit: 'disabled'; notes: string | null; features: Features | null }
 export interface Candidate { port: string; description: string; vid: number | null; pid: number | null; permission: 'ok' | 'denied' | 'unknown'; simulated: boolean }
-export interface ImageIdentity { model: string | null; vendor: string | null; modelName: string | null; variant: string | null; hasMetadata: boolean; rawSize: number }
+export interface ImageIdentity { model: string | null; vendor: string | null; modelName: string | null; variant: string | null; hasMetadata: boolean; metadata: Record<string, unknown>; rawSize: number }
 export interface BackupMeta { id: string; source: string; adapterId: string; adapterVersion: string; upstreamVersion: string | null; vendor: string; model: string; firmwareVersion: string | null; sizeBytes: number; sha256: string; createdAt: string }
 export interface DeviceBinding { profileId: string; backupId: string; model: string; adapterId: string; createdAt: string }
 export interface ImportResult { backup: BackupMeta; binding: DeviceBinding; profile: RadioProfile; unmapped: { number: number; reason: string }[] }
 export interface ExportResult { fileName: string; imageB64: string; sha256: string; restoreInstructions: string }
 export interface ChirpStatus { ready: boolean; missing: string[]; adapter: { id: string; name: string; version: string } | null; upstream: { name: string; version: string | null; license: string } | null; contract: number | null; error: { code: string; message: string } | null }
-export interface Finding { level: 'error' | 'warning' | 'info'; code: string; number: number | null; text: string }
+/** `number` is a device memory (CHIRP); `key` is a codeplug entity such as "channel:ch3" (QDMR). */
+export interface Finding { level: 'error' | 'warning' | 'info'; code: string; number: number | null; key?: string; text: string }
 export interface WritePlan { id: string; createdAt: string; profileId: string; profileRevision: number; backupId: string; baseSha256: string; model: string; candidateSha256: string; diffSha256: string; blocking: boolean }
 export interface DiffRow { number: number; field: string; before: unknown; after: unknown }
+/** One changed QDMR codeplug entity; `before`/`after` are the exact stored entity data. */
+export interface EntityRow { key: string; kind: string; id: string; change: 'added' | 'removed' | 'changed'; before: unknown; after: unknown }
 export interface Preview {
   plan: WritePlan | null; findings: Finding[]; changedMemories: number; confirmationPhrase: string | null; writesEnabled: boolean;
-  diff: { memories?: DiffRow[]; bytes?: { changedBytes: number; ranges: [number, number][]; rangesTotal: number; baseSize: number; candidateSize: number }; set?: number[]; erase?: number[] };
+  diff: {
+    memories?: DiffRow[]; entities?: EntityRow[]; touched?: string[];
+    bytes?: { changedBytes: number; ranges: [number, number][]; rangesTotal: number; baseSize: number; candidateSize: number } | { baseFormat: string; note: string };
+    set?: number[]; erase?: number[];
+  };
 }
 export interface ApprovalReceipt { planId: string; bindingSha256: string; expiresInSeconds: number }
+export interface ConversionPreview { sourceModel: string; targetModel: string; findings: Finding[]; dropped: string[]; changed: string[]; added: string[]; candidateSize: number | null }
 export interface ProfileSummary { id: string; name: string; headRevision: number; updatedAt: string }
 
 export const readConfirmationPhrase = (model: string, port: string) => `READ ${model} FROM ${port}`;
@@ -64,3 +72,23 @@ export class RadioClient {
   approve(planId: string, confirmation: string) { return this.invoke<ApprovalReceipt>('write_approve', { planId, confirmation }); }
   execute(planId: string) { return this.invoke<void>('write_execute', { planId }); }
 }
+
+/**
+ * Typed client for the Phase 2 QDMR (dmrconf) commands. Write preview, approval and
+ * execution use the shared `write_*` commands; the core dispatches them by the
+ * adapter recorded with the profile's backup, never by what the UI says.
+ */
+export class DmrClient {
+  constructor(private readonly invoke: Invoke) {}
+  status() { return this.invoke<ChirpStatus>('dmr_status'); }
+  models() { return this.invoke<ModelInfo[]>('dmr_models'); }
+  capabilities(model: string) { return this.invoke<Capabilities>('dmr_capabilities', { model }); }
+  discover() { return this.invoke<Candidate[]>('dmr_discover'); }
+  identify(imageB64: string) { return this.invoke<ImageIdentity>('dmr_identify_codeplug', { imageB64 }); }
+  importCodeplug(imageB64: string, model: string) { return this.invoke<ImportResult>('dmr_import_codeplug', { imageB64, model }); }
+  readRadio(port: string, model: string, confirmation: string) { return this.invoke<ImportResult>('dmr_read_radio', { port, model, confirmation }); }
+  cancel() { return this.invoke<boolean>('dmr_cancel'); }
+  convertPreview(profileId: string, targetModel: string) { return this.invoke<ConversionPreview>('dmr_convert_preview', { profileId, targetModel }); }
+}
+
+export const dmrConfirmationPhrase = (model: string, changes: number) => `WRITE ${changes} CODEPLUG CHANGES TO ${model}`;

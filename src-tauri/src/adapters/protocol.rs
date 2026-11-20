@@ -1,38 +1,39 @@
-//! Adapter contract v1: wire types, typed results, normalized errors.
-//! Spec: schemas/adapter-protocol-v1.schema.json and schemas/adapter-error-codes-v1.json.
+//! Adapter contracts v1–v3: wire types, typed results, normalized errors.
+//! Spec: schemas/adapter-protocol-v{1,2,3}.schema.json and schemas/adapter-error-codes-v1.json.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Highest contract version this build speaks. Workers may speak 1 or 2.
-pub const CONTRACT_VERSION: u32 = 2;
-pub const SUPPORTED_CONTRACTS: [u32; 2] = [1, 2];
+/// Highest contract version this build speaks. Workers may speak 1, 2 or 3.
+pub const CONTRACT_VERSION: u32 = 3;
+pub const SUPPORTED_CONTRACTS: [u32; 3] = [1, 2, 3];
 /// Wire envelope version (`v` in every message). Independent of the method-set contract.
 pub const ENVELOPE_VERSION: u32 = 1;
 
 /// The complete set of methods a worker can be asked to run. There is
-/// deliberately no write/upload/firmware/transmit variant in contracts v1 or v2,
-/// so no code path can serialize such a request. `Encode` builds an in-memory
-/// candidate image only.
+/// deliberately no write/upload/firmware/transmit variant in contracts v1–v3,
+/// so no code path can serialize such a request. `Encode` and `EncodeProfile`
+/// build an in-memory candidate image only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Method { Hello, Probe, Capabilities, Discover, ReadImage, Decode, Cancel, ListModels, IdentifyImage, Encode, ExportImage }
+pub enum Method { Hello, Probe, Capabilities, Discover, ReadImage, Decode, Cancel, ListModels, IdentifyImage, Encode, ExportImage, EncodeProfile }
 
 impl Method {
-    pub const ALL: [Method; 11] = [
+    pub const ALL: [Method; 12] = [
         Method::Hello, Method::Probe, Method::Capabilities, Method::Discover, Method::ReadImage, Method::Decode, Method::Cancel,
-        Method::ListModels, Method::IdentifyImage, Method::Encode, Method::ExportImage,
+        Method::ListModels, Method::IdentifyImage, Method::Encode, Method::ExportImage, Method::EncodeProfile,
     ];
     pub fn as_str(self) -> &'static str {
         match self {
             Method::Hello => "hello", Method::Probe => "probe", Method::Capabilities => "capabilities", Method::Discover => "discover",
             Method::ReadImage => "read_image", Method::Decode => "decode", Method::Cancel => "cancel", Method::ListModels => "list_models",
             Method::IdentifyImage => "identify_image", Method::Encode => "encode", Method::ExportImage => "export_image",
+            Method::EncodeProfile => "encode_profile",
         }
     }
     /// Contract version that introduced the method.
     pub fn since(self) -> u32 {
-        match self { Method::ListModels | Method::IdentifyImage | Method::Encode | Method::ExportImage => 2, _ => 1 }
+        match self { Method::EncodeProfile => 3, Method::ListModels | Method::IdentifyImage | Method::Encode | Method::ExportImage => 2, _ => 1 }
     }
 }
 
@@ -235,7 +236,8 @@ pub struct Unmapped { pub number: i64, pub reason: String }
 pub struct Decoded {
     pub profile: crate::profile::RadioProfile,
     pub opaque: Value,
-    /// Lossless per-memory view (objects with an integer `number`), validated by the supervisor.
+    /// Lossless per-memory view, validated by the supervisor: objects with a unique integer
+    /// `number` (contracts v1/v2) or entity views with a unique string `key` (contract v3).
     pub memories: Vec<Value>,
     pub unmapped: Vec<Unmapped>,
 }
@@ -301,12 +303,17 @@ mod tests {
 
     #[test]
     fn method_enum_matches_protocol_schema_and_has_no_write() {
-        let schema: Value = serde_json::from_str(include_str!("../../../schemas/adapter-protocol-v2.schema.json")).unwrap();
-        let methods: Vec<&str> = schema["$defs"]["method"]["enum"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
-        assert_eq!(methods, Method::ALL.map(Method::as_str).to_vec());
-        let v1: Value = serde_json::from_str(include_str!("../../../schemas/adapter-protocol-v1.schema.json")).unwrap();
-        let v1_methods: Vec<&str> = v1["$defs"]["method"]["enum"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
-        assert_eq!(v1_methods, Method::ALL.iter().filter(|m| m.since() == 1).map(|m| m.as_str()).collect::<Vec<_>>());
+        let schemas = [
+            (1, include_str!("../../../schemas/adapter-protocol-v1.schema.json")),
+            (2, include_str!("../../../schemas/adapter-protocol-v2.schema.json")),
+            (3, include_str!("../../../schemas/adapter-protocol-v3.schema.json")),
+        ];
+        for (version, text) in schemas {
+            let schema: Value = serde_json::from_str(text).unwrap();
+            let methods: Vec<&str> = schema["$defs"]["method"]["enum"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+            assert_eq!(methods, Method::ALL.iter().filter(|m| m.since() <= version).map(|m| m.as_str()).collect::<Vec<_>>(), "contract v{version}");
+        }
+        assert_eq!(SUPPORTED_CONTRACTS.last(), Some(&CONTRACT_VERSION));
         for forbidden in ["write", "upload", "flash", "flash_firmware", "transmit", "tx", "exec", "shell"] {
             assert!(serde_json::from_value::<Method>(Value::String(forbidden.into())).is_err(), "{forbidden} must not deserialize");
         }

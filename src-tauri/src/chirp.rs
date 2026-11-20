@@ -51,32 +51,18 @@ impl ChirpConfig {
         crate::adapters::supervisor::WorkerSpec {
             program: self.python.clone(),
             args: vec!["-I".into(), "-B".into(), s(&self.worker), "--chirp-src".into(), s(&self.chirp_src)],
-            env: vec![("CHIRP_TESTENV".into(), "1".into()), ("HOME".into(), s(session_home)), ("USERPROFILE".into(), s(session_home))],
+            env: vec![("CHIRP_TESTENV".into(), "1".into()), ("HOME".into(), s(session_home)), ("USERPROFILE".into(), s(session_home)), ("TMPDIR".into(), s(session_home))],
         }
     }
 }
 
 /// Private per-session HOME for the worker so CHIRP never touches the user's ~/.chirp.
-pub fn session_home() -> std::io::Result<PathBuf> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static N: AtomicU64 = AtomicU64::new(0);
-    let dir = std::env::temp_dir().join(format!("squawk-chirp-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
-    std::fs::create_dir_all(&dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(dir)
-}
+pub fn session_home() -> std::io::Result<PathBuf> { crate::service::session_home("chirp") }
 
 // ---- change computation (pure) --------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Finding { pub level: &'static str, pub code: &'static str, pub number: Option<i64>, pub text: String }
-
-fn finding(level: &'static str, code: &'static str, number: Option<i64>, text: impl Into<String>) -> Finding { Finding { level, code, number, text: text.into() } }
+pub use crate::service::Finding;
+use crate::service::finding;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Changes { pub set: Vec<Channel>, pub erase: Vec<i64> }
@@ -332,61 +318,29 @@ mod tests {
 
 // ---- async service ------------------------------------------------------------------------------
 
-use crate::adapters::protocol::{AdapterEvent, AdapterInfo, Candidate, Capabilities, ImageIdentity, ModelInfo, ProbeResult, Unmapped, UpstreamInfo};
+use crate::adapters::protocol::{AdapterEvent, Candidate, Capabilities, ImageIdentity, ModelInfo};
 use crate::adapters::supervisor::{CancelToken, Limits, Worker};
 use crate::policy::{ApprovalController, ApprovalReceipt, PolicyDenied, WriteRequest};
-use crate::store::{BackupMeta, DeviceBinding, NewBackup, NewWritePlan, Store, StoreError, WritePlanMeta};
+use crate::store::{NewBackup, NewWritePlan, Store, WritePlanMeta};
 use std::sync::Mutex as StdMutex;
 use std::time::Instant;
 
-pub const MAX_IMPORT_BYTES: usize = 16 * 1024 * 1024;
+pub use crate::service::{ExportResult, ImportResult, Preview, ServiceError, MAX_IMPORT_BYTES};
+use crate::service::{lock, rejected};
 
-#[derive(Debug, thiserror::Error)]
-pub enum ServiceError {
-    #[error(transparent)]
-    Adapter(#[from] AdapterError),
-    #[error(transparent)]
-    Store(#[from] StoreError),
-    #[error(transparent)]
-    Policy(#[from] PolicyDenied),
-    #[error("{message}")]
-    Rejected { code: &'static str, message: String },
-}
-fn rejected(code: &'static str, message: impl Into<String>) -> ServiceError { ServiceError::Rejected { code, message: message.into() } }
+pub type ChirpStatus = crate::service::AdapterStatus;
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ChirpStatus {
-    pub ready: bool,
-    pub missing: Vec<String>,
-    pub adapter: Option<AdapterInfo>,
-    pub upstream: Option<UpstreamInfo>,
-    pub contract: Option<u32>,
-    pub probe: Option<ProbeResult>,
-    pub error: Option<AdapterError>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ImportResult { pub backup: BackupMeta, pub binding: DeviceBinding, pub profile: RadioProfile, pub unmapped: Vec<Unmapped> }
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ExportResult { pub file_name: String, pub image_b64: String, pub sha256: String, pub restore_instructions: String }
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Preview {
-    pub plan: Option<WritePlanMeta>,
-    pub findings: Vec<Finding>,
-    pub diff: Value,
-    pub changed_memories: usize,
-    pub confirmation_phrase: Option<String>,
-    pub writes_enabled: bool,
-}
 
 #[derive(Default)]
 struct Session { worker: Option<Worker>, home: Option<PathBuf>, ports: Vec<String>, models: Option<Vec<ModelInfo>> }
+
+/// The worker is killed on drop (`kill_on_drop`); its private HOME goes with the session.
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.worker = None;
+        if let Some(home) = self.home.take() { let _ = std::fs::remove_dir_all(home); }
+    }
+}
 
 pub struct ChirpService {
     config: ChirpConfig,
@@ -395,9 +349,6 @@ pub struct ChirpService {
     pub approvals: ApprovalController,
 }
 
-fn lock(store: &StdMutex<Store>) -> Result<std::sync::MutexGuard<'_, Store>, ServiceError> {
-    store.lock().map_err(|_| rejected("STORE_UNAVAILABLE", "store lock poisoned"))
-}
 
 impl ChirpService {
     pub fn new(config: ChirpConfig) -> Self {
@@ -413,7 +364,7 @@ impl ChirpService {
             s.home = Some(home.clone());
             let limits = Limits { hello_timeout: std::time::Duration::from_secs(30), ..Limits::default() };
             let w = Worker::spawn(&self.config.spec(&home), limits).await?;
-            if w.contract() < 2 { return Err(rejected("UNSUPPORTED_CONTRACT", "the CHIRP worker must speak contract v2")); }
+            if w.contract() != 2 { return Err(rejected("UNSUPPORTED_CONTRACT", "the CHIRP worker must speak contract v2")); }
             s.worker = Some(w);
         }
         Ok(s.worker.as_mut().unwrap())
@@ -468,16 +419,6 @@ impl ChirpService {
         Ok(self.ensure_worker(&mut s).await?.identify_image(bytes).await?)
     }
 
-    fn profile_from_decode(mut p: RadioProfile, backup: &BackupMeta, info: &ModelInfo) -> RadioProfile {
-        p.id = format!("radio-{}", backup.id.trim_start_matches("bk-"));
-        let label = if backup.source == "device-read" { "read" } else { "import" };
-        p.name = format!("{} {} {} {}", info.vendor, info.model, label, &backup.created_at[..10]).chars().take(70).collect();
-        p.revision = 1.0;
-        p.target_radio_model = Some(info.id.clone());
-        p.updated_at = backup.created_at.clone();
-        p
-    }
-
     /// Offline import of a CHIRP image file chosen by the user. The file is decoded
     /// read-only first (model check), then stored verbatim as an immutable backup,
     /// then the editable profile is created and bound to it.
@@ -493,7 +434,7 @@ impl ChirpService {
         let mut st = lock(store)?;
         let backup = st.insert_backup(&NewBackup { device_id: None, source: "file-import", adapter_id: ADAPTER_ID, adapter_version: &adapter_version,
             upstream_version: upstream.as_deref(), vendor: &info.vendor, model, firmware_version: None, image: bytes, expected_sha256: None })?;
-        let profile = Self::profile_from_decode(decoded.profile, &backup, &info);
+        let profile = crate::service::profile_from_decode(decoded.profile, &backup, &info);
         let binding = st.import_device_profile(&profile, &backup.id, model, ADAPTER_ID)?;
         Ok(ImportResult { backup, binding, profile, unmapped: decoded.unmapped })
     }
@@ -522,7 +463,7 @@ impl ChirpService {
             expected_sha256: Some(&img.sha256) })?;
         let decoded = { let mut s = self.session.lock().await; self.ensure_worker(&mut s).await?.decode(model, &img.image).await };
         let decoded = decoded.map_err(|e| { let id = backup.id.clone(); ServiceError::Adapter(e.with_details(json!({ "backupId": id, "note": "the original image was stored before decoding failed" }))) })?;
-        let profile = Self::profile_from_decode(decoded.profile, &backup, &info);
+        let profile = crate::service::profile_from_decode(decoded.profile, &backup, &info);
         let binding = lock(store)?.import_device_profile(&profile, &backup.id, model, ADAPTER_ID)?;
         Ok(ImportResult { backup, binding, profile, unmapped: decoded.unmapped })
     }
@@ -533,6 +474,7 @@ impl ChirpService {
 
     pub async fn export_backup(&self, store: &StdMutex<Store>, backup_id: &str) -> Result<ExportResult, ServiceError> {
         let (meta, image) = { let st = lock(store)?; (st.backup_meta(backup_id)?, st.read_backup(backup_id)?) };
+        if meta.adapter_id != ADAPTER_ID { return Err(rejected("WRONG_ADAPTER", "this backup was not made with CHIRP")); }
         let (bytes, file_name) = { let mut s = self.session.lock().await; self.ensure_worker(&mut s).await?.export_image(&meta.model, &image).await? };
         use base64::Engine as _;
         let sha = crate::util::sha256_hex(&bytes);
@@ -544,6 +486,7 @@ impl ChirpService {
         let (binding, base, current) = {
             let st = lock(store)?;
             let binding = st.device_binding(profile_id)?.ok_or_else(|| rejected("NOT_RADIO_PROFILE", "this profile was not read or imported from a radio image"))?;
+            if binding.adapter_id != ADAPTER_ID { return Err(rejected("WRONG_ADAPTER", "this profile is bound to a codeplug from another adapter")); }
             let base = st.read_backup(&binding.backup_id)?;
             let current = st.load_profile(profile_id)?.ok_or_else(|| rejected("NOT_FOUND", "profile not found"))?;
             (binding, base, current)
@@ -586,6 +529,7 @@ impl ChirpService {
     /// Re-derives the binding from the store *now* (not from what the UI says).
     fn current_request(st: &Store, plan_id: &str) -> Result<(WriteRequest, WritePlanMeta, usize), ServiceError> {
         let (plan, _image, diff) = st.load_write_plan(plan_id)?;
+        if plan.adapter_id != ADAPTER_ID { return Err(rejected("WRONG_ADAPTER", "this plan belongs to another adapter")); }
         let backup = st.backup_meta(&plan.backup_id)?;
         st.read_backup(&plan.backup_id)?;
         let head = st.load_profile(&plan.profile_id)?.map(|p| p.revision as i64).unwrap_or(-1);

@@ -2,6 +2,31 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: Phase 2, DMR codeplugs with QDMR (branch `phase-2-digital`)
+
+No DMR radio has been verified with Squawk. Writes remain disabled.
+
+### Added
+- **Profile schema v3** (`schemas/profile-v3.schema.json`): radio IDs and a default radio ID, RX group lists, all-call contacts (DMR ID 16777215), per-channel RX group list, radio ID and admit criteria, and zone list B. v1 and v2 profiles migrate on read. The TS and Rust parsers share an 85-case conformance corpus. Local store migration 0003 upgrades existing databases in place.
+- **QDMR worker** (`adapters/qdmr/qdmr_worker.py`, adapter contract v3): runs the user-installed `dmrconf` 0.15.1 for `encode`, `decode` and an experimental read only, with an argument allowlist, no shell, a private temporary directory and hardened YAML parsing. `scripts/qdmr-dev-setup.sh` provisions it. 74 tests against real dmrconf.
+- **Adapter contract v3** (`schemas/adapter-protocol-v3.schema.json`): `encode_profile` and entity-view memories keyed by string. The supervisor allows each worker only the methods of its declared contract.
+- **Entity-level verified write preview for DMR codeplugs**: the core decodes the candidate itself, maps dmrconf's positional ids back, and blocks the plan on any drift in entities or settings you did not edit, unexpected or missing entities, capacity loss, lost receive-only settings, or a worker/core disagreement. The confirmation phrase is `WRITE <n> CODEPLUG CHANGES TO <model>`.
+- **Conversion preview** between QDMR radio models (nothing stored).
+- **Digital studio** page: import a binary or QDMR YAML codeplug, experimental read, search, and editing of channels' DMR settings, contacts, RX group lists, radio IDs and zones A/B. Removing anything still in use is refused with the list of users. Shows the entity diff with changed fields, typed approval, and the write button disabled.
+- Write preview, approval, execution and backup export are dispatched by the adapter recorded in the store, never by the UI. QDMR backups export as QDMR YAML.
+
+### Fixed
+- Worker sessions leaked temporary folders (since Phase 1): workers are killed on close, so their `atexit` cleanup never ran. Worker temporary files now live in the session folder, which the core removes when the session ends.
+
+### Found (dmrconf 0.15.1, offline)
+- Re-encoding changes settings on D878UV (backlight duration, a 2010 s TX timeout), UV390 and DM1701 (mic gain, 105 s channel timeouts) for codeplugs that started as YAML. Squawk blocks those plans. GD-77 and OpenGD77 round trips are lossless.
+- Binary codeplugs have no entity ids, so `dmrconf` renumbers on every decode.
+- The GD-77 holds one radio ID. OpenGD77 drops unused radio IDs. dmrconf crashes on DTMF contacts for the GD-77 (reported as an invalid image).
+
+### Not done / blocked
+- Physical read, write, readback and recovery on a DMR radio: **BLOCKED** (no hardware). Protocol: `docs/design/PHYSICAL-TEST-PROTOCOL.md` section E.
+- HID radios (GD-77 family on stock firmware) are not discoverable as serial ports.
+
 ## Unreleased: CHIRP coverage (branch `chirp-coverage`)
 
 ### Added

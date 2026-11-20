@@ -188,7 +188,7 @@ fn on_disk_database_persists_across_reopen_and_reports_status() {
     let store = Store::open(&path).unwrap();
     assert_eq!(store.load_profile("conf-base").unwrap().unwrap(), base());
     let st = store.status().unwrap();
-    assert_eq!((st.schema_version, st.profiles, st.backups), (2, 1, 1));
+    assert_eq!((st.schema_version, st.profiles, st.backups), (3, 1, 1));
     assert!(st.audit.intact);
 }
 
@@ -276,4 +276,46 @@ fn v2_squelch_slot_and_skip_round_trip_through_columns() {
     let (ty, code, pol): (String, i64, String) = store.raw().query_row("SELECT rx_sq_type, rx_sq_code, rx_sq_pol FROM channels WHERE id = 'c4'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
     assert_eq!((ty.as_str(), code, pol.as_str()), ("dcs", 23, "I"));
     assert!(store.raw().execute("UPDATE channels SET rx_sq_pol = NULL WHERE id = 'c4'", []).is_err(), "half-specified DCS rejected by CHECK");
+}
+
+#[test]
+fn v3_dmr_entities_round_trip_through_tables() {
+    let mut store = Store::open_in_memory().unwrap();
+    let p = base();
+    assert!(!p.radio_ids.is_empty() && !p.group_lists.is_empty() && p.zones.iter().any(|z| z.channel_ids_b.is_some()));
+    store.save_profile(&p, None, RevisionActor::User).unwrap();
+    assert_eq!(store.load_profile(&p.id).unwrap().unwrap(), p);
+    let sides: Vec<(String, String)> = store.raw().prepare("SELECT side, channel_id FROM zone_channels ORDER BY side, position").unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().collect::<Result<_, _>>().unwrap();
+    assert_eq!(sides, vec![("A".into(), "c1".into()), ("A".into(), "c2".into()), ("B".into(), "c3".into())]);
+
+    // An empty B list and an absent B list are different documents and stay different.
+    let mut empty_b = p.clone();
+    empty_b.zones[0].channel_ids_b = Some(vec![]);
+    empty_b.revision = p.revision + 1.0;
+    store.save_profile(&empty_b, Some(p.revision as i64), RevisionActor::User).unwrap();
+    let loaded = store.load_profile(&p.id).unwrap().unwrap();
+    assert_eq!(loaded.zones[0].channel_ids_b, Some(vec![]));
+    let mut no_b = loaded.clone();
+    no_b.zones[0].channel_ids_b = None;
+    no_b.revision = loaded.revision + 1.0;
+    store.save_profile(&no_b, Some(loaded.revision as i64), RevisionActor::User).unwrap();
+    assert_eq!(store.load_profile(&p.id).unwrap().unwrap().zones[0].channel_ids_b, None);
+}
+
+#[test]
+fn v3_database_constraints_hold_even_if_validation_is_bypassed() {
+    let mut store = Store::open_in_memory().unwrap();
+    store.save_profile(&base(), None, RevisionActor::User).unwrap();
+    let db = store.raw();
+    assert!(db.execute("UPDATE contacts SET dmr_id = 9 WHERE id = 'k9'", []).is_err(), "all-call must keep 16777215");
+    assert!(db.execute("UPDATE channels SET admit = 'whenever' WHERE id = 'c2'", []).is_err());
+    assert!(db.execute("UPDATE zone_channels SET side = 'C' WHERE channel_id = 'c3'", []).is_err());
+    assert!(db.execute("UPDATE radio_ids SET dmr_id = 0 WHERE id = 'r1'", []).is_err());
+    assert!(db.execute("INSERT INTO group_list_contacts VALUES ('conf-base','g1',2,'k1')", []).is_err(), "duplicate member");
+    assert!(db.execute("INSERT INTO group_list_contacts VALUES ('conf-base','gX',0,'k1')", []).is_err(), "unknown group list");
+    // Deleting a contact cascades out of group lists (the core rejects dangling references before save).
+    db.execute("DELETE FROM contacts WHERE id = 'k9'", []).unwrap();
+    let n: i64 = db.query_row("SELECT COUNT(*) FROM group_list_contacts", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 1);
 }

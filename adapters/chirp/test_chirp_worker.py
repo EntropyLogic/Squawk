@@ -14,6 +14,7 @@ import json
 import queue
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -55,9 +56,12 @@ class Session:
     """A real worker process driven over stdio, like the Rust supervisor does."""
 
     def __init__(self, home=None):
+        self.own_home = home is None
         self.home = home or tempfile.mkdtemp(prefix="squawk-test-home-")
+        # The worker's private directory lives inside HOME, as with the Rust core, so it is
+        # removed with HOME even when the worker is killed (atexit does not run then).
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.home, "CHIRP_TESTENV": "1",
-               "TMPDIR": tempfile.gettempdir()}
+               "TMPDIR": self.home}
         self.proc = subprocess.Popen([str(PYTHON), "-I", "-B", str(WORKER), "--chirp-src", str(SRC)],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                      text=True, env=env)
@@ -126,6 +130,8 @@ class Session:
             self.proc.wait()
         self.proc.stdout.close()
         self.proc.stderr.close()
+        if self.own_home:
+            shutil.rmtree(self.home, ignore_errors=True)
 
 
 def self_test_envelope(msg):
@@ -248,14 +254,16 @@ class RuntimeGuardTests(unittest.TestCase):
         code = ("import sys; sys.argv=['x']; sys.path.insert(0, %r); import chirp_worker, socket\n"
                 "try:\n    socket.socket()\n    print('OPEN')\nexcept PermissionError:\n    print('BLOCKED')\n"
                 "try:\n    socket.create_connection(('127.0.0.1', 9))\n    print('OPEN')\nexcept PermissionError:\n    print('BLOCKED')\n") % str(HERE)
-        out = subprocess.run([str(PYTHON), "-I", "-B", "-c", code], capture_output=True, text=True, timeout=30,
-                             env={"PATH": os.environ["PATH"], "HOME": tempfile.mkdtemp()})
+        with tempfile.TemporaryDirectory() as home:
+            out = subprocess.run([str(PYTHON), "-I", "-B", "-c", code], capture_output=True, text=True, timeout=30,
+                                 env={"PATH": os.environ["PATH"], "HOME": home})
         self.assertEqual(out.stdout.split(), ["BLOCKED", "BLOCKED"], out.stderr)
 
     def test_real_home_chirp_dir_untouched(self):
         real = pathlib.Path.home() / ".chirp"
         before = sorted((p.name, p.stat().st_mtime) for p in real.iterdir()) if real.exists() else None
         home = tempfile.mkdtemp(prefix="squawk-home-")
+        self.addCleanup(shutil.rmtree, home, True)
         s = Session(home=home)
         try:
             s.ok("probe")

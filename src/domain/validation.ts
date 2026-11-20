@@ -1,4 +1,4 @@
-import type { Channel, Contact, RadioProfile, Squelch, ValidationIssue, Zone } from './types';
+import type { Channel, Contact, GroupList, RadioIdEntry, RadioProfile, Squelch, ValidationIssue, Zone } from './types';
 import { MODES } from './types';
 import { isStandardDcs, isStandardTone } from './standards';
 
@@ -13,6 +13,8 @@ const knownModes: ReadonlySet<string> = new Set(MODES);
 export const ID_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/;
 export const MAX_MHZ = 6000;
 export const DMR_ID_MAX = 16_777_215;
+/** Reserved DMR all-call ID (0xFFFFFF). */
+export const DMR_ALL_CALL = 16_777_215;
 export const LIMITS = { profileName: 70, channelName: 32, contactName: 64, zoneName: 70, targetModel: 120, slotMax: 99_999 } as const;
 /** RFC 3339 date-time with mandatory offset; no leap seconds. Same pattern is in the JSON Schema and Rust core. */
 export const RFC3339_PATTERN = '^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])[Tt](?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:[Zz]|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$';
@@ -33,6 +35,7 @@ export function isRfc3339DateTime(s: string): boolean {
 export const NON_SCHEMA_RULES: ReadonlySet<string> = new Set([
   'channels.duplicate-id', 'contacts.duplicate-id', 'zones.duplicate-id',
   'zone.bad-reference', 'dmr.contact', 'channel.precision', 'channels.duplicate-slot',
+  'radio-ids.duplicate-id', 'group-lists.duplicate-id', 'group-list.bad-reference', 'dmr.group-list', 'dmr.radio-id-ref', 'dmr.default-radio-id',
 ]);
 
 /** Count Unicode code points, matching JSON Schema maxLength semantics. */
@@ -68,6 +71,8 @@ export function validateChannel(ch: Channel): ValidationIssue[] {
   if (ch.slot !== undefined && !(Number.isInteger(ch.slot) && ch.slot >= 0 && ch.slot <= LIMITS.slotMax)) errors.push(err('channel.slot', `${ch.name}: memory slot must be an integer from 0 to ${LIMITS.slotMax}`));
   if (ch.colorCode !== undefined && !(Number.isInteger(ch.colorCode) && ch.colorCode >= 0 && ch.colorCode <= 15)) errors.push(err('dmr.color-code', 'DMR color code must be 0–15'));
   if (ch.contactId !== undefined && !ID_PATTERN.test(ch.contactId)) errors.push(err('id.format', `Channel ${ch.name} contact reference has an invalid id format`));
+  if (ch.groupListId !== undefined && !ID_PATTERN.test(ch.groupListId)) errors.push(err('id.format', `Channel ${ch.name} group list reference has an invalid id format`));
+  if (ch.radioId !== undefined && !ID_PATTERN.test(ch.radioId)) errors.push(err('id.format', `Channel ${ch.name} radio ID reference has an invalid id format`));
   if (ch.mode === 'DMR') {
     if (ch.colorCode === undefined) errors.push(err('dmr.color-code', 'DMR color code must be 0–15'));
     if (ch.timeSlot !== 1 && ch.timeSlot !== 2) errors.push(err('dmr.time-slot', 'DMR time slot must be 1 or 2'));
@@ -80,6 +85,23 @@ export function validateContact(c: Contact): ValidationIssue[] {
   if (!ID_PATTERN.test(c.id)) errors.push(err('id.format', 'Contact id has an invalid format'));
   if (!goodName(c.name, LIMITS.contactName)) errors.push(err('contact.name', 'Contact name must be 1–64 characters'));
   if (!Number.isInteger(c.dmrId) || c.dmrId < 1 || c.dmrId > DMR_ID_MAX) errors.push(err('dmr.contact-id', `${c.name.slice(0, 64)}: DMR ID must be an integer from 1 to ${DMR_ID_MAX}`));
+  else if (c.kind === 'all-call' && c.dmrId !== DMR_ALL_CALL) errors.push(err('dmr.all-call', `${c.name.slice(0, 64)}: an all-call contact must use DMR ID ${DMR_ALL_CALL}`));
+  return errors;
+}
+
+export function validateRadioId(r: RadioIdEntry): ValidationIssue[] {
+  const errors: ValidationIssue[] = [];
+  if (!ID_PATTERN.test(r.id)) errors.push(err('id.format', 'Radio ID entry has an invalid id format'));
+  if (!goodName(r.name, LIMITS.contactName)) errors.push(err('radio-id.name', 'Radio ID name must be 1–64 characters'));
+  if (!Number.isInteger(r.dmrId) || r.dmrId < 1 || r.dmrId > DMR_ID_MAX) errors.push(err('dmr.radio-id', `Radio ID must be an integer from 1 to ${DMR_ID_MAX}`));
+  return errors;
+}
+
+export function validateGroupList(g: GroupList): ValidationIssue[] {
+  const errors: ValidationIssue[] = [];
+  if (!ID_PATTERN.test(g.id)) errors.push(err('id.format', 'Group list has an invalid id format'));
+  if (!goodName(g.name, LIMITS.zoneName)) errors.push(err('group-list.name', 'Group list name must be 1–70 characters'));
+  if (new Set(g.contactIds).size !== g.contactIds.length) errors.push(err('group-list.duplicate-contact', `Group list ${g.name.slice(0, 70)} lists a contact more than once`));
   return errors;
 }
 
@@ -88,12 +110,14 @@ export function validateZone(z: Zone): ValidationIssue[] {
   if (!ID_PATTERN.test(z.id)) errors.push(err('id.format', 'Zone id has an invalid format'));
   if (!goodName(z.name, LIMITS.zoneName)) errors.push(err('zone.name', 'Zone name must be 1–70 characters'));
   if (new Set(z.channelIds).size !== z.channelIds.length) errors.push(err('zone.duplicate-channel', `Zone ${z.name.slice(0, 70)} lists a channel more than once`));
+  if (z.channelIdsB && new Set(z.channelIdsB).size !== z.channelIdsB.length) errors.push(err('zone.duplicate-channel', `Zone ${z.name.slice(0, 70)} list B lists a channel more than once`));
   return errors;
 }
 
 export function validateProfile(profile: RadioProfile): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
-  if (profile.schemaVersion !== 2) issues.push(err('schema.version', 'Unsupported profile version'));
+  if (profile.schemaVersion !== 3) issues.push(err('schema.version', 'Unsupported profile version'));
+  if (profile.defaultRadioId !== undefined && !ID_PATTERN.test(profile.defaultRadioId)) issues.push(err('id.format', 'Default radio ID reference has an invalid id format'));
   if (!ID_PATTERN.test(profile.id)) issues.push(err('id.format', 'Profile id has an invalid format'));
   if (!goodName(profile.name, LIMITS.profileName)) issues.push(err('profile.name', 'Profile name must be 1–70 characters'));
   if (!Number.isInteger(profile.revision) || profile.revision < 1) issues.push(err('profile.revision', 'Profile revision must be a positive integer'));
@@ -103,17 +127,29 @@ export function validateProfile(profile: RadioProfile): ValidationIssue[] {
   issues.push(...profile.channels.flatMap(validateChannel));
   issues.push(...profile.contacts.flatMap(validateContact));
   issues.push(...profile.zones.flatMap(validateZone));
+  issues.push(...profile.radioIds.flatMap(validateRadioId));
+  issues.push(...profile.groupLists.flatMap(validateGroupList));
 
   const channelIds = new Set(profile.channels.map(c => c.id));
   if (channelIds.size !== profile.channels.length) issues.push(err('channels.duplicate-id', 'Duplicate channel IDs'));
   const contactIds = new Set(profile.contacts.map(c => c.id));
   if (contactIds.size !== profile.contacts.length) issues.push(err('contacts.duplicate-id', 'Duplicate contact IDs'));
   if (new Set(profile.zones.map(z => z.id)).size !== profile.zones.length) issues.push(err('zones.duplicate-id', 'Duplicate zone IDs'));
-  for (const z of profile.zones) for (const id of z.channelIds) {
+  for (const z of profile.zones) for (const id of [...z.channelIds, ...(z.channelIdsB ?? [])]) {
     if (!channelIds.has(id)) issues.push(err('zone.bad-reference', `Zone ${z.name} refers to missing channel ${id}`));
   }
+  const radioIdIds = new Set(profile.radioIds.map(r => r.id));
+  if (radioIdIds.size !== profile.radioIds.length) issues.push(err('radio-ids.duplicate-id', 'Duplicate radio ID entries'));
+  const groupListIds = new Set(profile.groupLists.map(g => g.id));
+  if (groupListIds.size !== profile.groupLists.length) issues.push(err('group-lists.duplicate-id', 'Duplicate group list IDs'));
+  for (const g of profile.groupLists) for (const id of g.contactIds) {
+    if (!contactIds.has(id)) issues.push(err('group-list.bad-reference', `Group list ${g.name} refers to missing contact ${id}`));
+  }
+  if (profile.defaultRadioId !== undefined && !radioIdIds.has(profile.defaultRadioId)) issues.push(err('dmr.default-radio-id', 'The default radio ID refers to a missing radio ID entry'));
   for (const ch of profile.channels) {
     if (ch.contactId !== undefined && !contactIds.has(ch.contactId)) issues.push(err('dmr.contact', `${ch.name} refers to missing DMR contact`));
+    if (ch.groupListId !== undefined && !groupListIds.has(ch.groupListId)) issues.push(err('dmr.group-list', `${ch.name} refers to a missing group list`));
+    if (ch.radioId !== undefined && !radioIdIds.has(ch.radioId)) issues.push(err('dmr.radio-id-ref', `${ch.name} refers to a missing radio ID`));
   }
   const slots = profile.channels.filter(c => c.slot !== undefined).map(c => c.slot);
   if (new Set(slots).size !== slots.length) issues.push(err('channels.duplicate-slot', 'Two channels use the same device memory slot'));

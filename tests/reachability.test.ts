@@ -35,7 +35,7 @@ describe('native command surface', () => {
     expect([...registered].sort()).toEqual([...NATIVE_COMMANDS].sort());
   });
   it('every hardware-adjacent command is explicitly justified, and none can flash, transmit, upload or run programs', () => {
-    expect(justified.sort()).toEqual(['chirp_read_radio', 'write_approve', 'write_execute', 'write_preview']);
+    expect(justified.sort()).toEqual(['chirp_read_radio', 'dmr_read_radio', 'write_approve', 'write_execute', 'write_preview']);
     for (const c of registered) {
       if (HARDWARE_WORDS.some(w => c.includes(w))) expect(justified, c).toContain(c);
       for (const bad of NEVER_ALLOWED) expect(c).not.toContain(bad);
@@ -70,7 +70,16 @@ describe('native command surface', () => {
     expect(radios).not.toMatch(/execute\(/); // the UI never calls write_execute in Phase 1
     expect(app).toMatch(/<button className="subtle-button" disabled><Headphones[^>]*\/> Start receiver \(Phase 4\)<\/button>/);
     expect(app).toContain('Hardware access disabled');
-    expect(app).toContain('No USB radio writes, live SDR sampling, or AI hardware actions are implemented.');
+    expect(app).toContain('Radio writes, live SDR sampling and AI hardware actions are not implemented.');
+  });
+  it('keeps DMR codeplug writes disabled and reads behind a typed confirmation', () => {
+    const digital = read('src', 'dmr', 'DigitalPage.tsx');
+    expect(digital).toMatch(/<button className="primary" disabled title="Radio writes are disabled in this build"><HardDriveDownload[^>]*\/> Write to radio \(disabled in this build\)<\/button>/);
+    expect(digital).toContain('Radio writes are disabled.');
+    expect(digital).toContain('experimental and not verified on any hardware');
+    expect(digital).not.toMatch(/execute\(/); // the UI never calls write_execute
+    expect(digital).toContain('phrase={readConfirmationPhrase(readModel, port)}');
+    expect(digital).toContain('phrase={preview.confirmationPhrase}');
   });
   it('reads from a radio only after an exact typed confirmation', () => {
     const radios = read('src', 'radio', 'RadiosPage.tsx');

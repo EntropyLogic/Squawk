@@ -1,0 +1,705 @@
+{
+  "plan": {
+    "id": "wp-a18a707aa62a34ab",
+    "createdAt": "2026-11-20T19:28:45.373Z",
+    "profileId": "radio-33fb9757299379cb",
+    "profileRevision": 2,
+    "backupId": "bk-33fb9757299379cb",
+    "baseSha256": "2aa21ea596825195b8cdee922b1de2b8199d526b6e6775557e5bb306d7603d5d",
+    "model": "qdmr:d878uv",
+    "adapterId": "qdmr",
+    "adapterVersion": "0.3.0",
+    "upstreamVersion": "0.15.1",
+    "candidateSha256": "9d3ebcaeeb858b21f12a5c17c3a547fa557d790a2a627e8d4dee8d58c3b8b9fd",
+    "diffSha256": "508063ee0217b5f619a8ffb4dbebe061e074657b5dbd9b6d720aada6095d858f",
+    "blocking": true
+  },
+  "findings": [
+    {
+      "level": "error",
+      "code": "device.validation",
+      "number": null,
+      "text": "QDMR re-encoding would change settings:, which you did not edit (anytone.displaySettings.backlightDurationRX: \"infinite\" -> \"239 s\", tot: null -> \"2010 s\")"
+    },
+    {
+      "level": "error",
+      "code": "dmr.drift",
+      "number": null,
+      "key": "settings:",
+      "text": "the radio settings block would change although you did not edit it (QDMR re-encoding is not lossless for this radio)"
+    }
+  ],
+  "diff": {
+    "bytes": {
+      "baseFormat": "qdmr-yaml",
+      "note": "the original is a QDMR YAML file; a byte comparison with the binary candidate is not meaningful"
+    },
+    "entities": [
+      {
+        "after": {
+          "fm": {
+            "admit": "Always",
+            "anytone": {
+              "aprsPTT": "Off",
+              "customCTCSS": 0,
+              "frequencyCorrection": 0,
+              "handsFree": false,
+              "rxCustomCTCSS": false,
+              "scramblerFrequency": "0 Hz",
+              "squelchMode": "SubTone",
+              "txCustomCTCSS": false
+            },
+            "bandwidth": "Narrow",
+            "extended": {
+              "reverseBurst": false,
+              "talkaround": false
+            },
+            "id": "ch5",
+            "name": "SQK FM EDIT",
+            "power": "High",
+            "rxFrequency": "145.6 MHz",
+            "rxOnly": false,
+            "rxTone": {
+              "ctcss": "88.5 Hz"
+            },
+            "squelch": {
+              "$tag": "!default",
+              "value": ""
+            },
+            "timeout": {
+              "$tag": "!default",
+              "value": ""
+            },
+            "txFrequency": "145 MHz",
+            "txTone": {
+              "ctcss": "100.0 Hz"
+            },
+            "vox": {
+              "$tag": "!default",
+              "value": ""
+            }
+          }
+        },
+        "before": {
+          "fm": {
+            "admit": "Always",
+            "anytone": {
+              "aprsPTT": "Off",
+              "customCTCSS": 0,
+              "frequencyCorrection": 0,
+              "handsFree": false,
+              "rxCustomCTCSS": false,
+              "scramblerFrequency": "0 Hz",
+              "squelchMode": "SubTone",
+              "txCustomCTCSS": false
+            },
+            "bandwidth": "Narrow",
+            "extended": {
+              "reverseBurst": false,
+              "talkaround": false
+            },
+            "id": "ch5",
+            "name": "SQK FM CTCSS",
+            "power": "High",
+            "rxFrequency": "145.6 MHz",
+            "rxOnly": false,
+            "rxTone": {
+              "ctcss": "88.5 Hz"
+            },
+            "squelch": {
+              "$tag": "!default",
+              "value": ""
+            },
+            "timeout": {
+              "$tag": "!default",
+              "value": ""
+            },
+            "txFrequency": "145 MHz",
+            "txTone": {
+              "ctcss": "100.0 Hz"
+            },
+            "vox": {
+              "$tag": "!default",
+              "value": ""
+            }
+          }
+        },
+        "change": "changed",
+        "id": "ch5",
+        "key": "channel:ch5",
+        "kind": "channel"
+      },
+      {
+        "after": {
+          "anytone": {
+            "audioSettings": {
+              "enhance": false,
+              "handsetSpeaker": "MainChannel",
+              "handsetType": "Anytone",
+              "muteDelay": "1 min",
+              "recording": false,
+              "speaker": "Radio",
+              "voxSource": "Both"
+            },
+            "autoRepeaterSettings": {
+              "directionA": "Off",
+              "directionB": "Off",
+              "offsets": [],
+              "uhf2Max": "0 Hz",
+              "uhf2Min": "0 Hz",
+              "uhfMax": "0 Hz",
+              "uhfMin": "0 Hz",
+              "vhf2Max": "0 Hz",
+              "vhf2Min": "0 Hz",
+              "vhfMax": "0 Hz",
+              "vhfMin": "0 Hz"
+            },
+            "bluetoothSettings": {
+              "enabled": false,
+              "handset": {
+                "backlight": "30 s",
+                "funcKeyALong": "Off",
+                "funcKeyAShort": "Off",
+                "funcKeyAVeryLong": "Off",
+                "funcKeyBLong": "Off",
+                "funcKeyBShort": "Off",
+                "funcKeyBVeryLong": "Off",
+                "funcKeyCLong": "Off",
+                "funcKeyCShort": "Off",
+                "funcKeyCVeryLong": "Off",
+                "micGain": 1,
+                "shutdown": true,
+                "squelch": 1,
+                "txNoiseReduction": 0,
+                "volumeLevelA": 0,
+                "volumeLevelB": 0,
+                "voxDelay": 0,
+                "voxLevel": 0
+              },
+              "hold": 0,
+              "holdDelay": 0,
+              "internalMic": false,
+              "internalSpeaker": false,
+              "micGain": 0,
+              "pttLatch": false,
+              "pttSleepTimer": 0,
+              "speakerGain": 0
+            },
+            "bootSettings": {
+              "gpsCheck": false,
+              "priorityZoneA": "zone1",
+              "priorityZoneB": "zone1"
+            },
+            "displaySettings": {
+              "backlightDuration": "infinite",
+              "backlightDurationRX": "239 s",
+              "backlightDurationTX": 0,
+              "brightness": 0,
+              "callColor": "Orange",
+              "callEndPrompt": false,
+              "channelBNameColor": "Orange",
+              "channelNameColor": "Orange",
+              "customChannelBackground": false,
+              "dateFormat": "YearFirst",
+              "displayFrequency": false,
+              "language": "English",
+              "lastCallerDisplay": "Off",
+              "showCall": false,
+              "showChannelNumber": false,
+              "showChannelType": false,
+              "showClock": false,
+              "showColorCode": false,
+              "showContact": false,
+              "showGLobalChannelNumber": false,
+              "showLastHeard": false,
+              "showTimeSlot": false,
+              "standbyBackgroundColor": "Black",
+              "standbyTextColor": "White",
+              "volumeChangePrompt": false,
+              "zoneBNameColor": "Orange",
+              "zoneNameColor": "Orange"
+            },
+            "dmrSettings": {
+              "encryption": "AES",
+              "filterOwnID": false,
+              "manualGroupCallHangTime": "1 s",
+              "manualPrivateCallHangTime": "1 s",
+              "monitorColorCodeMatch": false,
+              "monitorIDMatch": false,
+              "monitorSlotMatch": "Off",
+              "monitorTimeSlotHold": false,
+              "talkerAliasSource": "Off",
+              "wakeHeadPeriod": 0
+            },
+            "fan": "Temperature",
+            "gpsSettings": {
+              "reportPosition": false,
+              "timeZone": "UTC-12:00",
+              "updatePeriod": 0
+            },
+            "keepLastCaller": false,
+            "keySettings": {
+              "autoKeyLock": false,
+              "forcedKeyLock": false,
+              "funcKey1Long": "Off",
+              "funcKey1Short": "Off",
+              "funcKey2Long": "Off",
+              "funcKey2Short": "Off",
+              "funcKey3Long": "Record",
+              "funcKey3Short": "Power",
+              "funcKey4Long": "SMS",
+              "funcKey4Short": "Repeater",
+              "funcKey5Long": "Dial",
+              "funcKey5Short": "Reverse",
+              "funcKey6Long": "Off",
+              "funcKey6Short": "Encryption",
+              "funcKeyALong": "Off",
+              "funcKeyAShort": "Off",
+              "funcKeyAVeryLong": "Off",
+              "funcKeyBLong": "Off",
+              "funcKeyBShort": "Off",
+              "funcKeyBVeryLong": "Off",
+              "funcKeyCLong": "Off",
+              "funcKeyCShort": "Off",
+              "funcKeyDLong": "Off",
+              "funcKeyDShort": "Off",
+              "funcKnobLong": "Off",
+              "funcKnobShort": "Off",
+              "keypadLock": false,
+              "knobLock": false,
+              "longPressDuration": "1 s",
+              "sideKeysLock": false,
+              "upDownKeys": "Channel"
+            },
+            "maintainCallChannel": false,
+            "maxVFOScanFrequencyUHF": "0 Hz",
+            "maxVFOScanFrequencyVHF": "0 Hz",
+            "menuSettings": {
+              "duration": "5 s",
+              "separator": false
+            },
+            "minVFOScanFrequencyUHF": "0 Hz",
+            "minVFOScanFrequencyVHF": "0 Hz",
+            "modeA": "Memory",
+            "modeB": "Memory",
+            "powerSaveSettings": {
+              "atpc": false,
+              "autoShutdown": 0,
+              "powerSave": "Save50",
+              "resetAutoShutdownOnCall": false
+            },
+            "proMode": false,
+            "repeaterSettings": {
+              "colorCode": "Ignored",
+              "enabled": false,
+              "monitor": false,
+              "secTimeSlot": "Channel",
+              "timeSlot": "Channel"
+            },
+            "roamingSettings": {
+              "autoRoam": false,
+              "autoRoamDelay": 0,
+              "autoRoamPeriod": 0,
+              "checkInterval": 0,
+              "gpsRoaming": false,
+              "notification": false,
+              "notificationCount": 1,
+              "outOfRangeAlert": "None",
+              "rangeCheck": false,
+              "retryCount": 0,
+              "roamReturn": "Periodic",
+              "roamStart": "Periodic"
+            },
+            "satelliteSettings": {
+              "power": "High",
+              "squelch": 0
+            },
+            "selectedVFO": "A",
+            "steDuration": "10 ms",
+            "steFrequency": 0,
+            "steType": "Off",
+            "subChannel": false,
+            "tbstFrequency": "1000 Hz",
+            "toneSettings": {
+              "tot": false,
+              "wxAlarm": false
+            },
+            "vfoScanType": "Time",
+            "vfoStep": "2500 Hz"
+          },
+          "audio": {
+            "dmrSquelch": "none",
+            "fmMicGain": "none",
+            "m17MicGain": "none",
+            "maxHeadphoneVolume": 10,
+            "maxSpeakerVolume": 10,
+            "micGain": 1,
+            "speech": false,
+            "squelch": 1,
+            "vox": "off",
+            "voxDelay": 0
+          },
+          "boot": {
+            "allowFactoryReset": true,
+            "defaultChannel": false,
+            "display": "Logo",
+            "message1": "SQUAWK",
+            "message2": "TEST",
+            "password": "",
+            "passwordEnabled": false
+          },
+          "defaultID": "id1",
+          "dmr": {
+            "groupCallHangTime": "3 s",
+            "groupCallMatch": true,
+            "preamble": "100 ms",
+            "privateCallHangTime": "5 s",
+            "privateCallMatch": true,
+            "sendTalkerAlias": false,
+            "talkerAliasEncoding": "Iso8"
+          },
+          "gnss": {
+            "fixedPosition": "JJ00aa00",
+            "fixedPositionEnabled": false,
+            "systems": [
+              "GPS"
+            ],
+            "units": "Metric"
+          },
+          "power": "High",
+          "tone": {
+            "bootMelody": {
+              "bpm": 100,
+              "melody": ""
+            },
+            "bootTone": false,
+            "callEnd": [
+              "None"
+            ],
+            "callEndMelody": {
+              "bpm": 100,
+              "melody": ""
+            },
+            "callReset": true,
+            "callResetMelody": {
+              "bpm": 100,
+              "melody": ""
+            },
+            "callStart": [
+              "Digital"
+            ],
+            "callStartMelody": {
+              "bpm": 100,
+              "melody": ""
+            },
+            "channelIdle": [
+              "DMR",
+              "FM"
+            ],
+            "channelIdleMelody": {
+              "bpm": 100,
+              "melody": ""
+            },
+            "keyTone": 1,
+            "ringtone": true,
+            "silent": false,
+            "smsTone": true,
+            "talkPermit": [
+              "None"
+            ]
+          },
+          "tot": "2010 s"
+        },
+        "before": {
+          "anytone": {
+            "audioSettings": {
+              "enhance": false,
+              "handsetSpeaker": "MainChannel",
+              "handsetType": "Anytone",
+              "muteDelay": "1 min",
+              "recording": false,
+              "speaker": "Radio",
+              "voxSource": "Both"
+            },
+            "autoRepeaterSettings": {
+              "directionA": "Off",
+              "directionB": "Off",
+              "offsets": [],
+              "uhf2Max": "0 Hz",
+              "uhf2Min": "0 Hz",
+              "uhfMax": "0 Hz",
+              "uhfMin": "0 Hz",
+              "vhf2Max": "0 Hz",
+              "vhf2Min": "0 Hz",
+              "vhfMax": "0 Hz",
+              "vhfMin": "0 Hz"
+            },
+            "bluetoothSettings": {
+              "enabled": false,
+              "handset": {
+                "backlight": "30 s",
+                "funcKeyALong": "Off",
+                "funcKeyAShort": "Off",
+                "funcKeyAVeryLong": "Off",
+                "funcKeyBLong": "Off",
+                "funcKeyBShort": "Off",
+                "funcKeyBVeryLong": "Off",
+                "funcKeyCLong": "Off",
+                "funcKeyCShort": "Off",
+                "funcKeyCVeryLong": "Off",
+                "micGain": 1,
+                "shutdown": true,
+                "squelch": 1,
+                "txNoiseReduction": 0,
+                "volumeLevelA": 0,
+                "volumeLevelB": 0,
+                "voxDelay": 0,
+                "voxLevel": 0
+              },
+              "hold": 0,
+              "holdDelay": 0,
+              "internalMic": false,
+              "internalSpeaker": false,
+              "micGain": 0,
+              "pttLatch": false,
+              "pttSleepTimer": 0,
+              "speakerGain": 0
+            },
+            "bootSettings": {
+              "gpsCheck": false,
+              "priorityZoneA": "zone1",
+              "priorityZoneB": "zone1"
+            },
+            "displaySettings": {
+              "backlightDuration": "infinite",
+              "backlightDurationRX": "infinite",
+              "backlightDurationTX": 0,
+              "brightness": 0,
+              "callColor": "Orange",
+              "callEndPrompt": false,
+              "channelBNameColor": "Orange",
+              "channelNameColor": "Orange",
+              "customChannelBackground": false,
+              "dateFormat": "YearFirst",
+              "displayFrequency": false,
+              "language": "English",
+              "lastCallerDisplay": "Off",
+              "showCall": false,
+              "showChannelNumber": false,
+              "showChannelType": false,
+              "showClock": false,
+              "showColorCode": false,
+              "showContact": false,
+              "showGLobalChannelNumber": false,
+              "showLastHeard": false,
+              "showTimeSlot": false,
+              "standbyBackgroundColor": "Black",
+              "standbyTextColor": "White",
+              "volumeChangePrompt": false,
+              "zoneBNameColor": "Orange",
+              "zoneNameColor": "Orange"
+            },
+            "dmrSettings": {
+              "encryption": "AES",
+              "filterOwnID": false,
+              "manualGroupCallHangTime": "1 s",
+              "manualPrivateCallHangTime": "1 s",
+              "monitorColorCodeMatch": false,
+              "monitorIDMatch": false,
+              "monitorSlotMatch": "Off",
+              "monitorTimeSlotHold": false,
+              "talkerAliasSource": "Off",
+              "wakeHeadPeriod": 0
+            },
+            "fan": "Temperature",
+            "gpsSettings": {
+              "reportPosition": false,
+              "timeZone": "UTC-12:00",
+              "updatePeriod": 0
+            },
+            "keepLastCaller": false,
+            "keySettings": {
+              "autoKeyLock": false,
+              "forcedKeyLock": false,
+              "funcKey1Long": "Off",
+              "funcKey1Short": "Off",
+              "funcKey2Long": "Off",
+              "funcKey2Short": "Off",
+              "funcKey3Long": "Record",
+              "funcKey3Short": "Power",
+              "funcKey4Long": "SMS",
+              "funcKey4Short": "Repeater",
+              "funcKey5Long": "Dial",
+              "funcKey5Short": "Reverse",
+              "funcKey6Long": "Off",
+              "funcKey6Short": "Encryption",
+              "funcKeyALong": "Off",
+              "funcKeyAShort": "Off",
+              "funcKeyAVeryLong": "Off",
+              "funcKeyBLong": "Off",
+              "funcKeyBShort": "Off",
+              "funcKeyBVeryLong": "Off",
+              "funcKeyCLong": "Off",
+              "funcKeyCShort": "Off",
+              "funcKeyDLong": "Off",
+              "funcKeyDShort": "Off",
+              "funcKnobLong": "Off",
+              "funcKnobShort": "Off",
+              "keypadLock": false,
+              "knobLock": false,
+              "longPressDuration": "1 s",
+              "sideKeysLock": false,
+              "upDownKeys": "Channel"
+            },
+            "maintainCallChannel": false,
+            "maxVFOScanFrequencyUHF": "0 Hz",
+            "maxVFOScanFrequencyVHF": "0 Hz",
+            "menuSettings": {
+              "duration": "5 s",
+              "separator": false
+            },
+            "minVFOScanFrequencyUHF": "0 Hz",
+            "minVFOScanFrequencyVHF": "0 Hz",
+            "modeA": "Memory",
+            "modeB": "Memory",
+            "powerSaveSettings": {
+              "atpc": false,
+              "autoShutdown": 0,
+              "powerSave": "Save50",
+              "resetAutoShutdownOnCall": false
+            },
+            "proMode": false,
+            "repeaterSettings": {
+              "colorCode": "Ignored",
+              "enabled": false,
+              "monitor": false,
+              "secTimeSlot": "Channel",
+              "timeSlot": "Channel"
+            },
+            "roamingSettings": {
+              "autoRoam": false,
+              "autoRoamDelay": 0,
+              "autoRoamPeriod": 0,
+              "checkInterval": 0,
+              "gpsRoaming": false,
+              "notification": false,
+              "notificationCount": 1,
+              "outOfRangeAlert": "None",
+              "rangeCheck": false,
+              "retryCount": 0,
+              "roamReturn": "Periodic",
+              "roamStart": "Periodic"
+            },
+            "satelliteSettings": {
+              "power": "High",
+              "squelch": 0
+            },
+            "selectedVFO": "A",
+            "steDuration": "10 ms",
+            "steFrequency": 0,
+            "steType": "Off",
+            "subChannel": false,
+            "tbstFrequency": "1000 Hz",
+            "toneSettings": {
+              "tot": false,
+              "wxAlarm": false
+            },
+            "vfoScanType": "Time",
+            "vfoStep": "2500 Hz"
+          },
+          "audio": {
+            "dmrSquelch": "none",
+            "fmMicGain": "none",
+            "m17MicGain": "none",
+            "maxHeadphoneVolume": 10,
+            "maxSpeakerVolume": 10,
+            "micGain": 1,
+            "speech": false,
+            "squelch": 1,
+            "vox": "off",
+            "voxDelay": 0
+          },
+          "boot": {
+            "allowFactoryReset": true,
+            "defaultChannel": false,
+            "display": "Logo",
+            "message1": "SQUAWK",
+            "message2": "TEST",
+            "password": "",
+            "passwordEnabled": false
+          },
+          "defaultID": "id1",
+          "dmr": {
+            "groupCallHangTime": "3 s",
+            "groupCallMatch": true,
+            "preamble": "100 ms",
+            "privateCallHangTime": "5 s",
+            "privateCallMatch": true,
+            "sendTalkerAlias": false,
+            "talkerAliasEncoding": "Iso8"
+          },
+          "gnss": {
+            "fixedPosition": "JJ00aa00",
+            "fixedPositionEnabled": false,
+            "systems": [
+              "GPS"
+            ],
+            "units": "Metric"
+          },
+          "power": "High",
+          "tone": {
+            "bootMelody": {
+              "bpm": 100,
+              "melody": ""
+            },
+            "bootTone": false,
+            "callEnd": [
+              "None"
+            ],
+            "callEndMelody": {
+              "bpm": 100,
+              "melody": ""
+            },
+            "callReset": true,
+            "callResetMelody": {
+              "bpm": 100,
+              "melody": ""
+            },
+            "callStart": [
+              "Digital"
+            ],
+            "callStartMelody": {
+              "bpm": 100,
+              "melody": ""
+            },
+            "channelIdle": [
+              "DMR",
+              "FM"
+            ],
+            "channelIdleMelody": {
+              "bpm": 100,
+              "melody": ""
+            },
+            "keyTone": 1,
+            "ringtone": true,
+            "silent": false,
+            "smsTone": true,
+            "talkPermit": [
+              "None"
+            ]
+          }
+        },
+        "change": "changed",
+        "id": "",
+        "key": "settings:",
+        "kind": "settings"
+      }
+    ],
+    "touched": [
+      "channel:ch5"
+    ]
+  },
+  "changedMemories": 2,
+  "confirmationPhrase": null,
+  "writesEnabled": false
+}

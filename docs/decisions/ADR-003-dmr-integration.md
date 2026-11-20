@@ -1,10 +1,10 @@
 # ADR-003 — DMR codeplug integration mode (QDMR `dmrconf` vs library vs dmrconfig)
 
-- **Status:** Provisional / **blocked on execution evidence**. `dmrconf` was not run in Phase 0.
-- **Date:** 2026-11-19
+- **Status:** **Accepted for Phase 2 software (2026-11-20): `dmrconf` as a supervised subprocess** behind a Python worker (adapter contract v3). Hardware read and write are **not verified** (no DMR radio available).
+- **Date:** 2026-11-19 (provisional), 2026-11-20 (accepted after execution evidence)
 - **Roadmap decision:** D-003, "QDMR `dmrconf` CLI vs C++ library integration"
-- **Evidence:** [docs/evidence/phase-0/spikes/qdmr.md](../evidence/phase-0/spikes/qdmr.md)
-- **Pinned upstream inspected:** hmatuschek/qdmr tag `v0.15.1` → commit `68adc0372b8701bdd5832180ca311f4e2cb4857f`; LICENSE SHA-256 `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986`
+- **Evidence:** [phase-0 source review](../evidence/phase-0/spikes/qdmr.md), [phase-2 execution spike](../evidence/phase-2/qdmr-spike.md), the worker evidence `docs/evidence/phase-2/qdmr-worker.md`, and the core integration evidence [`docs/evidence/phase-2/core-integration.md`](../evidence/phase-2/core-integration.md)
+- **Pinned upstream:** QDMR **0.15.1** (tag `v0.15.1`, commit `68adc0372b8701bdd5832180ca311f4e2cb4857f`; LICENSE SHA-256 `3972dc97…6986`), installed by the user from Homebrew (owner-approved 2026-11-20). Squawk refuses any other `dmrconf` version.
 
 ## Context
 
@@ -12,55 +12,45 @@ Phase 2 needs DMR codeplug read, decode, encode, validation and (later, gated) w
 
 ## Options considered
 
-1. **`dmrconf` as a supervised subprocess**: YAML is the interchange format; binary `.dfu` files hold device images.
+1. **`dmrconf` as a supervised subprocess**: YAML is the interchange format; the device binary is the immutable backup.
 2. **Link libqdmr (C++/Qt)** into a native helper with a Squawk-specific JSON protocol.
 3. **dmrconfig** (C, libusb) as a subprocess.
 4. Reimplement codeplug formats in Rust.
 
-## Observed evidence
+## Evidence (2026-11-20, macOS 26.5.2 arm64, no radio)
 
-- **No upstream macOS binary.** v0.14.0–v0.15.1 publish only a Linux x86_64 flatpak; older releases have no assets. Homebrew has `qdmr` 0.15.1 (bottled, GPL-3.0-or-later), but it needs 56 transitive formulae (the Qt 6 stack). It was not installed in this spike, so no `dmrconf` command was executed.
-- From the pinned source (`cli/main.cc`): the commands are `detect, verify, read, write, write-db, encode, encode-db, decode, info`, with `--yaml/--csv/--bin`, `--radio`, `--device`, `--list-radios`, `--manufacturer`, and the risky flags `--init-codeplug`, `--update-device-clock`, `--ignore-limits` and `--auto-enable-gps/roaming`. The `--radio` help warns that overriding detection "when writing to the device" may write "an incompatible code-plug". `write` defaults to a read-merge-write update.
-- Offline `encode` (YAML/CSV → binary) and `decode` (binary/manufacturer file → YAML) exist in source for **19 radio keys** (AnyTone D168UV/D578UV/D868UVE/D878UV/D878UVII, DM1701, DM32UV, DMR6X2UV/2, DR1801UV, GD73, GD77, MD2017, MD390, OpenGD77, OpenRTX, OpenUV380, RD5R, UV390). Upstream ships example YAML codeplugs suitable as round-trip fixtures.
-- Upstream udev rules use `MODE="660", GROUP="dialout"` and ModemManager ignores. dmrconfig's rules use `MODE="666"`. Generic IDs such as STM32 DFU `0483:df11` and Prolific `067b:23a3` are shared across unrelated devices.
+- `brew install qdmr` installed 0.15.1 (73 formulae, the Qt 6 stack). `dmrconf --version` → `dmrconf 0.15.1`. The binary is **ad-hoc signed** (no Team ID): fine for development, not redistributable as-is.
+- `--list-radios`: **26 radio keys**. Offline `encode` → `decode` → `encode` works for gd77, opengd77, d878uv, uv390, dm1701 and dm32uv (60 s timeouts, isolated `HOME`; `dmrconf` wrote nothing there).
+- **Re-encoding is not lossless for every radio.** D878UV changes `backlightDurationRX: infinite → 239 s` and adds a 2010 s radio-wide TX timeout; UV390 and DM1701 change the microphone gain and give every DMR channel a 105 s timeout. GD-77 and OpenGD77 round trips are byte-identical.
+- **Binary codeplugs store no entity ids.** `dmrconf decode` numbers entities by position (`ch1`, `cont1`, `grp1`, `id1`, `zone1`, …), so deleting an entity renumbers every later one. YAML ids do not survive a binary round trip.
+- **Capacity differs by radio.** For example, the GD-77 holds one radio ID: encoding a two-ID codeplug for it silently keeps only the first.
 
-## Decision (provisional)
+## Decision
 
-Prefer **option 1: `dmrconf` as a supervised subprocess**, with YAML as the decode/encode interchange and the device binary as the immutable backup, *conditional on* the Phase 2 entry spike producing execution evidence:
+Option 1. `dmrconf` runs only inside the QDMR worker (`adapters/qdmr/qdmr_worker.py`), which the Rust supervisor starts with a scrubbed environment and a private `HOME`, speaking **adapter contract v3** (`schemas/adapter-protocol-v3.schema.json`):
 
-1. `brew install qdmr` (with user approval), record `dmrconf --version`, `--list-radios`, and the `codesign`/`spctl` status of the Homebrew binary.
-2. Run an offline round trip on one target model, e.g. `dmrconf encode -y --radio=d878uv examples/minimal.yaml out.dfu` then `dmrconf decode --radio=d878uv out.dfu out.yaml`. Diff the YAML and hash the binaries.
-3. Only then design the Squawk ⇄ QDMR YAML mapping and the lossless/opaque-field strategy.
+- The worker only ever runs `--list-radios`, `--version`, `encode`, `decode` and (experimental, read-only) `read`. It never passes `write`, `write-db`, `detect`, `--init-codeplug`, `--update-device-clock`, `--ignore-limits` or `--auto-enable-*`; a source scan test enforces this. There is no write method in the contract.
+- Argument vectors are built only from validated values: radio keys from `--list-radios`, files in the worker's private temporary directory, and device paths matching `/dev/…` or `COMn`. No shell.
+- **Lossless merge**: `encode_profile` edits only the Squawk-mapped fields that differ, keeps everything else verbatim (vendor blocks, scan lists, roaming, APRS, settings), and returns the in-memory candidate with its entity views.
+- **Independent, entity-level verification in the Rust core** (`src-tauri/src/dmr.rs`): the core decodes the candidate itself, aligns positional ids back to the profile's ids (base order without removed entities, then added ones), and blocks the plan if any entity or setting the user did not edit changes, if an entity appears or disappears unexpectedly, if counts differ (capacity), if a receive-only channel would lose that, or if the worker's own description disagrees with the core's decode. QDMR drift therefore **blocks** D878UV, UV390 and DM1701 plans; GD-77 and OpenGD77 plans pass.
+- Writes stay disabled (`WRITE_DISABLED`) until a physical DMR test passes (`docs/design/PHYSICAL-TEST-PROTOCOL.md`, section E).
 
-Supervisor rules that already follow from source review:
-
-- The argument vector is built only from typed enums; untrusted strings never reach `--radio`, `--device` or file names.
-- `write`, `write-db`, `--init-codeplug`, `--update-device-clock`, `--ignore-limits` and `--auto-enable-*` are not reachable before the Phase 2 gate. When they are enabled, `--radio` override during write is forbidden unless it matches the detected identity, and `--update-device-clock` needs its own explicit approval.
-- `detect`/`info` are discovery and run only from `discover()` behind the policy gate, never from `probe()`.
-
-Option 2 is deferred: it is heavier (Qt build, C++ ABI) and only worth it if the CLI cannot report progress, cancel, or give structured errors. Option 3 is a fallback for models QDMR lacks; its 666 udev rule must not be adopted. Option 4 is out of scope.
+Option 2 remains deferred (Qt build, C++ ABI); the CLI gives enough structure for offline work. Option 3 is a fallback for radios QDMR lacks; its `MODE="666"` udev rule must not be adopted. Option 4 is out of scope.
 
 ## Licence notes
 
-QDMR: GPL-3.0 text in `LICENSE`; README says "version 3 … or any later version" (GPL-3.0-or-later), compatible with Squawk GPL-3.0-only. Qt (LGPL/GPL) and yaml-cpp (MIT) notices apply if bundled. dmrconfig: BSD-3-Clause (attribution required). Per-file headers in `lib/` were sampled, not exhaustively audited.
+QDMR is GPL-3.0-or-later and compatible with Squawk's GPL-3.0-only. It is **not bundled or vendored**: the user installs it, and Squawk runs it as a separate program. Bundling it later would bring Qt (LGPL/GPL) and yaml-cpp (MIT) notice and source obligations. The worker's only Python dependency is PyYAML 6.0.3 (MIT), hash-pinned in a private virtual environment created by `scripts/qdmr-dev-setup.sh`. Squawk's QDMR test fixtures (`tests/fixtures/qdmr/`) were written for Squawk and are not copied from QDMR's examples.
 
 ## Portability notes
 
-- **macOS:** Homebrew only (bottles are not notarized; it pulls in a large Qt dependency set).
-- **Linux:** flatpak plus distro packages; udev `dialout` group membership needed.
-- **Windows:** no binary in the inspected releases; it would need a build.
+- **macOS:** Homebrew only. The bottle is ad-hoc signed and pulls in Qt.
+- **Linux:** flatpak or distro packages; udev `dialout` group membership needed for reads.
+- **Windows:** no binary in the inspected releases; it would need a build. Not tested.
 
-## Risks
+## Risks and open items
 
-- No signed macOS distribution upstream.
-- Large Qt dependency footprint.
-- Per-model codeplug fidelity varies by firmware.
-- Hidden device-state flags (clock update).
-- VID:PID collisions make USB IDs unusable as identity proof.
-
-## Unknowns / not tested
-
-- Everything about `dmrconf` execution: version output, the radio list, encode/decode fidelity, error format, exit codes, progress reporting, cancellation, and behaviour without a device.
-- macOS signing of the Homebrew build.
-- Windows availability.
-- The dmrconfig build on macOS.
+- `dmrconf read` is untested on hardware: errors are classified from its stderr text, which may vary by radio.
+- HID radios (Radioddity/Baofeng GD-77 family) do not appear as serial ports. Squawk's discovery lists serial ports only, so reading them needs a device-path decision before the physical test.
+- Per-model fidelity varies by firmware. QDMR drift is per radio and may change between QDMR versions; the drift matrix is asserted in tests for 0.15.1 only.
+- Importing a QDMR YAML for a radio that cannot hold all of it drops the excess during import (dmrconf's encode). Squawk reports this only through the conversion preview, not at import time (open item).
+- There is no signed macOS distribution of QDMR upstream.

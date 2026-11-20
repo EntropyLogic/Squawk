@@ -1,0 +1,246 @@
+[
+  {
+    "blocking": false,
+    "drift": [],
+    "findings": [],
+    "model": "qdmr:gd77"
+  },
+  {
+    "blocking": false,
+    "drift": [],
+    "findings": [],
+    "model": "qdmr:opengd77"
+  },
+  {
+    "blocking": true,
+    "drift": [
+      "settings:"
+    ],
+    "findings": [
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR re-encoding would change settings:, which you did not edit (anytone.displaySettings.backlightDurationRX: \"infinite\" -> \"239 s\", tot: null -> \"2010 s\")"
+      },
+      {
+        "code": "dmr.drift",
+        "key": "settings:",
+        "level": "error",
+        "number": null,
+        "text": "the radio settings block would change although you did not edit it (QDMR re-encoding is not lossless for this radio)"
+      }
+    ],
+    "model": "qdmr:d878uv"
+  },
+  {
+    "blocking": true,
+    "drift": [
+      "channel:ch1",
+      "channel:ch2",
+      "channel:ch3",
+      "channel:ch4",
+      "channel:ch6",
+      "channel:ch7",
+      "settings:"
+    ],
+    "findings": [
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR re-encoding would change settings:, which you did not edit (audio.micGain: 2 -> 1)"
+      },
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR re-encoding would change channel:ch1, which you did not edit (dmr.timeout: {\"$tag\": \"!default\", \"value\": \"\"} -> \"105 s\")"
+      },
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR re-encoding would change channel:ch2, which you did not edit (dmr.timeout: {\"$tag\": \"!default\", \"value\": \"\"} -> \"105 s\")"
+      },
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR re-encoding would change channel:ch3, which you did not edit (dmr.timeout: {\"$tag\": \"!default\", \"value\": \"\"} -> \"105 s\")"
+      },
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR re-encoding would change channel:ch4, which you did not edit (dmr.timeout: {\"$tag\": \"!default\", \"value\": \"\"} -> \"105 s\")"
+      },
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR would not store channel:ch5 as edited (fm.timeout: {\"$tag\": \"!default\", \"value\": \"\"} -> \"105 s\")"
+      },
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR re-encoding would change channel:ch6, which you did not edit (fm.timeout: {\"$tag\": \"!default\", \"value\": \"\"} -> \"105 s\")"
+      },
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR re-encoding would change channel:ch7, which you did not edit (fm.timeout: {\"$tag\": \"!default\", \"value\": \"\"} -> \"105 s\")"
+      },
+      {
+        "code": "dmr.drift",
+        "key": "channel:ch1",
+        "level": "error",
+        "number": null,
+        "text": "channel ch1 would change although you did not edit it (QDMR re-encoding is not lossless for this radio)"
+      },
+      {
+        "code": "dmr.drift",
+        "key": "channel:ch2",
+        "level": "error",
+        "number": null,
+        "text": "channel ch2 would change although you did not edit it (QDMR re-encoding is not lossless for this radio)"
+      },
+      {
+        "code": "dmr.drift",
+        "key": "channel:ch3",
+        "level": "error",
+        "number": null,
+        "text": "channel ch3 would change although you did not edit it (QDMR re-encoding is not lossless for this radio)"
+      },
+      {
+        "code": "dmr.drift",
+        "key": "channel:ch4",
+        "level": "error",
+        "number": null,
+        "text": "channel ch4 would change although you did not edit it (QDMR re-encoding is not lossless for this radio)"
+      },
+      {
+        "code": "dmr.drift",
+        "key": "channel:ch6",
+        "level": "error",
+        "number": null,
+        "text": "channel ch6 would change although you did not edit it (QDMR re-encoding is not lossless for this radio)"
+      },
+      {
+        "code": "dmr.drift",
+        "key": "channel:ch7",
+        "level": "error",
+        "number": null,
+        "text": "channel ch7 would change although you did not edit it (QDMR re-encoding is not lossless for this radio)"
+      },
+      {
+        "code": "dmr.drift",
+        "key": "settings:",
+        "level": "error",
+        "number": null,
+        "text": "the radio settings block would change although you did not edit it (QDMR re-encoding is not lossless for this radio)"
+      }
+    ],
+    "model": "qdmr:uv390"
+  },
+  {
+    "blocking": true,
+    "drift": [
+      "channel:ch1",
+      "channel:ch2",
+      "channel:ch3",
+      "channel:ch4",
+      "channel:ch6",
+      "channel:ch7"
+    ],
+    "findings": [
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR re-encoding would change channel:ch1, which you did not edit (dmr.timeout: {\"$tag\": \"!default\", \"value\": \"\"} -> \"105 s\")"
+      },
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR re-encoding would change channel:ch2, which you did not edit (dmr.timeout: {\"$tag\": \"!default\", \"value\": \"\"} -> \"105 s\")"
+      },
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR re-encoding would change channel:ch3, which you did not edit (dmr.timeout: {\"$tag\": \"!default\", \"value\": \"\"} -> \"105 s\")"
+      },
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR re-encoding would change channel:ch4, which you did not edit (dmr.timeout: {\"$tag\": \"!default\", \"value\": \"\"} -> \"105 s\")"
+      },
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR would not store channel:ch5 as edited (fm.timeout: {\"$tag\": \"!default\", \"value\": \"\"} -> \"105 s\")"
+      },
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR re-encoding would change channel:ch6, which you did not edit (fm.timeout: {\"$tag\": \"!default\", \"value\": \"\"} -> \"105 s\")"
+      },
+      {
+        "code": "device.validation",
+        "level": "error",
+        "number": null,
+        "text": "QDMR re-encoding would change channel:ch7, which you did not edit (fm.timeout: {\"$tag\": \"!default\", \"value\": \"\"} -> \"105 s\")"
+      },
+      {
+        "code": "dmr.drift",
+        "key": "channel:ch1",
+        "level": "error",
+        "number": null,
+        "text": "channel ch1 would change although you did not edit it (QDMR re-encoding is not lossless for this radio)"
+      },
+      {
+        "code": "dmr.drift",
+        "key": "channel:ch2",
+        "level": "error",
+        "number": null,
+        "text": "channel ch2 would change although you did not edit it (QDMR re-encoding is not lossless for this radio)"
+      },
+      {
+        "code": "dmr.drift",
+        "key": "channel:ch3",
+        "level": "error",
+        "number": null,
+        "text": "channel ch3 would change although you did not edit it (QDMR re-encoding is not lossless for this radio)"
+      },
+      {
+        "code": "dmr.drift",
+        "key": "channel:ch4",
+        "level": "error",
+        "number": null,
+        "text": "channel ch4 would change although you did not edit it (QDMR re-encoding is not lossless for this radio)"
+      },
+      {
+        "code": "dmr.drift",
+        "key": "channel:ch6",
+        "level": "error",
+        "number": null,
+        "text": "channel ch6 would change although you did not edit it (QDMR re-encoding is not lossless for this radio)"
+      },
+      {
+        "code": "dmr.drift",
+        "key": "channel:ch7",
+        "level": "error",
+        "number": null,
+        "text": "channel ch7 would change although you did not edit it (QDMR re-encoding is not lossless for this radio)"
+      }
+    ],
+    "model": "qdmr:dm1701"
+  }
+]

@@ -1,7 +1,7 @@
 import type { DeviceReference, RadioProfile } from './types';
 
 export const DEMO_PROFILE: RadioProfile = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   id: 'demo-home', name: 'Starter radio profile', revision: 1,
   targetRadioModel: 'DEMO DEVICE — NO HARDWARE',
   channels: [
@@ -12,6 +12,8 @@ export const DEMO_PROFILE: RadioProfile = {
   ],
   contacts: [{ id: 'ct1', name: 'Example Talkgroup', dmrId: 9, kind: 'group' }],
   zones: [{ id: 'z1', name: 'Local listening', channelIds: ['ch1', 'ch2', 'ch3'] }],
+  radioIds: [],
+  groupLists: [],
   updatedAt: '2026-11-19T00:00:00.000Z',
 };
 /** Upstream support is evidence of a potential adapter, NOT Squawk validation. */

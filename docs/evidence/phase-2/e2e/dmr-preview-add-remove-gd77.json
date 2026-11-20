@@ -1,0 +1,152 @@
+{
+  "plan": {
+    "id": "wp-d704da1f7e1b5dfb",
+    "createdAt": "2026-11-20T19:28:44.440Z",
+    "profileId": "radio-9b1ed4e3b37262b2",
+    "profileRevision": 2,
+    "backupId": "bk-9b1ed4e3b37262b2",
+    "baseSha256": "2aa21ea596825195b8cdee922b1de2b8199d526b6e6775557e5bb306d7603d5d",
+    "model": "qdmr:gd77",
+    "adapterId": "qdmr",
+    "adapterVersion": "0.3.0",
+    "upstreamVersion": "0.15.1",
+    "candidateSha256": "83f1dd360bf39da241fb6f6d20d264f4677a3c97c6b58b0672553ada0c0df0cd",
+    "diffSha256": "2219884acab80cb33afc01ecdc99f1a4612431d14ff504349386172f7097f26b",
+    "blocking": false
+  },
+  "findings": [],
+  "diff": {
+    "bytes": {
+      "baseFormat": "qdmr-yaml",
+      "note": "the original is a QDMR YAML file; a byte comparison with the binary candidate is not meaningful"
+    },
+    "entities": [
+      {
+        "after": {
+          "dmr": {
+            "admit": "Always",
+            "colorCode": 0,
+            "contact": "cont2",
+            "extended": {
+              "dataConfirm": true,
+              "dcdm": false,
+              "loneWorker": false,
+              "privateCallConfirm": false,
+              "sms": true,
+              "smsConfirm": false,
+              "talkaround": false
+            },
+            "id": "ch3",
+            "name": "SQK DMR Simplex",
+            "power": "High",
+            "radioId": {
+              "$tag": "!default",
+              "value": ""
+            },
+            "rxFrequency": "433.45 MHz",
+            "rxOnly": false,
+            "timeSlot": "TS1",
+            "timeout": "infinite",
+            "txFrequency": "433.45 MHz",
+            "vox": "off"
+          }
+        },
+        "before": {
+          "dmr": {
+            "admit": "Always",
+            "colorCode": 0,
+            "contact": "cont3",
+            "extended": {
+              "dataConfirm": true,
+              "dcdm": false,
+              "loneWorker": false,
+              "privateCallConfirm": false,
+              "sms": true,
+              "smsConfirm": false,
+              "talkaround": false
+            },
+            "id": "ch3",
+            "name": "SQK DMR Simplex",
+            "power": "High",
+            "radioId": {
+              "$tag": "!default",
+              "value": ""
+            },
+            "rxFrequency": "433.45 MHz",
+            "rxOnly": false,
+            "timeSlot": "TS1",
+            "timeout": "infinite",
+            "txFrequency": "433.45 MHz",
+            "vox": "off"
+          }
+        },
+        "change": "changed",
+        "id": "ch3",
+        "key": "channel:ch3",
+        "kind": "channel"
+      },
+      {
+        "after": null,
+        "before": {
+          "dmr": {
+            "id": "cont3",
+            "name": "SQK Buddy",
+            "number": 1234569,
+            "ring": false,
+            "type": "PrivateCall"
+          }
+        },
+        "change": "removed",
+        "id": "cont3",
+        "key": "contact:cont3",
+        "kind": "contact"
+      },
+      {
+        "after": {
+          "dmr": {
+            "id": "tg3100",
+            "name": "SQK TG 3100",
+            "number": 3100,
+            "ring": false,
+            "type": "GroupCall"
+          }
+        },
+        "before": null,
+        "change": "added",
+        "id": "tg3100",
+        "key": "contact:tg3100",
+        "kind": "contact"
+      },
+      {
+        "after": {
+          "contacts": [
+            "cont2",
+            "tg3100"
+          ],
+          "id": "grp2",
+          "name": "SQK Group Two"
+        },
+        "before": {
+          "contacts": [
+            "cont2"
+          ],
+          "id": "grp2",
+          "name": "SQK Group Two"
+        },
+        "change": "changed",
+        "id": "grp2",
+        "key": "groupList:grp2",
+        "kind": "groupList"
+      }
+    ],
+    "touched": [
+      "channel:ch3",
+      "contact:cont3",
+      "contact:tg3100",
+      "groupList:grp2"
+    ]
+  },
+  "changedMemories": 4,
+  "confirmationPhrase": "WRITE 4 CODEPLUG CHANGES TO qdmr:gd77",
+  "writesEnabled": false
+}

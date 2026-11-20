@@ -17,6 +17,7 @@ pub struct Migration {
 pub const MIGRATIONS: &[Migration] = &[
     Migration { version: 1, name: "initial", sql: include_str!("../../migrations/0001_initial.sql") },
     Migration { version: 2, name: "profile_v2_device_bindings", sql: include_str!("../../migrations/0002_profile_v2_device_bindings.sql") },
+    Migration { version: 3, name: "profile_v3_dmr", sql: include_str!("../../migrations/0003_profile_v3_dmr.sql") },
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -89,12 +90,12 @@ mod tests {
     #[test]
     fn fresh_database_reaches_latest_and_reopen_is_idempotent() {
         let mut conn = Connection::open_in_memory().unwrap();
-        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 2);
-        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 2);
+        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 3);
+        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 3);
         let n: i64 = conn.query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0)).unwrap();
-        assert_eq!(n, 2);
+        assert_eq!(n, 3);
         let uv: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-        assert_eq!(uv, 2);
+        assert_eq!(uv, 3);
     }
 
     #[test]
@@ -102,7 +103,7 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         migrate(&mut conn, MIGRATIONS).unwrap();
         conn.execute("INSERT INTO schema_migrations (version, name, sha256) VALUES (99, 'future', 'x')", []).unwrap();
-        assert!(matches!(migrate(&mut conn, MIGRATIONS), Err(MigrationError::DatabaseNewerThanApp { found: 99, supported: 2 })));
+        assert!(matches!(migrate(&mut conn, MIGRATIONS), Err(MigrationError::DatabaseNewerThanApp { found: 99, supported: 3 })));
     }
 
     #[test]
@@ -130,7 +131,7 @@ mod tests {
              INSERT INTO zone_channels VALUES ('p','z',0,'a'),('p','z',1,'b');
              INSERT INTO profile_revisions VALUES ('p',4,1,'{}','0000000000000000000000000000000000000000000000000000000000000000','user','2026-11-19T00:00:00Z');",
         ).unwrap();
-        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 2);
+        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 3);
         let row: (String, f64, Option<String>) = conn.query_row("SELECT tx_sq_type, tx_sq_hz, rx_sq_type FROM channels WHERE id = 'a'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
         assert_eq!(row, ("ctcss".into(), 100.0, None));
         let zone_members: i64 = conn.query_row("SELECT COUNT(*) FROM zone_channels", [], |r| r.get(0)).unwrap();
@@ -142,6 +143,39 @@ mod tests {
         assert!(conn.execute("DELETE FROM channels WHERE id = 'a'", []).is_ok());
         let after: i64 = conn.query_row("SELECT COUNT(*) FROM zone_channels", [], |r| r.get(0)).unwrap();
         assert_eq!(after, 1, "ON DELETE CASCADE from zone_channels to the rebuilt channels table still works");
+    }
+
+    /// A database created by the Phase 1 build (v2 schema) upgrades to v3: contacts and zone
+    /// membership survive the table rebuilds, zone members become side A, nothing gains a B list.
+    #[test]
+    fn v2_database_upgrades_to_v3_preserving_data() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        migrate(&mut conn, &MIGRATIONS[..2]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO profiles VALUES ('p','P',4,NULL,'2026-11-19T00:00:00Z','2026-11-19T00:00:00Z');
+             INSERT INTO contacts VALUES ('p','k',0,'TG',9,'group');
+             INSERT INTO channels (profile_id,id,position,name,rx_hz,tx_hz,mode,color_code,time_slot,contact_id,source)
+               VALUES ('p','a',0,'A',146520000,NULL,'FM',NULL,NULL,NULL,'manual'),
+                      ('p','b',1,'B',441000000,NULL,'DMR',1,2,'k','import');
+             INSERT INTO zones VALUES ('p','z',0,'Z');
+             INSERT INTO zone_channels VALUES ('p','z',0,'a'),('p','z',1,'b');",
+        ).unwrap();
+        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 3);
+        let members: Vec<(String, i64, String)> = conn.prepare("SELECT side, position, channel_id FROM zone_channels ORDER BY position").unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().collect::<Result<_, _>>().unwrap();
+        assert_eq!(members, vec![("A".into(), 0, "a".into()), ("A".into(), 1, "b".into())]);
+        let has_b: i64 = conn.query_row("SELECT has_b FROM zones", [], |r| r.get(0)).unwrap();
+        assert_eq!(has_b, 0);
+        let kind: String = conn.query_row("SELECT kind FROM contacts WHERE id = 'k'", [], |r| r.get(0)).unwrap();
+        assert_eq!(kind, "group");
+        let dmr: (Option<String>, Option<String>, Option<String>) = conn.query_row("SELECT group_list_id, radio_id, admit FROM channels WHERE id = 'b'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        assert_eq!(dmr, (None, None, None));
+        let fk_on: bool = conn.pragma_query_value(None, "foreign_keys", |r| r.get(0)).unwrap();
+        assert!(fk_on);
+        conn.execute("DELETE FROM channels WHERE id = 'a'", []).unwrap();
+        let after: i64 = conn.query_row("SELECT COUNT(*) FROM zone_channels", [], |r| r.get(0)).unwrap();
+        assert_eq!(after, 1, "ON DELETE CASCADE into the rebuilt zone_channels table works");
     }
 
     #[test]

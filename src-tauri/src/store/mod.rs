@@ -6,7 +6,7 @@
 
 pub mod migrations;
 
-use crate::profile::{self, canonical_profile, has_errors, hz_to_mhz, mhz_to_hz, Channel, Contact, ContactKind, Issue, Mode, Polarity, RadioProfile, Source, Squelch, Zone};
+use crate::profile::{self, canonical_profile, has_errors, hz_to_mhz, mhz_to_hz, Admit, Channel, Contact, ContactKind, GroupList, Issue, Mode, Polarity, RadioIdEntry, RadioProfile, Source, Squelch, Zone};
 use crate::util::{now_rfc3339, sha256_hex};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::Serialize;
@@ -223,17 +223,26 @@ impl Store {
         if let Some(h) = head { if incoming <= h { return Err(StoreError::StaleRevision { incoming, head: h }); } }
         let now = now_rfc3339();
         tx.execute(
-            "INSERT INTO profiles (id, name, head_revision, target_radio_model, updated_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            "INSERT INTO profiles (id, name, head_revision, target_radio_model, updated_at, created_at, default_radio_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
              ON CONFLICT(id) DO UPDATE SET name = excluded.name, head_revision = excluded.head_revision,
-               target_radio_model = excluded.target_radio_model, updated_at = excluded.updated_at",
-            params![p.id, p.name, incoming, p.target_radio_model, p.updated_at, now],
+               target_radio_model = excluded.target_radio_model, updated_at = excluded.updated_at, default_radio_id = excluded.default_radio_id",
+            params![p.id, p.name, incoming, p.target_radio_model, p.updated_at, now, p.default_radio_id],
         )?;
-        for table in ["zone_channels", "zones", "channels", "contacts"] {
+        for table in ["zone_channels", "zones", "group_list_contacts", "group_lists", "channels", "contacts", "radio_ids"] {
             tx.execute(&format!("DELETE FROM {table} WHERE profile_id = ?1"), [&p.id])?;
         }
         for (i, c) in p.contacts.iter().enumerate() {
             tx.execute("INSERT INTO contacts (profile_id, id, position, name, dmr_id, kind) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![p.id, c.id, i as i64, c.name, c.dmr_id as i64, match c.kind { ContactKind::Group => "group", ContactKind::Private => "private" }])?;
+                params![p.id, c.id, i as i64, c.name, c.dmr_id as i64, match c.kind { ContactKind::Group => "group", ContactKind::Private => "private", ContactKind::AllCall => "all-call" }])?;
+        }
+        for (i, r) in p.radio_ids.iter().enumerate() {
+            tx.execute("INSERT INTO radio_ids (profile_id, id, position, name, dmr_id) VALUES (?1, ?2, ?3, ?4, ?5)", params![p.id, r.id, i as i64, r.name, r.dmr_id as i64])?;
+        }
+        for (i, g) in p.group_lists.iter().enumerate() {
+            tx.execute("INSERT INTO group_lists (profile_id, id, position, name) VALUES (?1, ?2, ?3, ?4)", params![p.id, g.id, i as i64, g.name])?;
+            for (j, k) in g.contact_ids.iter().enumerate() {
+                tx.execute("INSERT INTO group_list_contacts (profile_id, group_list_id, position, contact_id) VALUES (?1, ?2, ?3, ?4)", params![p.id, g.id, j as i64, k])?;
+            }
         }
         for (i, c) in p.channels.iter().enumerate() {
             let (tt, th, tc, tp) = squelch_cols(&c.tx_squelch);
@@ -241,17 +250,20 @@ impl Store {
             tx.execute(
                 "INSERT INTO channels (profile_id, id, position, name, rx_hz, tx_hz, mode,
                    tx_sq_type, tx_sq_hz, tx_sq_code, tx_sq_pol, rx_sq_type, rx_sq_hz, rx_sq_code, rx_sq_pol,
-                   scan_skip, slot, color_code, time_slot, contact_id, source)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
+                   scan_skip, slot, color_code, time_slot, contact_id, source, group_list_id, radio_id, admit)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
                 params![p.id, c.id, i as i64, c.name, mhz_to_hz(c.rx_mhz), c.tx_mhz.map(mhz_to_hz), mode_str(c.mode),
                     tt, th, tc, tp, rt, rh, rc, rp, c.scan_skip, c.slot.map(|v| v as i64),
-                    c.color_code.map(|v| v as i64), c.time_slot, c.contact_id, source_str(c.source)],
+                    c.color_code.map(|v| v as i64), c.time_slot, c.contact_id, source_str(c.source),
+                    c.group_list_id, c.radio_id, c.admit.map(admit_str)],
             )?;
         }
         for (i, z) in p.zones.iter().enumerate() {
-            tx.execute("INSERT INTO zones (profile_id, id, position, name) VALUES (?1, ?2, ?3, ?4)", params![p.id, z.id, i as i64, z.name])?;
-            for (j, ch) in z.channel_ids.iter().enumerate() {
-                tx.execute("INSERT INTO zone_channels (profile_id, zone_id, position, channel_id) VALUES (?1, ?2, ?3, ?4)", params![p.id, z.id, j as i64, ch])?;
+            tx.execute("INSERT INTO zones (profile_id, id, position, name, has_b) VALUES (?1, ?2, ?3, ?4, ?5)", params![p.id, z.id, i as i64, z.name, z.channel_ids_b.is_some()])?;
+            for (side, list) in [("A", Some(&z.channel_ids)), ("B", z.channel_ids_b.as_ref())] {
+                for (j, ch) in list.into_iter().flatten().enumerate() {
+                    tx.execute("INSERT INTO zone_channels (profile_id, zone_id, side, position, channel_id) VALUES (?1, ?2, ?3, ?4, ?5)", params![p.id, z.id, side, j as i64, ch])?;
+                }
             }
         }
         if head.is_none() || actor != RevisionActor::User {
@@ -263,13 +275,13 @@ impl Store {
 
     pub fn load_profile(&self, id: &str) -> Result<Option<RadioProfile>, StoreError> {
         let head = self.conn.query_row(
-            "SELECT name, head_revision, target_radio_model, updated_at FROM profiles WHERE id = ?1", [id],
-            |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, String>(3)?)),
+            "SELECT name, head_revision, target_radio_model, updated_at, default_radio_id FROM profiles WHERE id = ?1", [id],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, String>(3)?, r.get::<_, Option<String>>(4)?)),
         ).optional()?;
-        let Some((name, revision, target_radio_model, updated_at)) = head else { return Ok(None) };
+        let Some((name, revision, target_radio_model, updated_at, default_radio_id)) = head else { return Ok(None) };
         let mut stmt = self.conn.prepare(
             "SELECT id, name, rx_hz, tx_hz, mode, tx_sq_type, tx_sq_hz, tx_sq_code, tx_sq_pol, rx_sq_type, rx_sq_hz, rx_sq_code, rx_sq_pol,
-                    scan_skip, slot, color_code, time_slot, contact_id, source
+                    scan_skip, slot, color_code, time_slot, contact_id, source, group_list_id, radio_id, admit
              FROM channels WHERE profile_id = ?1 ORDER BY position")?;
         let channels = stmt.query_map([id], |r| {
             Ok(Channel {
@@ -280,25 +292,39 @@ impl Store {
                 scan_skip: r.get(13)?, slot: r.get::<_, Option<i64>>(14)?.map(|v| v as f64),
                 color_code: r.get::<_, Option<i64>>(15)?.map(|v| v as f64),
                 time_slot: r.get::<_, Option<u8>>(16)?, contact_id: r.get(17)?, source: parse_source(&r.get::<_, String>(18)?)?,
+                group_list_id: r.get(19)?, radio_id: r.get(20)?,
+                admit: r.get::<_, Option<String>>(21)?.map(|a| parse_admit(&a)).transpose()?,
             })
         })?.collect::<Result<Vec<_>, _>>()?;
         let mut stmt = self.conn.prepare("SELECT id, name, dmr_id, kind FROM contacts WHERE profile_id = ?1 ORDER BY position")?;
         let contacts = stmt.query_map([id], |r| Ok(Contact {
             id: r.get(0)?, name: r.get(1)?, dmr_id: r.get::<_, i64>(2)? as f64,
-            kind: if r.get::<_, String>(3)? == "group" { ContactKind::Group } else { ContactKind::Private },
+            kind: match r.get::<_, String>(3)?.as_str() { "group" => ContactKind::Group, "private" => ContactKind::Private, "all-call" => ContactKind::AllCall, _ => return Err(bad_column(3, "contact kind")) },
         }))?.collect::<Result<Vec<_>, _>>()?;
-        let mut stmt = self.conn.prepare("SELECT id, name FROM zones WHERE profile_id = ?1 ORDER BY position")?;
-        let zone_rows = stmt.query_map([id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.collect::<Result<Vec<_>, _>>()?;
+        let mut stmt = self.conn.prepare("SELECT id, name, dmr_id FROM radio_ids WHERE profile_id = ?1 ORDER BY position")?;
+        let radio_ids = stmt.query_map([id], |r| Ok(RadioIdEntry { id: r.get(0)?, name: r.get(1)?, dmr_id: r.get::<_, i64>(2)? as f64 }))?.collect::<Result<Vec<_>, _>>()?;
+        let mut stmt = self.conn.prepare("SELECT id, name FROM group_lists WHERE profile_id = ?1 ORDER BY position")?;
+        let gl_rows = stmt.query_map([id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.collect::<Result<Vec<_>, _>>()?;
+        let mut stmt = self.conn.prepare("SELECT contact_id FROM group_list_contacts WHERE profile_id = ?1 AND group_list_id = ?2 ORDER BY position")?;
+        let mut group_lists = Vec::with_capacity(gl_rows.len());
+        for (gid, gname) in gl_rows {
+            let contact_ids = stmt.query_map(params![id, gid], |r| r.get(0))?.collect::<Result<Vec<String>, _>>()?;
+            group_lists.push(GroupList { id: gid, name: gname, contact_ids });
+        }
+        let mut stmt = self.conn.prepare("SELECT id, name, has_b FROM zones WHERE profile_id = ?1 ORDER BY position")?;
+        let zone_rows = stmt.query_map([id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, bool>(2)?)))?.collect::<Result<Vec<_>, _>>()?;
         let mut zones = Vec::with_capacity(zone_rows.len());
-        let mut stmt = self.conn.prepare("SELECT channel_id FROM zone_channels WHERE profile_id = ?1 AND zone_id = ?2 ORDER BY position")?;
-        for (zid, zname) in zone_rows {
-            let channel_ids = stmt.query_map(params![id, zid], |r| r.get(0))?.collect::<Result<Vec<String>, _>>()?;
-            zones.push(Zone { id: zid, name: zname, channel_ids });
+        let mut stmt = self.conn.prepare("SELECT channel_id FROM zone_channels WHERE profile_id = ?1 AND zone_id = ?2 AND side = ?3 ORDER BY position")?;
+        for (zid, zname, has_b) in zone_rows {
+            let channel_ids = stmt.query_map(params![id, zid, "A"], |r| r.get(0))?.collect::<Result<Vec<String>, _>>()?;
+            let channel_ids_b = if has_b { Some(stmt.query_map(params![id, zid, "B"], |r| r.get(0))?.collect::<Result<Vec<String>, _>>()?) } else { None };
+            zones.push(Zone { id: zid, name: zname, channel_ids, channel_ids_b });
         }
         // Structure is guaranteed by CHECK constraints and fail-closed enum parsing. Semantic
         // rules may tighten across schema versions (e.g. v1 free-form tones -> v2 standard
         // tones), so validation findings are surfaced to the user rather than hiding the data.
-        Ok(Some(RadioProfile { schema_version: profile::SCHEMA_VERSION, id: id.to_string(), name, revision: revision as f64, target_radio_model, channels, contacts, zones, updated_at }))
+        Ok(Some(RadioProfile { schema_version: profile::SCHEMA_VERSION, id: id.to_string(), name, revision: revision as f64, target_radio_model, channels, contacts, zones,
+            radio_ids, default_radio_id, group_lists, updated_at }))
     }
 
     pub fn list_profiles(&self) -> Result<Vec<ProfileSummary>, StoreError> {
@@ -559,6 +585,10 @@ fn bad_column(col: usize, what: &str) -> rusqlite::Error {
 /// Unknown stored enum values fail closed (they can only appear through tampering).
 fn parse_mode(s: &str) -> rusqlite::Result<Mode> {
     serde_json::from_value(Value::String(s.to_string())).map_err(|_| bad_column(4, "mode"))
+}
+fn admit_str(a: Admit) -> &'static str { match a { Admit::Always => "always", Admit::ChannelFree => "channel-free", Admit::ColorCode => "color-code" } }
+fn parse_admit(s: &str) -> rusqlite::Result<Admit> {
+    match s { "always" => Ok(Admit::Always), "channel-free" => Ok(Admit::ChannelFree), "color-code" => Ok(Admit::ColorCode), _ => Err(bad_column(21, "admit")) }
 }
 fn source_str(s: Source) -> &'static str { match s { Source::Manual => "manual", Source::Import => "import", Source::AgentDraft => "agent-draft" } }
 fn parse_source(s: &str) -> rusqlite::Result<Source> {

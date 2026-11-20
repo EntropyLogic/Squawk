@@ -16,7 +16,7 @@ describe('shared profile conformance corpus (also run by the Rust core)', () => 
         return;
       }
       expect(parsed.migratedFrom).toBe(c.expect.migratedFrom);
-      expect(parsed.value.schemaVersion).toBe(2);
+      expect(parsed.value.schemaVersion).toBe(3);
       const issues = validateProfile(parsed.value);
       expect(uniq(issues.filter(i => i.level === 'error').map(i => i.code))).toEqual(uniq(c.expect.errors ?? []));
       expect(uniq(issues.filter(i => i.level === 'warning').map(i => i.code))).toEqual(uniq(c.expect.warnings ?? []));

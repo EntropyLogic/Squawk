@@ -1,0 +1,26 @@
+{
+  "ipcCalls": [
+    "native_status",
+    "native_status",
+    "profile_load",
+    "profile_save",
+    "storage_status",
+    "profile_revisions",
+    "profile_load",
+    "profile_save",
+    "dmr_status",
+    "dmr_status",
+    "dmr_models",
+    "profiles_list",
+    "device_binding_get",
+    "device_binding_get",
+    "plugin:event|listen",
+    "plugin:event|listen",
+    "profile_load",
+    "profile_revisions",
+    "device_binding_get",
+    "write_preview",
+    "write_approve"
+  ],
+  "offOriginRequests": []
+}

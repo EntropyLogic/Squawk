@@ -1,0 +1,184 @@
+[
+  {
+    "id": "qdmr:d168uv",
+    "vendor": "AnyTone",
+    "model": "AT-D168UV",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:d578uv",
+    "vendor": "AnyTone",
+    "model": "AT-D578UV",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:d578uv2",
+    "vendor": "AnyTone",
+    "model": "AT-D578UVII",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:d868uv",
+    "vendor": "AnyTone",
+    "model": "AT-D868UV",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:d868uve",
+    "vendor": "AnyTone",
+    "model": "AT-D868UVE",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:d878uv",
+    "vendor": "AnyTone",
+    "model": "AT-D878UV",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:d878uv2",
+    "vendor": "AnyTone",
+    "model": "AT-D878UVII",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:dm1701",
+    "vendor": "Baofeng",
+    "model": "DM-1701",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:dm32uv",
+    "vendor": "Baofeng",
+    "model": "DM-32UV",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:dmr6x2uv",
+    "vendor": "BTECH",
+    "model": "DMR-6X2UV",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:dmr6x2uv2",
+    "vendor": "BTECH",
+    "model": "DMR-6X2UV PRO",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:dr1801uv",
+    "vendor": "Baofeng",
+    "model": "DR-1801UV",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:gd73",
+    "vendor": "Radioddity",
+    "model": "GD-73",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:gd77",
+    "vendor": "Radioddity",
+    "model": "GD-77",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:md-uv380",
+    "vendor": "TyT",
+    "model": "MD-UV380",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:md2017",
+    "vendor": "TyT",
+    "model": "MD-2017",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:md390",
+    "vendor": "TyT",
+    "model": "MD-390",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:opengd77",
+    "vendor": "OpenGD77 Project",
+    "model": "OpenGD77",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:openrtx",
+    "vendor": "OpenRTX",
+    "model": "openrtx",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:openuv380",
+    "vendor": "OpenGD77 Project",
+    "model": "OpenMDUV380",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:rd5r",
+    "vendor": "Radioddity",
+    "model": "RD-5R",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:rt3s",
+    "vendor": "Retevis",
+    "model": "RT3S",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:rt8",
+    "vendor": "Retevis",
+    "model": "RT8",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:rt82",
+    "vendor": "Retevis",
+    "model": "RT82",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:rt84",
+    "vendor": "Retevis",
+    "model": "RT84",
+    "variant": "",
+    "cloneMode": true
+  },
+  {
+    "id": "qdmr:uv390",
+    "vendor": "TyT",
+    "model": "MD-UV390",
+    "variant": "",
+    "cloneMode": true
+  }
+]
