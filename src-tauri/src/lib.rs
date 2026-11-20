@@ -1,7 +1,9 @@
 pub mod adapters;
 pub mod chirp;
+pub mod dmr;
 pub mod policy;
 pub mod profile;
+pub mod service;
 pub mod store;
 pub mod util;
 
@@ -18,6 +20,7 @@ pub const COMMANDS: &[&str] = &[
     "native_status", "storage_status", "profile_load", "profile_save", "profile_snapshot", "profile_revisions", "profiles_list", "audit_recent",
     "backups_list", "backup_export", "device_binding_get",
     "chirp_status", "chirp_models", "chirp_capabilities", "chirp_discover", "chirp_identify_image", "chirp_import_image", "chirp_read_radio", "chirp_cancel",
+    "dmr_status", "dmr_models", "dmr_capabilities", "dmr_discover", "dmr_identify_codeplug", "dmr_import_codeplug", "dmr_read_radio", "dmr_cancel", "dmr_convert_preview",
     "write_preview", "write_approve", "write_execute",
 ];
 
@@ -25,9 +28,10 @@ pub const COMMANDS: &[&str] = &[
 /// Anything else matching a hardware word fails the allowlist test.
 pub const HARDWARE_ADJACENT: &[(&str, &str)] = &[
     ("chirp_read_radio", "read-only clone download; exact typed confirmation; port must come from the latest discovery"),
+    ("dmr_read_radio", "read-only dmrconf codeplug read (experimental, unverified on hardware); exact typed confirmation; port must come from the latest discovery"),
     ("write_preview", "builds an in-memory candidate image and stores the plan; no device IO"),
     ("write_approve", "records an in-core, single-use, expiring approval; no device IO"),
-    ("write_execute", "always refused with WRITE_DISABLED in Phase 1 (policy::tests, chirp service)"),
+    ("write_execute", "always refused with WRITE_DISABLED in Phases 1-2 (policy::tests, chirp and dmr services)"),
 ];
 
 #[derive(Serialize)]
@@ -63,13 +67,13 @@ impl From<store::StoreError> for CommandError {
     }
 }
 
-impl From<chirp::ServiceError> for CommandError {
-    fn from(e: chirp::ServiceError) -> Self {
+impl From<service::ServiceError> for CommandError {
+    fn from(e: service::ServiceError) -> Self {
         match e {
-            chirp::ServiceError::Adapter(a) => CommandError { code: a.code.as_str(), message: a.message, issues: None, details: a.details },
-            chirp::ServiceError::Store(s) => s.into(),
-            chirp::ServiceError::Policy(p) => CommandError::new(p.code, p.reason),
-            chirp::ServiceError::Rejected { code, message } => CommandError::new(code, message),
+            service::ServiceError::Adapter(a) => CommandError { code: a.code.as_str(), message: a.message, issues: None, details: a.details },
+            service::ServiceError::Store(s) => s.into(),
+            service::ServiceError::Policy(p) => CommandError::new(p.code, p.reason),
+            service::ServiceError::Rejected { code, message } => CommandError::new(code, message),
         }
     }
 }
@@ -77,6 +81,17 @@ impl From<chirp::ServiceError> for CommandError {
 pub struct AppState {
     store: Result<Mutex<store::Store>, String>,
     chirp: chirp::ChirpService,
+    dmr: dmr::DmrService,
+}
+
+/// Which adapter service owns a stored backup, binding or plan. Unknown adapters are refused.
+enum Owner { Chirp, Dmr }
+fn owner(adapter_id: &str) -> Result<Owner, CommandError> {
+    match adapter_id {
+        chirp::ADAPTER_ID => Ok(Owner::Chirp),
+        dmr::ADAPTER_ID => Ok(Owner::Dmr),
+        _ => Err(CommandError::new("WRONG_ADAPTER", "this item belongs to an adapter this build does not have")),
+    }
 }
 
 impl AppState {
@@ -101,7 +116,7 @@ fn native_status(state: State<'_, AppState>) -> NativeStatus {
         hardware_writes_enabled: policy::HARDWARE_WRITES_ENABLED,
         driver_backends_connected: false,
         storage: if state.store.is_ok() { "sqlite" } else { "unavailable" },
-        message: "Native shell initialized. Radio writes are disabled; CHIRP reads are experimental and unverified on hardware.",
+        message: "Native shell initialized. Radio writes are disabled; CHIRP and QDMR reads are experimental and unverified on hardware.",
     }
 }
 
@@ -135,7 +150,11 @@ async fn backups_list(state: State<'_, AppState>) -> Result<Vec<store::BackupMet
 
 #[tauri::command]
 async fn backup_export(state: State<'_, AppState>, backup_id: String) -> Result<chirp::ExportResult, CommandError> {
-    Ok(state.chirp.export_backup(state.store_mutex()?, &backup_id).await?)
+    let adapter = state.store()?.backup_meta(&backup_id)?.adapter_id;
+    Ok(match owner(&adapter)? {
+        Owner::Chirp => state.chirp.export_backup(state.store_mutex()?, &backup_id).await?,
+        Owner::Dmr => state.dmr.export_backup(state.store_mutex()?, &backup_id).await?,
+    })
 }
 
 #[tauri::command]
@@ -180,15 +199,75 @@ async fn chirp_read_radio(app: tauri::AppHandle, state: State<'_, AppState>, por
 fn chirp_cancel(state: State<'_, AppState>) -> bool { state.chirp.cancel() }
 
 #[tauri::command]
-async fn write_preview(state: State<'_, AppState>, profile_id: String) -> Result<chirp::Preview, CommandError> { Ok(state.chirp.preview(state.store_mutex()?, &profile_id).await?) }
+async fn dmr_status(state: State<'_, AppState>) -> Result<service::AdapterStatus, CommandError> { Ok(state.dmr.status().await) }
 
 #[tauri::command]
-fn write_approve(state: State<'_, AppState>, plan_id: String, confirmation: String) -> Result<policy::ApprovalReceipt, CommandError> {
-    Ok(state.chirp.approve(state.store_mutex()?, &plan_id, &confirmation)?)
+async fn dmr_models(state: State<'_, AppState>) -> Result<Vec<adapters::protocol::ModelInfo>, CommandError> { Ok(state.dmr.models().await?) }
+
+#[tauri::command]
+async fn dmr_capabilities(state: State<'_, AppState>, model: String) -> Result<adapters::protocol::Capabilities, CommandError> { Ok(state.dmr.capabilities(&model).await?) }
+
+#[tauri::command]
+async fn dmr_discover(state: State<'_, AppState>) -> Result<Vec<adapters::protocol::Candidate>, CommandError> { Ok(state.dmr.discover().await?) }
+
+#[tauri::command]
+async fn dmr_identify_codeplug(state: State<'_, AppState>, image_b64: String) -> Result<adapters::protocol::ImageIdentity, CommandError> {
+    Ok(state.dmr.identify(&decode_b64(&image_b64)?).await?)
 }
 
 #[tauri::command]
-fn write_execute(state: State<'_, AppState>, plan_id: String) -> Result<(), CommandError> { Ok(state.chirp.execute(state.store_mutex()?, &plan_id)?) }
+async fn dmr_import_codeplug(state: State<'_, AppState>, image_b64: String, model: String) -> Result<service::ImportResult, CommandError> {
+    let bytes = decode_b64(&image_b64)?;
+    Ok(state.dmr.import_codeplug(state.store_mutex()?, &bytes, &model).await?)
+}
+
+#[tauri::command]
+async fn dmr_read_radio(app: tauri::AppHandle, state: State<'_, AppState>, port: String, model: String, confirmation: String) -> Result<service::ImportResult, CommandError> {
+    let mut on_progress = |e: adapters::protocol::AdapterEvent| {
+        if let adapters::protocol::AdapterEvent::Progress { done, total, stage } = e { let _ = app.emit("dmr-progress", ProgressPayload { done, total, stage }); }
+    };
+    Ok(state.dmr.read_radio(state.store_mutex()?, &port, &model, &confirmation, &mut on_progress).await?)
+}
+
+#[tauri::command]
+fn dmr_cancel(state: State<'_, AppState>) -> bool { state.dmr.cancel() }
+
+#[tauri::command]
+async fn dmr_convert_preview(state: State<'_, AppState>, profile_id: String, target_model: String) -> Result<dmr::ConversionPreview, CommandError> {
+    Ok(state.dmr.convert_preview(state.store_mutex()?, &profile_id, &target_model).await?)
+}
+
+/// Write plans are dispatched by the adapter recorded in the store, never by the UI.
+#[tauri::command]
+async fn write_preview(state: State<'_, AppState>, profile_id: String) -> Result<service::Preview, CommandError> {
+    let binding = state.store()?.device_binding(&profile_id)?.ok_or_else(|| CommandError::new("NOT_RADIO_PROFILE", "this profile was not read or imported from a radio image"))?;
+    Ok(match owner(&binding.adapter_id)? {
+        Owner::Chirp => state.chirp.preview(state.store_mutex()?, &profile_id).await?,
+        Owner::Dmr => state.dmr.preview(state.store_mutex()?, &profile_id).await?,
+    })
+}
+
+fn plan_owner(state: &AppState, plan_id: &str) -> Result<Owner, CommandError> {
+    let (plan, _, _) = state.store()?.load_write_plan(plan_id)?;
+    owner(&plan.adapter_id)
+}
+
+#[tauri::command]
+fn write_approve(state: State<'_, AppState>, plan_id: String, confirmation: String) -> Result<policy::ApprovalReceipt, CommandError> {
+    Ok(match plan_owner(&state, &plan_id)? {
+        Owner::Chirp => state.chirp.approve(state.store_mutex()?, &plan_id, &confirmation)?,
+        Owner::Dmr => state.dmr.approve(state.store_mutex()?, &plan_id, &confirmation)?,
+    })
+}
+
+#[tauri::command]
+fn write_execute(state: State<'_, AppState>, plan_id: String) -> Result<(), CommandError> {
+    match plan_owner(&state, &plan_id)? {
+        Owner::Chirp => state.chirp.execute(state.store_mutex()?, &plan_id)?,
+        Owner::Dmr => state.dmr.execute(state.store_mutex()?, &plan_id)?,
+    }
+    Ok(())
+}
 
 fn open_store(app: &tauri::App) -> Result<store::Store, String> {
     let dir = app.path().app_data_dir().map_err(|e| format!("no app data directory: {e}"))?;
@@ -206,13 +285,14 @@ pub fn run() {
         .setup(|app| {
             let store = open_store(app);
             if let Err(reason) = &store { eprintln!("squawk: local store unavailable: {reason}"); }
-            app.manage(AppState { store: store.map(Mutex::new), chirp: chirp::ChirpService::new(chirp::ChirpConfig::resolve()) });
+            app.manage(AppState { store: store.map(Mutex::new), chirp: chirp::ChirpService::new(chirp::ChirpConfig::resolve()), dmr: dmr::DmrService::new(dmr::QdmrConfig::resolve()) });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             native_status, storage_status, profile_load, profile_save, profile_snapshot, profile_revisions, profiles_list, audit_recent,
             backups_list, backup_export, device_binding_get,
             chirp_status, chirp_models, chirp_capabilities, chirp_discover, chirp_identify_image, chirp_import_image, chirp_read_radio, chirp_cancel,
+            dmr_status, dmr_models, dmr_capabilities, dmr_discover, dmr_identify_codeplug, dmr_import_codeplug, dmr_read_radio, dmr_cancel, dmr_convert_preview,
             write_preview, write_approve, write_execute
         ])
         .run(tauri::generate_context!())
