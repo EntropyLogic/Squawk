@@ -229,3 +229,67 @@ async fn read_hard_cap_applies_even_with_progress() {
     assert!(started.elapsed() < Duration::from_secs(3));
 }
 
+
+// ---- contract v3 (QDMR entity views, encode_profile) ------------------------------------
+
+/// A contract v3 worker whose decode/encode_profile answers are supplied by the test.
+fn v3_worker(memories_json: &str, image: &[u8]) -> WorkerSpec {
+    use base64::Engine as _;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(image);
+    let sha = crate::util::sha256_hex(image);
+    let code = format!(r#"import sys,json
+MEM=json.loads(r'''{memories_json}''')
+PROFILE={{"schemaVersion":3,"id":"p","name":"P","revision":1,"targetRadioModel":None,"channels":[],"contacts":[],"zones":[],"radioIds":[],"groupLists":[],"updatedAt":"2026-11-20T00:00:00.000Z"}}
+for line in sys.stdin:
+    m=json.loads(line)
+    if m["method"]=="hello": r={{"contractVersion":3,"adapter":{{"id":"t","name":"t","version":"0"}},"upstream":{{"name":"x","version":None,"license":"x"}},"methods":["hello","decode","encode_profile"]}}
+    elif m["method"]=="decode": r={{"profile":PROFILE,"opaque":{{}},"memories":MEM,"unmapped":[]}}
+    elif m["method"]=="encode_profile":
+        assert m["params"]["profile"]["schemaVersion"]==3
+        r={{"imageB64":"{b64}","size":{size},"sha256":"{sha}","memories":MEM,"messages":[{{"number":-1,"level":"warning","text":"drift"}}]}}
+    print(json.dumps({{"v":1,"id":m["id"],"ok":True,"result":r}}),flush=True)"#, size = image.len());
+    inline(&code)
+}
+
+fn empty_v3_profile() -> crate::profile::RadioProfile {
+    crate::profile::parse_profile_value(serde_json::json!({"schemaVersion":3,"id":"p","name":"P","revision":1,"targetRadioModel":null,"channels":[],"contacts":[],"zones":[],"radioIds":[],"groupLists":[],"updatedAt":"2026-11-20T00:00:00.000Z"})).unwrap()
+}
+
+#[tokio::test]
+async fn v3_worker_entity_views_and_encode_profile_are_verified() {
+    let views = r#"[{"key":"settings:","kind":"settings","id":"","data":{"intro":"x"}},{"key":"channel:ch1","kind":"channel","id":"ch1","data":{"dmr":{"id":"ch1"}}}]"#;
+    let mut w = Worker::spawn(&v3_worker(views, b"codeplug-bytes"), fast()).await.unwrap();
+    assert_eq!(w.contract(), 3);
+    let d = w.decode("qdmr:gd77", b"base").await.unwrap();
+    assert_eq!(d.memories.len(), 2);
+    let e = w.encode_profile("qdmr:gd77", b"base", &empty_v3_profile()).await.unwrap();
+    assert_eq!(e.image, b"codeplug-bytes");
+    assert_eq!((e.messages[0].number, e.messages[0].level.as_str()), (-1, "warning"));
+}
+
+#[tokio::test]
+async fn v3_worker_with_malformed_entity_views_is_poisoned() {
+    for bad in [
+        r#"[{"key":"a","kind":"x","id":"a","data":1},{"key":"a","kind":"x","id":"a","data":2}]"#, // duplicate key
+        r#"[{"number":1}]"#,                                                                       // v1/v2 identity on a v3 worker
+        r#"[{"key":"","kind":"x","id":"","data":1}]"#,                                             // empty key
+        r#"[{"key":"a","kind":"x","id":"a"}]"#,                                                    // missing data
+        r#"[{"key":"a","kind":"x","id":"a","data":1,"extra":true}]"#,                              // unknown field
+    ] {
+        let mut w = Worker::spawn(&v3_worker(bad, b"x"), fast()).await.unwrap();
+        assert_eq!(code_of(w.decode("qdmr:gd77", b"base").await).await, ErrorCode::ProtocolError, "{bad}");
+        assert!(w.is_poisoned());
+    }
+}
+
+#[tokio::test]
+async fn encode_profile_needs_contract_v3_and_cannot_be_advertised_earlier() {
+    let mut w = Worker::spawn(&sim("none"), fast()).await.unwrap();
+    assert_eq!(code_of(w.encode_profile("SIM-UV1", b"base", &empty_v3_profile()).await).await, ErrorCode::UnsupportedContract);
+    assert!(!w.is_poisoned(), "refused before anything was sent");
+    let code = r#"import sys,json
+for line in sys.stdin:
+    m=json.loads(line)
+    print(json.dumps({"v":1,"id":m["id"],"ok":True,"result":{"contractVersion":2,"adapter":{"id":"t","name":"t","version":"0"},"upstream":{"name":"x","version":None,"license":"x"},"methods":["hello","encode_profile"]}}),flush=True)"#;
+    assert_eq!(code_of(Worker::spawn(&inline(code), fast()).await).await, ErrorCode::PolicyViolation);
+}

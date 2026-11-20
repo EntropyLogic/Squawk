@@ -68,10 +68,14 @@ At most 100 000 events per call. Events after a cancel are dropped.
 
 ## Versioning
 
-- `v` in every message is the wire envelope version. `hello.contractVersion` is the method-set version. Both are 1.
-- The profile interchange (`profile-v1`) is versioned independently of the adapter contract and of any device protocol.
+- `v` in every message is the wire envelope version (always 1). `hello.contractVersion` is the method-set version.
+- **Contract v1** (Phase 0): hello, probe, capabilities, discover, read_image, decode, cancel.
+- **Contract v2** (Phase 1, CHIRP): adds list_models, identify_image, encode (in-memory candidate) and export_image. `memories` are device memories with a unique integer `number`.
+- **Contract v3** (Phase 2, QDMR): adds `encode_profile` (lossless merge of a whole profile into a base codeplug, in memory). `memories` are **entity views** `{key, kind, id, data}` with a unique string `key` and exactly those four fields. Schema: `schemas/adapter-protocol-v3.schema.json`; design: `QDMR-WORKER.md`.
+- The supervisor accepts contracts 1–3, allows each worker only the methods introduced at or before the contract it declares (advertising a later method poisons the worker at hello; calling one is refused before anything is sent), and validates memory identities by contract. Each service also pins its worker's contract: CHIRP must speak exactly v2, QDMR exactly v3.
+- No version of the contract has a write, upload, firmware or transmit method.
+- The profile interchange (`profile-v1`…`v3`) is versioned independently of the adapter contract and of any device protocol.
 - Additive changes (new optional fields) still bump the contract version, because the supervisor rejects unknown fields.
-- A worker for contract N is refused by a supervisor for contract M ≠ N. There is no negotiation in v1.
 
 ## Error normalization
 
