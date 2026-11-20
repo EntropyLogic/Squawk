@@ -143,10 +143,10 @@ export function RadiosPage({ client, onOpenProfile, notify }: { client: RadioCli
     </div>
 
     <div className="panel">
-      <div className="panel-header"><div><div className="eyebrow">STEP 2</div><h3>Original image backups</h3><p>Immutable, checksummed, and mirrored as read-only files. Export one to restore it with upstream CHIRP.</p></div></div>
+      <div className="panel-header"><div><div className="eyebrow">STEP 2</div><h3>Original image backups</h3><p>Immutable, checksummed, and mirrored as read-only files. Export one to restore it with upstream CHIRP or QDMR.</p></div></div>
       {backups.length === 0 ? <p className="microcopy">No radio images backed up yet.</p> :
         <div className="table-scroll"><table className="data-table"><thead><tr><th>CREATED</th><th>MODEL</th><th>SOURCE</th><th>SIZE</th><th>SHA-256</th><th /></tr></thead><tbody>
-          {backups.map(b => <tr key={b.id}><td>{b.createdAt.replace('T', ' ').slice(0, 19)}</td><td>{b.model}</td><td><span className="source-tag">{b.source}</span></td><td>{fmtBytes(b.sizeBytes)}</td><td className="mono" title={b.sha256}>{short(b.sha256)}</td><td><button className="subtle-button" disabled={!!busy} onClick={() => doExport(b)}><Download size={15} /> Export .img</button></td></tr>)}
+          {backups.map(b => <tr key={b.id}><td>{b.createdAt.replace('T', ' ').slice(0, 19)}</td><td>{b.model}</td><td><span className="source-tag">{b.source}</span></td><td>{fmtBytes(b.sizeBytes)}</td><td className="mono" title={b.sha256}>{short(b.sha256)}</td><td><button className="subtle-button" disabled={!!busy} onClick={() => doExport(b)}><Download size={15} /> {b.adapterId === 'qdmr' ? 'Export QDMR YAML' : 'Export .img'}</button></td></tr>)}
         </tbody></table></div>}
       {exported && <div className="inline-warning"><ShieldCheck size={17} /><pre className="restore">{exported.restoreInstructions}</pre></div>}
     </div>
@@ -157,12 +157,13 @@ export function RadiosPage({ client, onOpenProfile, notify }: { client: RadioCli
     </div>
 
     {preview && <div className="panel">
-      <div className="panel-header"><div><div className="eyebrow">WRITE PREVIEW · NOTHING IS WRITTEN</div><h3>{preview.plan ? `${preview.changedMemories} memories would change` : 'No plan created'}</h3>{preview.plan && <p className="mono">plan {preview.plan.id} · original {short(preview.plan.baseSha256)} · candidate {short(preview.plan.candidateSha256)} · revision {preview.plan.profileRevision}</p>}</div>{errors.length ? <Pill tone="red">Blocked</Pill> : preview.plan ? <Pill tone="green">Checks passed</Pill> : null}</div>
+      <div className="panel-header"><div><div className="eyebrow">WRITE PREVIEW · NOTHING IS WRITTEN</div><h3>{preview.plan ? `${preview.changedMemories} ${preview.diff.entities ? 'codeplug entities' : 'memories'} would change` : 'No plan created'}</h3>{preview.plan && <p className="mono">plan {preview.plan.id} · original {short(preview.plan.baseSha256)} · candidate {short(preview.plan.candidateSha256)} · revision {preview.plan.profileRevision}</p>}</div>{errors.length ? <Pill tone="red">Blocked</Pill> : preview.plan ? <Pill tone="green">Checks passed</Pill> : null}</div>
       {preview.findings.map((f, i) => <div key={i} className="validation-row"><CircleAlert size={16} /><span>{f.number !== null ? `Memory ${f.number}: ` : ''}{f.text}</span><Pill tone={f.level === 'error' ? 'red' : f.level === 'warning' ? 'amber' : 'muted'}>{f.level}</Pill></div>)}
       {preview.diff.memories && preview.diff.memories.length > 0 && <div className="table-scroll"><table className="data-table"><thead><tr><th>MEMORY</th><th>FIELD</th><th>ON RADIO NOW</th><th>AFTER WRITE</th></tr></thead><tbody>
         {preview.diff.memories.map((r, i) => <tr key={i}><td>{r.number}</td><td className="mono">{r.field}</td><td className="mono">{show(r.before, r.field)}</td><td className="mono">{show(r.after, r.field)}</td></tr>)}
       </tbody></table></div>}
-      {preview.diff.bytes && <p className="microcopy">{preview.diff.bytes.changedBytes} bytes differ in {preview.diff.bytes.rangesTotal} range(s). Every memory you did not edit was verified identical after an independent decode of the candidate image.</p>}
+      {preview.diff.bytes && 'changedBytes' in preview.diff.bytes && !preview.diff.entities && <p className="microcopy">{preview.diff.bytes.changedBytes} bytes differ in {preview.diff.bytes.rangesTotal} range(s). Every memory you did not edit was verified identical after an independent decode of the candidate image.</p>}
+      {preview.diff.entities && <p className="microcopy">This is a DMR codeplug: open it in the Digital studio to review each changed entity. Every entity you did not edit was verified identical after an independent decode of the candidate.</p>}
       {preview.plan && <div className="review-actions">
         <button className="secondary" disabled={!preview.confirmationPhrase || !!receipt} onClick={() => setConfirmApprove(true)}><LockKeyhole size={16} /> {receipt ? 'Approved' : 'Approve plan…'}</button>
         <button className="primary" disabled title="Radio writes are disabled in this build"><HardDriveDownload size={16} /> Write to radio (disabled in this build)</button>
