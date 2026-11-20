@@ -195,3 +195,136 @@ async fn chirp_integration_read_over_pty_emulator_through_supervisor() {
     assert!(decoded.profile.channels.len() >= 30);
     w.shutdown().await;
 }
+
+/// Coverage sweep: every upstream CHIRP test image through Squawk's real pipeline.
+/// Writes one JSON row per image to $SQUAWK_COVERAGE_OUT (if set). Never stops at the
+/// first failure; asserts at the end that no row failed for a Squawk-attributable reason.
+#[tokio::test]
+#[ignore = "needs scripts/chirp-dev-setup.sh; ~minutes"]
+async fn chirp_coverage_sweep_all_upstream_images() {
+    use serde_json::json;
+    let (svc, store, config) = setup();
+    let dir = config.chirp_src.join("tests").join("images");
+    // Jobs: every model with its own upstream image, plus imageless clone models decoded
+    // from a sibling's raw memory (docs/compatibility/chirp-inventory-<pin>.json).
+    let inventory: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/compatibility/chirp-inventory-86e9d31.json")).unwrap()).unwrap();
+    let mut jobs: Vec<(String, String, bool)> = vec![]; // (model, image file, via sibling)
+    for m in inventory["models"].as_array().unwrap() {
+        let id = m["id"].as_str().unwrap().to_string();
+        if m["image"] == true { jobs.push((id.clone(), format!("{id}.img"), false)); }
+        else if let Some(sib) = m["siblingImage"].as_str() { jobs.push((id, format!("{sib}.img"), true)); }
+    }
+    if let Ok(only) = std::env::var("SQUAWK_COVERAGE_ONLY") { jobs.retain(|(m, f, _)| m.contains(&only) || f.contains(&only)); }
+    let models = svc.models().await.unwrap();
+    let mut rows = vec![];
+    const MAGIC: &[u8] = b"\x00\xffchirp\xeeimg\x00\x01";
+    for (model, name, via_sibling) in &jobs {
+        let model = model.clone();
+        let sub = inventory["models"].as_array().unwrap().iter().find(|m| m["id"] == model.as_str()).map(|m| m["subDevices"] == true).unwrap_or(false);
+        let mut row = json!({ "image": name, "model": model, "viaSibling": via_sibling, "subDevices": sub, "known": models.iter().any(|m| m.id == model) });
+        let started = std::time::Instant::now();
+        let mut bytes = std::fs::read(dir.join(name)).unwrap();
+        if *via_sibling {
+            // Strip the sibling's CHIRP metadata so its rclass does not override the model under test.
+            if let Some(pos) = bytes.windows(MAGIC.len()).position(|w| w == MAGIC) { bytes.truncate(pos); }
+        }
+        row["identified"] = json!(svc.identify(&bytes).await.ok().and_then(|i| i.model));
+        let caps = svc.capabilities(&model).await;
+        row["rxOnlyRepresentable"] = json!(caps.as_ref().ok().and_then(|c| c.features.as_ref()).map(|f| f.rx_only_representable));
+        let imported = match svc.import_image(&store, &bytes, &model).await {
+            Ok(r) => r,
+            Err(e) => {
+                let c = code(e);
+                // A sibling's layout not decoding with this class is inconclusive, not a Squawk fault.
+                row["stage"] = json!(if *via_sibling && c == "INVALID_IMAGE" { "inconclusive-sibling-layout" } else { "import" });
+                row["error"] = json!(c);
+                rows.push(row); continue;
+            }
+        };
+        row["channels"] = json!(imported.profile.channels.len());
+        row["unmapped"] = json!(imported.unmapped.len());
+        row["unmappedReasons"] = json!(imported.unmapped.iter().map(|u| u.reason.clone()).collect::<std::collections::BTreeSet<_>>());
+        // 1. no-op preview must be a no-op (decode is stable and our mapping round-trips)
+        match svc.preview(&store, &imported.profile.id).await {
+            Ok(p) if p.plan.is_none() && p.findings.iter().all(|f| f.level != "error") => row["noop"] = json!("ok"),
+            Ok(p) => { row["noop"] = json!("FAIL"); row["noopFindings"] = json!(p.findings); }
+            Err(e) => { row["noop"] = json!("ERROR"); row["noopError"] = json!(code(e)); }
+        }
+        // 2. rename the first channel: exactly one memory may change, verified independently
+        if let Some(first) = imported.profile.channels.first().cloned() {
+            let edited = save_edit(&store, imported.profile.clone(), |p| p.channels[0].name = if first.name == "SQK1" { "SQK2".into() } else { "SQK1".into() });
+            match svc.preview(&store, &edited.id).await {
+                Ok(p) => {
+                    let errors: Vec<_> = p.findings.iter().filter(|f| f.level == "error").map(|f| f.code).collect();
+                    let numbers: std::collections::BTreeSet<i64> = p.diff["memories"].as_array().map(|r| r.iter().filter_map(|x| x["number"].as_i64()).collect()).unwrap_or_default();
+                    let only_target = numbers.iter().all(|n| Some(*n as f64) == first.slot);
+                    let device_only = !errors.is_empty() && errors.iter().all(|c| *c == "device.validation");
+                    row["rename"] = json!(if errors.is_empty() && only_target && p.plan.is_some() { "ok" }
+                        else if device_only && sub { "gap-sub-device-editing" }
+                        else if device_only { "blocked-by-driver-validation" }
+                        else { "FAIL" });
+                    if !(errors.is_empty() && only_target) { row["renameDetail"] = json!({ "errors": errors, "changed": numbers, "findings": p.findings }); }
+                    // 3. receive-only on a transmitting memory
+                    if let Some(idx) = edited.channels.iter().position(|c| c.tx_mhz.is_some()) {
+                        let rx = save_edit(&store, edited.clone(), |p| p.channels[idx].tx_mhz = None);
+                        match svc.preview(&store, &rx.id).await {
+                            Ok(p) => {
+                                let blocked = p.findings.iter().any(|f| f.level == "error");
+                                let fixed_by_radio = p.findings.iter().any(|f| f.level == "error" && f.text.contains("the radio fixes"));
+                                let codes: std::collections::BTreeSet<&str> = p.findings.iter().filter(|f| f.level == "error").map(|f| f.code).collect();
+                                let caught = !codes.is_empty() && codes.iter().all(|c| *c == "verify.rx-only-lost");
+                                let device = !codes.is_empty() && codes.iter().all(|c| *c == "device.validation" || *c == "verify.rx-only-lost");
+                                let supported = row["rxOnlyRepresentable"].as_bool().unwrap_or(false);
+                                row["rxOnly"] = json!(match (supported, blocked) {
+                                    (true, false) => "ok",
+                                    (false, true) => "blocked-correctly",
+                                    (true, true) if fixed_by_radio => "blocked-correctly (memory fixed by radio)",
+                                    (true, true) if caught => "blocked-correctly (driver does not store receive-only; caught by verification)",
+                                    (true, true) if device => "blocked-by-driver-validation",
+                                    (true, true) => "FAIL",
+                                    (false, false) => "FAIL-not-blocked",
+                                });
+                                if row["rxOnly"].as_str().unwrap().starts_with("FAIL") { row["rxOnlyFindings"] = json!(p.findings); }
+                            }
+                            Err(e) => { row["rxOnly"] = json!("ERROR"); row["rxOnlyError"] = json!(code(e)); }
+                        }
+                    } else { row["rxOnly"] = json!("n/a"); }
+                }
+                Err(e) => { row["rename"] = json!("ERROR"); row["renameError"] = json!(code(e)); }
+            }
+        } else { row["rename"] = json!("n/a (no mapped channels)"); }
+        // 4. export is loadable and identifies as the same model
+        match svc.export_backup(&store, &imported.backup.id).await {
+            Ok(ex) => {
+                use base64::Engine as _;
+                let b = base64::engine::general_purpose::STANDARD.decode(ex.image_b64).unwrap();
+                let id = svc.identify(&b).await.ok().and_then(|i| i.model);
+                row["export"] = json!(if id.as_deref() == Some(model.as_str()) { "ok" } else { "FAIL" });
+                if id.as_deref() != Some(model.as_str()) { row["exportIdentified"] = json!(id); }
+            }
+            Err(e) => { row["export"] = json!("ERROR"); row["exportError"] = json!(code(e)); }
+        }
+        row["ms"] = json!(started.elapsed().as_millis() as u64);
+        rows.push(row);
+    }
+    if let Some(out) = std::env::var_os("SQUAWK_COVERAGE_OUT") {
+        std::fs::write(out, serde_json::to_string_pretty(&rows).unwrap() + "\n").unwrap();
+    }
+    let squawk_fault = |r: &serde_json::Value| -> bool {
+        if r["stage"] == "inconclusive-sibling-layout" { return false; }
+        if r.get("stage").is_some() { return true; }
+        ["noop", "rename", "rxOnly", "export"].iter().any(|k| {
+            let failed = r[*k].as_str().is_some_and(|s| s.starts_with("FAIL") || s == "ERROR");
+            if !failed { return false; }
+            // For sibling rows, device-validation-only findings mean the sibling's memory does not
+            // fit this model (band/power layout); inconclusive rather than a Squawk fault.
+            let detail = &r[format!("{k}Detail")]; let findings = &r[format!("{k}Findings")];
+            let only_device = |v: &serde_json::Value| v.as_array().is_some_and(|a| !a.is_empty() && a.iter().filter(|f| f["level"] == "error").all(|f| f["code"] == "device.validation"));
+            !(r["viaSibling"] == true && (only_device(findings) || only_device(&detail["findings"])))
+        })
+    };
+    let failing: Vec<String> = rows.iter().filter(|r| squawk_fault(r)).map(|r| format!("{} ({})", r["model"].as_str().unwrap(), r["image"].as_str().unwrap())).collect();
+    eprintln!("coverage: {} jobs, {} Squawk-attributable failures", rows.len(), failing.len());
+    assert!(failing.is_empty(), "{} failing: {:?}", failing.len(), failing);
+}

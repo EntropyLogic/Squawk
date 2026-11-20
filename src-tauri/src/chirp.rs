@@ -201,6 +201,17 @@ pub fn not_installed(missing: &[&str]) -> AdapterError {
 
 /// Model-specific manual recovery text for an exported original image.
 pub fn restore_instructions(model: &str, file_name: &str, sha256: &str) -> String {
+    if file_name.ends_with(".csv") {
+        return format!(
+            "Manual recovery with upstream CHIRP (Squawk cannot write to radios in this build).\n\
+             {model} is a live-mode radio: CHIRP programs it memory by memory, so there is no image file. This export is CHIRP Generic CSV.\n\
+             1. Verify the file: its SHA-256 must be {sha256}.\n\
+             2. In CHIRP: connect to the radio (Radio → Download From Radio, model {model}) so a live tab opens.\n\
+             3. File → Import → {file_name}, and import the memories into the live radio tab; review every changed row.\n\
+             4. Radio-wide settings are not part of the snapshot and must be checked on the radio itself.\n\
+             Only restore memories to the same radio model they were read from."
+        );
+    }
     format!(
         "Manual recovery with upstream CHIRP (Squawk cannot write to radios in this build).\n\
          1. Verify the file: its SHA-256 must be {sha256}.\n\
