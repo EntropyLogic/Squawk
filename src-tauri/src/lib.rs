@@ -1,4 +1,5 @@
 pub mod adapters;
+pub mod agent;
 pub mod chirp;
 pub mod dmr;
 pub mod policy;
@@ -22,6 +23,7 @@ pub const COMMANDS: &[&str] = &[
     "chirp_status", "chirp_models", "chirp_capabilities", "chirp_discover", "chirp_identify_image", "chirp_import_image", "chirp_read_radio", "chirp_cancel",
     "dmr_status", "dmr_models", "dmr_capabilities", "dmr_discover", "dmr_identify_codeplug", "dmr_import_codeplug", "dmr_read_radio", "dmr_cancel", "dmr_convert_preview",
     "write_preview", "write_approve", "write_execute",
+    "agent_status", "agent_model_details", "agent_run", "agent_cancel", "agent_apply", "agent_reject", "agent_reset",
 ];
 
 /// Commands whose names mention a hardware concept, with the reason each is safe.
@@ -82,6 +84,7 @@ pub struct AppState {
     store: Result<Mutex<store::Store>, String>,
     chirp: chirp::ChirpService,
     dmr: dmr::DmrService,
+    agent: agent::AgentService,
 }
 
 /// Which adapter service owns a stored backup, binding or plan. Unknown adapters are refused.
@@ -116,7 +119,7 @@ fn native_status(state: State<'_, AppState>) -> NativeStatus {
         hardware_writes_enabled: policy::HARDWARE_WRITES_ENABLED,
         driver_backends_connected: false,
         storage: if state.store.is_ok() { "sqlite" } else { "unavailable" },
-        message: "Native shell initialized. Radio writes are disabled; CHIRP and QDMR reads are experimental and unverified on hardware.",
+        message: "Native shell initialized. Radio writes are disabled; CHIRP and QDMR reads are experimental and unverified on hardware. The assistant runs only on local Ollama models and can only propose drafts.",
     }
 }
 
@@ -237,6 +240,33 @@ async fn dmr_convert_preview(state: State<'_, AppState>, profile_id: String, tar
     Ok(state.dmr.convert_preview(state.store_mutex()?, &profile_id, &target_model).await?)
 }
 
+// ---- local assistant (Phase 3). The webview names a model; it never supplies a host or URL. ----
+
+#[tauri::command]
+async fn agent_status(state: State<'_, AppState>) -> Result<agent::AgentStatus, CommandError> { Ok(state.agent.status().await) }
+
+#[tauri::command]
+async fn agent_model_details(state: State<'_, AppState>, model: String) -> Result<agent::ModelDetails, CommandError> { Ok(state.agent.model_details(&model).await?) }
+
+/// Runs one assistant request. Never changes the profile: proposals come back as a plan.
+#[tauri::command]
+async fn agent_run(state: State<'_, AppState>, profile_id: String, model: String, message: String) -> Result<agent::AgentTurn, CommandError> {
+    Ok(state.agent.run(state.store_mutex()?, &profile_id, &model, &message).await?)
+}
+
+#[tauri::command]
+fn agent_cancel(state: State<'_, AppState>) -> bool { state.agent.cancel() }
+
+/// The user approved a plan in the UI. Only this command applies assistant proposals.
+#[tauri::command]
+fn agent_apply(state: State<'_, AppState>, plan_id: String) -> Result<profile::RadioProfile, CommandError> { Ok(state.agent.apply(state.store_mutex()?, &plan_id)?) }
+
+#[tauri::command]
+fn agent_reject(state: State<'_, AppState>, plan_id: String) -> Result<(), CommandError> { Ok(state.agent.reject(state.store_mutex()?, &plan_id)?) }
+
+#[tauri::command]
+fn agent_reset(state: State<'_, AppState>, profile_id: String) { state.agent.reset(&profile_id) }
+
 /// Write plans are dispatched by the adapter recorded in the store, never by the UI.
 #[tauri::command]
 async fn write_preview(state: State<'_, AppState>, profile_id: String) -> Result<service::Preview, CommandError> {
@@ -285,7 +315,8 @@ pub fn run() {
         .setup(|app| {
             let store = open_store(app);
             if let Err(reason) = &store { eprintln!("squawk: local store unavailable: {reason}"); }
-            app.manage(AppState { store: store.map(Mutex::new), chirp: chirp::ChirpService::new(chirp::ChirpConfig::resolve()), dmr: dmr::DmrService::new(dmr::QdmrConfig::resolve()) });
+            app.manage(AppState { store: store.map(Mutex::new), chirp: chirp::ChirpService::new(chirp::ChirpConfig::resolve()), dmr: dmr::DmrService::new(dmr::QdmrConfig::resolve()),
+                agent: agent::AgentService::new(agent::ollama::Ollama::from_env(), agent::AgentConfig::default()) });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -293,7 +324,8 @@ pub fn run() {
             backups_list, backup_export, device_binding_get,
             chirp_status, chirp_models, chirp_capabilities, chirp_discover, chirp_identify_image, chirp_import_image, chirp_read_radio, chirp_cancel,
             dmr_status, dmr_models, dmr_capabilities, dmr_discover, dmr_identify_codeplug, dmr_import_codeplug, dmr_read_radio, dmr_cancel, dmr_convert_preview,
-            write_preview, write_approve, write_execute
+            write_preview, write_approve, write_execute,
+            agent_status, agent_model_details, agent_run, agent_cancel, agent_apply, agent_reject, agent_reset
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Squawk desktop application");

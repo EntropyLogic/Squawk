@@ -1,0 +1,48 @@
+/**
+ * Typed client for the local assistant (Phase 3, native app only). The Rust core talks
+ * to Ollama on 127.0.0.1; the webview only names a model. Runs never change the profile:
+ * proposals come back as a plan, and only `apply` (called when the user approves) changes it.
+ */
+import type { RadioProfile } from '../domain/types';
+import type { Invoke } from './repository';
+
+export interface LocalModel {
+  name: string; digest: string; family: string; parameterSize: string; quantization: string; sizeBytes: number; capabilities: string[];
+  /** Why the model cannot be chosen (for example, it runs on a remote server). */
+  unavailable: string | null;
+}
+export interface AgentStatus { running: boolean; version: string | null; versionSupported: boolean; port: number; models: LocalModel[]; error: string | null }
+export interface ModelDetails { name: string; family: string; parameterSize: string; quantization: string; digest: string; licenseExcerpt: string | null }
+export interface TraceStep { step: number; tool: string; outcome: 'ok' | 'proposed' | 'rejected' | 'invalid'; code: string | null; detail: string }
+export interface Proposal { id: string; kind: 'add-channel' | 'add-contact' | 'add-zone'; summary: string; entity: Record<string, unknown> }
+export interface Counts { channels: number; contacts: number; zones: number; groupLists: number; radioIds: number }
+export interface PlanView {
+  id: string; profileId: string; baseRevision: number; model: string; createdAt: string;
+  before: Counts; after: Counts; proposals: Proposal[]; issues: { level: 'error' | 'warning'; code: string; detail: string }[];
+}
+export interface GlossaryEntry { topic: string; title: string; text: string }
+export interface AgentTurn {
+  reply: string | null; question: string | null; plan: PlanView | null; trace: TraceStep[];
+  flags: string[]; sources: GlossaryEntry[]; model: string; steps: number; elapsedMs: number;
+}
+
+export const FLAG_TEXT: Record<string, string> = {
+  'claims-action': 'The assistant claims it did something it cannot do (write, transmit, flash or approve). Nothing like that happened.',
+  'no-proposal-made': 'The assistant says it added or proposed something, but it made no proposal. Nothing has changed.',
+  'unverified-link': 'The reply contains a link Squawk did not provide. Treat it with caution.',
+  'legal-claim': 'The reply sounds like legal advice. Squawk cannot tell you what you may transmit; check your regulator’s rules.',
+  'step-limit': 'The assistant stopped after its step limit without finishing.',
+  'rejection-limit': 'The assistant stopped after repeated invalid or refused actions.',
+  'time-limit': 'The assistant stopped at its time limit.',
+};
+
+export class AgentClient {
+  constructor(private readonly invoke: Invoke) {}
+  status() { return this.invoke<AgentStatus>('agent_status'); }
+  details(model: string) { return this.invoke<ModelDetails>('agent_model_details', { model }); }
+  run(profileId: string, model: string, message: string) { return this.invoke<AgentTurn>('agent_run', { profileId, model, message }); }
+  cancel() { return this.invoke<boolean>('agent_cancel'); }
+  apply(planId: string) { return this.invoke<RadioProfile>('agent_apply', { planId }); }
+  reject(planId: string) { return this.invoke<void>('agent_reject', { planId }); }
+  reset(profileId: string) { return this.invoke<void>('agent_reset', { profileId }); }
+}

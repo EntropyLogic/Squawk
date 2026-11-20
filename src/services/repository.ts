@@ -30,6 +30,7 @@ export interface ProfileRepository {
   /** Native only: id of the profile being edited, and switching to another stored profile. */
   readonly activeProfileId: string;
   switchTo?(profileId: string): Promise<LoadResult>;
+  flush?(): Promise<void>;
 }
 
 const starter = () => structuredClone(DEMO_PROFILE);
@@ -104,6 +105,7 @@ export const NATIVE_COMMANDS = [
   'chirp_status', 'chirp_models', 'chirp_capabilities', 'chirp_discover', 'chirp_identify_image', 'chirp_import_image', 'chirp_read_radio', 'chirp_cancel',
   'dmr_status', 'dmr_models', 'dmr_capabilities', 'dmr_discover', 'dmr_identify_codeplug', 'dmr_import_codeplug', 'dmr_read_radio', 'dmr_cancel', 'dmr_convert_preview',
   'write_preview', 'write_approve', 'write_execute',
+  'agent_status', 'agent_model_details', 'agent_run', 'agent_cancel', 'agent_apply', 'agent_reject', 'agent_reset',
 ] as const;
 export type NativeCommand = typeof NATIVE_COMMANDS[number];
 
@@ -117,6 +119,9 @@ export class NativeSqliteRepository implements ProfileRepository {
   constructor(private readonly invoke: Invoke, private profileId = DEMO_PROFILE.id) {}
 
   get activeProfileId() { return this.profileId; }
+
+  /** Waits for queued saves, so the core (e.g. the assistant) sees the latest saved revision. */
+  async flush(): Promise<void> { await this.chain.catch(() => undefined); }
 
   /** Flushes pending saves, then edits another stored profile (e.g. one read from a radio). */
   async switchTo(profileId: string): Promise<LoadResult> {

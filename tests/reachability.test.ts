@@ -81,6 +81,19 @@ describe('native command surface', () => {
     expect(digital).toContain('phrase={readConfirmationPhrase(readModel, port)}');
     expect(digital).toContain('phrase={preview.confirmationPhrase}');
   });
+  it('keeps the assistant away from radio writes and from the network', () => {
+    const page = read('src', 'assistant', 'AssistantPage.tsx');
+    const client = read('src', 'services', 'agent.ts');
+    for (const src of [page, client]) {
+      expect(src).not.toMatch(/write_preview|write_approve|write_execute|read_radio|dmr_|chirp_/);
+      expect(src).not.toMatch(/fetch\(|XMLHttpRequest|WebSocket|11434|https?:\/\//);
+    }
+    // Proposals are applied only from the explicit approval handler.
+    expect(page.match(/client\.apply\(/g)?.length).toBe(1);
+    expect(page).toMatch(/if \(!approve\) \{ await client\.reject/);
+    // No UI code talks to Ollama directly; only the Rust core does.
+    for (const f of walk('src', ['.ts', '.tsx'])) expect(read(f), f).not.toMatch(/11434|api\/chat|api\/generate/);
+  });
   it('reads from a radio only after an exact typed confirmation', () => {
     const radios = read('src', 'radio', 'RadiosPage.tsx');
     expect(radios).toContain('phrase={readConfirmationPhrase(readModel, port)}');
