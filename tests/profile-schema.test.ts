@@ -12,7 +12,7 @@ import { conformanceCases } from './helpers/conformance';
 const addFormats = ((addFormatsModule as unknown as { default?: typeof addFormatsModule }).default ?? addFormatsModule);
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, strictNumbers: true, allowUnionTypes: true });
 addFormats(ajv);
-const schema = JSON.parse(readFileSync(join(process.cwd(), 'schemas', 'profile-v2.schema.json'), 'utf8'));
+const schema = JSON.parse(readFileSync(join(process.cwd(), 'schemas', 'profile-v3.schema.json'), 'utf8'));
 const schemaValid = ajv.compile(schema);
 
 /** The contract documented in src/domain/profileCodec.ts. */
@@ -27,7 +27,7 @@ function assertEquivalent(input: unknown) {
   }
 }
 
-describe('profile JSON Schema v2', () => {
+describe('profile JSON Schema v3', () => {
   it('compiles under strict Draft 2020-12', () => expect(typeof schemaValid).toBe('function'));
   it('accepts the demo fixture and the shipped sample', () => {
     expect(schemaValid(DEMO_PROFILE)).toBe(true);
@@ -37,7 +37,7 @@ describe('profile JSON Schema v2', () => {
     let checked = 0;
     for (const c of conformanceCases) {
       const doc = c.raw !== undefined ? JSON.parse(c.raw) : c.profile;
-      if (c.expect.migratedFrom === 1 || (doc as { schemaVersion?: unknown })?.schemaVersion === 1) continue; // v1 is migrated, not schema-checked
+      if (c.expect.migratedFrom !== undefined || [1, 2].includes((doc as { schemaVersion?: number })?.schemaVersion ?? 0)) continue; // older versions are migrated, not schema-checked
       assertEquivalent(doc); checked++;
     }
     expect(checked).toBeGreaterThan(45);
@@ -73,16 +73,24 @@ const channelArb = fc.record({
   colorCode: mostly(fc.integer({ min: 0, max: 15 }), fc.constantFrom(-1, 16, 1.5)),
   timeSlot: fc.constantFrom(1, 2),
   contactId: idArb,
+  groupListId: idArb,
+  radioId: idArb,
+  admit: mostly(fc.constantFrom('always', 'channel-free', 'color-code'), fc.constant('sometimes')),
 }, { requiredKeys: ['id', 'name', 'rxMHz', 'txMHz', 'mode', 'source'] });
-const contactArb = fc.record({ id: idArb, name: nameArb, dmrId: mostly(fc.integer({ min: 1, max: 16_777_215 }), fc.constantFrom(1.5, 0, -9, 16_777_216)), kind: fc.constantFrom('group', 'private') });
-const zoneArb = fc.record({ id: idArb, name: nameArb, channelIds: fc.array(idArb, { maxLength: 4 }) });
+const contactArb = fc.oneof(
+  fc.record({ id: idArb, name: nameArb, dmrId: mostly(fc.integer({ min: 1, max: 16_777_215 }), fc.constantFrom(1.5, 0, -9, 16_777_216)), kind: fc.constantFrom('group', 'private') }),
+  fc.record({ id: idArb, name: nameArb, dmrId: mostly(fc.constant(16_777_215), fc.constantFrom(9, 0)), kind: fc.constant('all-call') }),
+);
+const zoneArb = fc.record({ id: idArb, name: nameArb, channelIds: fc.array(idArb, { maxLength: 4 }), channelIdsB: fc.array(idArb, { maxLength: 2 }) }, { requiredKeys: ['id', 'name', 'channelIds'] });
 const profileArb = fc.record({
-  schemaVersion: fc.constant(2), id: idArb, name: nameArb,
+  schemaVersion: fc.constant(3), id: idArb, name: nameArb,
   revision: mostly(fc.integer({ min: 1, max: 50 }), fc.constantFrom(0, -1, 1.5)),
   targetRadioModel: mostly(fc.oneof(fc.constant(null), fc.string({ maxLength: 10 })), fc.constant('m'.repeat(121))),
   channels: fc.array(channelArb, { maxLength: 4 }),
   contacts: fc.array(contactArb, { maxLength: 3 }),
   zones: fc.array(zoneArb, { maxLength: 2 }),
+  radioIds: fc.array(fc.record({ id: idArb, name: nameArb, dmrId: mostly(fc.integer({ min: 1, max: 16_777_215 }), fc.constantFrom(0, 1.5, 16_777_216)) }), { maxLength: 2 }),
+  groupLists: fc.array(fc.record({ id: idArb, name: nameArb, contactIds: fc.array(idArb, { maxLength: 3 }) }), { maxLength: 2 }),
   updatedAt: mostly(fc.constantFrom('2026-11-19T00:00:00Z', '2026-11-19T00:00:00.123+05:30', '2024-02-29T23:59:59z'),
     fc.constantFrom('2026-02-29T00:00:00Z', '2026-11-19 00:00:00Z', '2026-11-19T00:00:00', '2026-13-01T00:00:00Z', '2026-11-19T24:00:00Z', '2026-11-19T00:00:00+05', 'yesterday')),
 });
@@ -119,6 +127,6 @@ describe('profile property tests (fast-check)', () => {
   it('rejects oversized and malformed JSON text without throwing', () => {
     expect(parseProfileJson('{', 10).ok).toBe(false);
     expect(parseProfileJson('x'.repeat(11), 10).ok).toBe(false);
-    expect(parseProfileJson('{"schemaVersion":2,"channels":' + '['.repeat(5000) + ']'.repeat(5000) + '}').ok).toBe(false);
+    expect(parseProfileJson('{"schemaVersion":3,"channels":' + '['.repeat(5000) + ']'.repeat(5000) + '}').ok).toBe(false);
   });
 });

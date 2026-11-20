@@ -9,7 +9,9 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-pub const SCHEMA_VERSION: u64 = 2;
+pub const SCHEMA_VERSION: u64 = 3;
+pub const MAX_RADIO_IDS: usize = 1000;
+pub const MAX_GROUP_LISTS: usize = 1000;
 pub const MAX_JSON_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_STRING: usize = 4096;
 pub const MAX_CHANNELS: usize = 4000;
@@ -62,8 +64,32 @@ pub const DCS_CODES: [f64; 104] = [
 pub enum Source { Manual, Import, AgentDraft }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ContactKind { Group, Private }
+#[serde(rename_all = "kebab-case")]
+pub enum ContactKind { Group, Private, AllCall }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Admit { Always, ChannelFree, ColorCode }
+
+/// The operator's own DMR ID (personal data: never logged).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RadioIdEntry {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "dmrId", serialize_with = "ser_num")]
+    pub dmr_id: f64,
+}
+
+/// RX group list.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroupList {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "contactIds")]
+    pub contact_ids: Vec<String>,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -90,6 +116,12 @@ pub struct Channel {
     pub time_slot: Option<u8>,
     #[serde(rename = "contactId", default, skip_serializing_if = "Option::is_none", deserialize_with = "de_present")]
     pub contact_id: Option<String>,
+    #[serde(rename = "groupListId", default, skip_serializing_if = "Option::is_none", deserialize_with = "de_present")]
+    pub group_list_id: Option<String>,
+    #[serde(rename = "radioId", default, skip_serializing_if = "Option::is_none", deserialize_with = "de_present")]
+    pub radio_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_present")]
+    pub admit: Option<Admit>,
     pub source: Source,
 }
 
@@ -139,13 +171,30 @@ fn migrate_v1(v1: RadioProfileV1) -> Result<RadioProfile, ParseError> {
         channels.push(Channel {
             id: c.id, name: c.name, rx_mhz: c.rx_mhz, tx_mhz: c.tx_mhz, mode: c.mode,
             tx_squelch: c.tone_hz.map(|hz| Squelch::Ctcss { hz }), rx_squelch: None, scan_skip: None, slot: None,
-            color_code: c.color_code, time_slot: c.time_slot, contact_id: c.contact_id, source: c.source,
+            color_code: c.color_code, time_slot: c.time_slot, contact_id: c.contact_id, group_list_id: None, radio_id: None, admit: None, source: c.source,
         });
     }
+    if v1.contacts.iter().any(|c| c.kind == ContactKind::AllCall) { return Err(ParseError::Shape("all-call contacts are not valid before schema v3".into())); }
+    if v1.zones.iter().any(|z| z.channel_ids_b.is_some()) { return Err(ParseError::Shape("zone list B is not valid before schema v3".into())); }
     Ok(RadioProfile {
         schema_version: SCHEMA_VERSION, id: v1.id, name: v1.name, revision: v1.revision, target_radio_model: v1.target_radio_model,
-        channels, contacts: v1.contacts, zones: v1.zones, updated_at: v1.updated_at,
+        channels, contacts: v1.contacts, zones: v1.zones, radio_ids: vec![], default_radio_id: None, group_lists: vec![], updated_at: v1.updated_at,
     })
+}
+
+/// v2 -> v3: reject any v3-only field (strict, like the TS parser), then add the empty DMR collections.
+fn migrate_v2(mut value: Value) -> Result<RadioProfile, ParseError> {
+    let shape = |m: &str| ParseError::Shape(m.to_string());
+    let obj = value.as_object_mut().ok_or_else(|| shape("profile must be a JSON object"))?;
+    for k in ["radioIds", "groupLists", "defaultRadioId"] { if obj.contains_key(k) { return Err(shape("unknown field for schema v2")); } }
+    let arr = |o: &serde_json::Map<String, Value>, k: &str| o.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
+    for c in arr(obj, "channels") { if ["groupListId", "radioId", "admit"].iter().any(|k| c.get(*k).is_some()) { return Err(shape("unknown channel field for schema v2")); } }
+    for z in arr(obj, "zones") { if z.get("channelIdsB").is_some() { return Err(shape("unknown zone field for schema v2")); } }
+    for c in arr(obj, "contacts") { if c.get("kind") == Some(&Value::String("all-call".into())) { return Err(shape("all-call contacts are not valid before schema v3")); } }
+    obj.insert("schemaVersion".into(), Value::from(SCHEMA_VERSION));
+    obj.insert("radioIds".into(), Value::Array(vec![]));
+    obj.insert("groupLists".into(), Value::Array(vec![]));
+    serde_json::from_value::<RadioProfile>(value).map_err(|e| ParseError::Shape(e.to_string()))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -165,6 +214,8 @@ pub struct Zone {
     pub name: String,
     #[serde(rename = "channelIds")]
     pub channel_ids: Vec<String>,
+    #[serde(rename = "channelIdsB", default, skip_serializing_if = "Option::is_none", deserialize_with = "de_present")]
+    pub channel_ids_b: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -181,6 +232,12 @@ pub struct RadioProfile {
     pub channels: Vec<Channel>,
     pub contacts: Vec<Contact>,
     pub zones: Vec<Zone>,
+    #[serde(rename = "radioIds")]
+    pub radio_ids: Vec<RadioIdEntry>,
+    #[serde(rename = "defaultRadioId", default, skip_serializing_if = "Option::is_none", deserialize_with = "de_present")]
+    pub default_radio_id: Option<String>,
+    #[serde(rename = "groupLists")]
+    pub group_lists: Vec<GroupList>,
     #[serde(rename = "updatedAt")]
     pub updated_at: String,
 }
@@ -240,25 +297,33 @@ pub fn parse_profile_value(value: Value) -> Result<RadioProfile, ParseError> { p
 pub fn parse_profile_versioned(value: Value) -> Result<(RadioProfile, Option<u64>), ParseError> {
     let obj = value.as_object().ok_or_else(|| ParseError::Shape("profile must be a JSON object".into()))?;
     let version = match obj.get("schemaVersion") {
-        Some(v) if !v.is_f64() && matches!(v.as_u64(), Some(1) | Some(2)) => v.as_u64().unwrap(),
+        Some(v) if !v.is_f64() && matches!(v.as_u64(), Some(1) | Some(2) | Some(3)) => v.as_u64().unwrap(),
         other => return Err(ParseError::SchemaVersion(other.map(|v| v.to_string()).unwrap_or_else(|| "null".into()))),
     };
     let (p, migrated) = if version == 1 {
         let v1: RadioProfileV1 = serde_json::from_value(value).map_err(|e| ParseError::Shape(e.to_string()))?;
         (migrate_v1(v1)?, Some(1))
+    } else if version == 2 {
+        (migrate_v2(value)?, Some(2))
     } else {
         (serde_json::from_value::<RadioProfile>(value).map_err(|e| ParseError::Shape(e.to_string()))?, None)
     };
     let too_long = |s: &str| s.len() > MAX_STRING;
     if p.channels.len() > MAX_CHANNELS || p.contacts.len() > MAX_CONTACTS || p.zones.len() > MAX_ZONES
-        || p.zones.iter().any(|z| z.channel_ids.len() > MAX_ZONE_CHANNELS) {
+        || p.radio_ids.len() > MAX_RADIO_IDS || p.group_lists.len() > MAX_GROUP_LISTS
+        || p.group_lists.iter().any(|g| g.contact_ids.len() > MAX_ZONE_CHANNELS)
+        || p.zones.iter().any(|z| z.channel_ids.len() > MAX_ZONE_CHANNELS || z.channel_ids_b.as_ref().is_some_and(|b| b.len() > MAX_ZONE_CHANNELS)) {
         return Err(ParseError::Shape("too many items".into()));
     }
     let mut strings: Vec<&str> = vec![&p.id, &p.name, &p.updated_at];
     if let Some(m) = &p.target_radio_model { strings.push(m); }
     for c in &p.channels { strings.push(&c.id); strings.push(&c.name); if let Some(k) = &c.contact_id { strings.push(k); } }
     for c in &p.contacts { strings.push(&c.id); strings.push(&c.name); }
-    for z in &p.zones { strings.push(&z.id); strings.push(&z.name); strings.extend(z.channel_ids.iter().map(String::as_str)); }
+    for z in &p.zones { strings.push(&z.id); strings.push(&z.name); strings.extend(z.channel_ids.iter().map(String::as_str)); if let Some(b) = &z.channel_ids_b { strings.extend(b.iter().map(String::as_str)); } }
+    for r in &p.radio_ids { strings.push(&r.id); strings.push(&r.name); }
+    for g in &p.group_lists { strings.push(&g.id); strings.push(&g.name); strings.extend(g.contact_ids.iter().map(String::as_str)); }
+    if let Some(d) = &p.default_radio_id { strings.push(d); }
+    for c in &p.channels { for k in [&c.group_list_id, &c.radio_id].into_iter().flatten() { strings.push(k); } }
     if strings.into_iter().any(too_long) { return Err(ParseError::Shape(format!("string exceeds {MAX_STRING} characters"))); }
     Ok((p, migrated))
 }
@@ -338,6 +403,8 @@ pub fn validate_channel(ch: &Channel, out: &mut Vec<Issue>) {
     if let Some(slot) = ch.slot { if !(is_integer(slot) && (0.0..=99_999.0).contains(&slot)) { out.push(err("channel.slot", "Memory slot must be an integer from 0 to 99999")); } }
     if let Some(cc) = ch.color_code { if !(is_integer(cc) && (0.0..=15.0).contains(&cc)) { out.push(err("dmr.color-code", "DMR color code must be 0–15")); } }
     if let Some(k) = &ch.contact_id { if !valid_id(k) { out.push(err("id.format", "Contact reference has an invalid id format")); } }
+    if let Some(k) = &ch.group_list_id { if !valid_id(k) { out.push(err("id.format", "Group list reference has an invalid id format")); } }
+    if let Some(k) = &ch.radio_id { if !valid_id(k) { out.push(err("id.format", "Radio ID reference has an invalid id format")); } }
     if ch.mode == Mode::DMR {
         if ch.color_code.is_none() { out.push(err("dmr.color-code", "DMR color code must be 0–15")); }
         if ch.time_slot.is_none() { out.push(err("dmr.time-slot", "DMR time slot must be 1 or 2")); }
@@ -347,6 +414,7 @@ pub fn validate_channel(ch: &Channel, out: &mut Vec<Issue>) {
 pub fn validate_profile(p: &RadioProfile) -> Vec<Issue> {
     let mut out = Vec::new();
     if p.schema_version != SCHEMA_VERSION { out.push(err("schema.version", "Unsupported profile version")); }
+    if p.default_radio_id.as_ref().is_some_and(|d| !valid_id(d)) { out.push(err("id.format", "Default radio ID reference has an invalid id format")); }
     if !valid_id(&p.id) { out.push(err("id.format", "Profile id has an invalid format")); }
     if !good_name(&p.name, 70) { out.push(err("profile.name", "Profile name must be 1–70 characters")); }
     if !(is_integer(p.revision) && p.revision >= 1.0) { out.push(err("profile.revision", "Profile revision must be a positive integer")); }
@@ -357,12 +425,28 @@ pub fn validate_profile(p: &RadioProfile) -> Vec<Issue> {
         if !valid_id(&c.id) { out.push(err("id.format", "Contact id has an invalid format")); }
         if !good_name(&c.name, 64) { out.push(err("contact.name", "Contact name must be 1–64 characters")); }
         if !(is_integer(c.dmr_id) && c.dmr_id >= 1.0 && c.dmr_id <= DMR_ID_MAX) { out.push(err("dmr.contact-id", "DMR ID must be an integer from 1 to 16777215")); }
+        else if c.kind == ContactKind::AllCall && c.dmr_id != DMR_ID_MAX { out.push(err("dmr.all-call", "An all-call contact must use DMR ID 16777215")); }
+    }
+    for r in &p.radio_ids {
+        if !valid_id(&r.id) { out.push(err("id.format", "Radio ID entry has an invalid id format")); }
+        if !good_name(&r.name, 64) { out.push(err("radio-id.name", "Radio ID name must be 1–64 characters")); }
+        if !(is_integer(r.dmr_id) && r.dmr_id >= 1.0 && r.dmr_id <= DMR_ID_MAX) { out.push(err("dmr.radio-id", "Radio ID must be an integer from 1 to 16777215")); }
+    }
+    for g in &p.group_lists {
+        if !valid_id(&g.id) { out.push(err("id.format", "Group list has an invalid id format")); }
+        if !good_name(&g.name, 70) { out.push(err("group-list.name", "Group list name must be 1–70 characters")); }
+        let unique: std::collections::HashSet<_> = g.contact_ids.iter().collect();
+        if unique.len() != g.contact_ids.len() { out.push(err("group-list.duplicate-contact", "Group list lists a contact more than once")); }
     }
     for z in &p.zones {
         if !valid_id(&z.id) { out.push(err("id.format", "Zone id has an invalid format")); }
         if !good_name(&z.name, 70) { out.push(err("zone.name", "Zone name must be 1–70 characters")); }
         let unique: std::collections::HashSet<_> = z.channel_ids.iter().collect();
         if unique.len() != z.channel_ids.len() { out.push(err("zone.duplicate-channel", "Zone lists a channel more than once")); }
+        if let Some(b) = &z.channel_ids_b {
+            let ub: std::collections::HashSet<_> = b.iter().collect();
+            if ub.len() != b.len() { out.push(err("zone.duplicate-channel", "Zone list B lists a channel more than once")); }
+        }
     }
     let channel_ids: std::collections::HashSet<&str> = p.channels.iter().map(|c| c.id.as_str()).collect();
     if channel_ids.len() != p.channels.len() { out.push(err("channels.duplicate-id", "Duplicate channel IDs")); }
@@ -370,7 +454,17 @@ pub fn validate_profile(p: &RadioProfile) -> Vec<Issue> {
     if contact_ids.len() != p.contacts.len() { out.push(err("contacts.duplicate-id", "Duplicate contact IDs")); }
     let zone_ids: std::collections::HashSet<&str> = p.zones.iter().map(|z| z.id.as_str()).collect();
     if zone_ids.len() != p.zones.len() { out.push(err("zones.duplicate-id", "Duplicate zone IDs")); }
-    for z in &p.zones { for id in &z.channel_ids { if !channel_ids.contains(id.as_str()) { out.push(err("zone.bad-reference", format!("Zone {} refers to a missing channel", z.name))); } } }
+    for z in &p.zones { for id in z.channel_ids.iter().chain(z.channel_ids_b.iter().flatten()) { if !channel_ids.contains(id.as_str()) { out.push(err("zone.bad-reference", format!("Zone {} refers to a missing channel", z.name))); } } }
+    let radio_id_ids: std::collections::HashSet<&str> = p.radio_ids.iter().map(|r| r.id.as_str()).collect();
+    if radio_id_ids.len() != p.radio_ids.len() { out.push(err("radio-ids.duplicate-id", "Duplicate radio ID entries")); }
+    let group_list_ids: std::collections::HashSet<&str> = p.group_lists.iter().map(|g| g.id.as_str()).collect();
+    if group_list_ids.len() != p.group_lists.len() { out.push(err("group-lists.duplicate-id", "Duplicate group list IDs")); }
+    for g in &p.group_lists { for k in &g.contact_ids { if !contact_ids.contains(k.as_str()) { out.push(err("group-list.bad-reference", format!("Group list {} refers to a missing contact", g.name))); } } }
+    if p.default_radio_id.as_ref().is_some_and(|d| !radio_id_ids.contains(d.as_str())) { out.push(err("dmr.default-radio-id", "The default radio ID refers to a missing radio ID entry")); }
+    for ch in &p.channels {
+        if ch.group_list_id.as_ref().is_some_and(|g| !group_list_ids.contains(g.as_str())) { out.push(err("dmr.group-list", format!("{} refers to a missing group list", ch.name))); }
+        if ch.radio_id.as_ref().is_some_and(|r| !radio_id_ids.contains(r.as_str())) { out.push(err("dmr.radio-id-ref", format!("{} refers to a missing radio ID", ch.name))); }
+    }
     for ch in &p.channels { if let Some(k) = &ch.contact_id { if !contact_ids.contains(k.as_str()) { out.push(err("dmr.contact", format!("{} refers to missing DMR contact", ch.name))); } } }
     let slots: Vec<u64> = p.channels.iter().filter_map(|c| c.slot).map(|s| if s == 0.0 { 0 } else { s.to_bits() }).collect();
     if slots.iter().collect::<std::collections::HashSet<_>>().len() != slots.len() { out.push(err("channels.duplicate-slot", "Two channels use the same device memory slot")); }
@@ -436,7 +530,7 @@ mod tests {
     #[test]
     fn shared_conformance_corpus_matches_typescript_expectations() {
         let cases = corpus();
-        assert!(cases.len() >= 55);
+        assert!(cases.len() >= 80);
         for case in cases {
             let name = case["name"].as_str().unwrap();
             let expect = &case["expect"];
@@ -451,7 +545,7 @@ mod tests {
             }
             let (profile, migrated) = parsed.unwrap();
             assert_eq!(migrated, expect.get("migratedFrom").and_then(Value::as_u64), "{name}: migratedFrom");
-            assert_eq!(profile.schema_version, 2);
+            assert_eq!(profile.schema_version, 3);
             let issues = validate_profile(&profile);
             let want = |k: &str| expect.get(k).and_then(Value::as_array).map(|a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect()).unwrap_or_default();
             assert_eq!(codes(&issues, Level::Error), want("errors"), "{name}: errors");
@@ -461,7 +555,7 @@ mod tests {
 
     #[test]
     fn serializes_like_javascript_and_round_trips() {
-        let text = r#"{"schemaVersion":2,"id":"p","name":"P","revision":3,"targetRadioModel":null,"channels":[{"id":"c","name":"C","rxMHz":441,"txMHz":null,"mode":"DMR","colorCode":1,"timeSlot":2,"source":"agent-draft"}],"contacts":[{"id":"k","name":"K","dmrId":9,"kind":"group"}],"zones":[],"updatedAt":"2026-11-19T00:00:00Z"}"#;
+        let text = r#"{"schemaVersion":3,"radioIds":[],"groupLists":[],"id":"p","name":"P","revision":3,"targetRadioModel":null,"channels":[{"id":"c","name":"C","rxMHz":441,"txMHz":null,"mode":"DMR","colorCode":1,"timeSlot":2,"source":"agent-draft"}],"contacts":[{"id":"k","name":"K","dmrId":9,"kind":"group"}],"zones":[],"updatedAt":"2026-11-19T00:00:00Z"}"#;
         let p = parse_profile_json(text).unwrap();
         let back = serde_json::to_string(&p).unwrap();
         assert!(back.contains(r#""rxMHz":441,"txMHz":null"#), "{back}");

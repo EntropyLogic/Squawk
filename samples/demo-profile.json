@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "sample-only",
   "name": "Example listening profile",
   "revision": 1,
@@ -33,5 +33,7 @@
       ]
     }
   ],
-  "updatedAt": "2026-11-19T00:00:00Z"
+  "updatedAt": "2026-11-19T00:00:00Z",
+  "radioIds": [],
+  "groupLists": []
 }
