@@ -555,5 +555,167 @@ class SerialEmulatorTests(unittest.TestCase):
         self.assertEqual(msg["error"]["code"], "DEVICE_NOT_FOUND")
 
 
+
+@unittest.skipUnless(HAVE_SETUP and os.name == "posix", SKIP_MSG)
+class LiveModeTests(unittest.TestCase):
+    """Live-mode radios: logical snapshots read over a real pty (TEST-ONLY Kenwood emulator)."""
+
+    MODEL = "Kenwood_TM-V71"
+
+    def setUp(self):
+        sys.path.insert(0, str(HERE))
+        from kenwood_live_emulator import KenwoodLiveEmulator
+        self.Emulator = KenwoodLiveEmulator
+        self.s = Session()
+
+    def tearDown(self):
+        self.s.close()
+
+    def read(self, port, model=None, timeout=90):
+        return self.s.call("read_image", {"port": port, "expectedModel": model or self.MODEL}, timeout)
+
+    def test_read_snapshot_matches_fixture_and_writes_nothing(self):
+        with self.Emulator(str(SRC)) as emu:
+            msg, events = self.read(emu.path)
+            refused = emu.writes_refused
+        self.assertTrue(msg["ok"], msg)
+        data = base64.b64decode(msg["result"]["imageB64"])
+        self.assertTrue(data.startswith(b"SQKLIVE1\n"))
+        self.assertEqual(msg["result"]["sha256"], sha(data))
+        self.assertEqual(len(events), 1000)  # memories 0..999, one progress event each
+        self.assertEqual(refused, 0, "the read path sent no write commands")
+        dec = self.s.ok("decode", {"model": self.MODEL, "imageB64": msg["result"]["imageB64"]})[0]
+        chans = {c["slot"]: c for c in dec["profile"]["channels"]}
+        self.assertEqual(sorted(chans), [0, 1, 5, 10, 20])
+        self.assertEqual(chans[1]["txMHz"], 144.63)
+        self.assertEqual(chans[1]["txSquelch"], {"type": "ctcss", "hz": 100.0})
+        self.assertEqual(chans[10]["rxSquelch"], {"type": "ctcss", "hz": 88.5})
+        self.assertTrue(chans[20]["scanSkip"])
+        self.assertEqual(chans[0]["name"], "CALL")
+        ident = self.s.ok("identify_image", {"imageB64": msg["result"]["imageB64"]})[0]
+        self.assertEqual(ident["model"], self.MODEL)
+
+    def test_snapshot_edit_export_csv_round_trip(self):
+        with self.Emulator(str(SRC)) as emu:
+            msg, _ = self.read(emu.path)
+        snap = msg["result"]["imageB64"]
+        dec = self.s.ok("decode", {"model": self.MODEL, "imageB64": snap})[0]
+        ch = dict(next(c for c in dec["profile"]["channels"] if c["slot"] == 5), name="NEWNAME")
+        enc = self.s.ok("encode", {"model": self.MODEL, "imageB64": snap, "set": [ch], "erase": [20]})[0]
+        self.assertEqual([m for m in enc["messages"] if m["level"] == "error"], [])
+        after = self.s.ok("decode", {"model": self.MODEL, "imageB64": enc["imageB64"]})[0]
+        slots = {c["slot"]: c for c in after["profile"]["channels"]}
+        self.assertEqual(slots[5]["name"], "NEWNAME")
+        self.assertNotIn(20, slots)
+        self.assertEqual(slots[1], {c["slot"]: c for c in dec["profile"]["channels"]}[1], "untouched memory identical")
+        exp = self.s.ok("export_image", {"model": self.MODEL, "imageB64": enc["imageB64"]})[0]
+        self.assertTrue(exp["fileName"].endswith(".csv"))
+        csv = self.s.ok("decode", {"model": "Generic_CSV", "imageB64": exp["imageB64"]})[0]
+        got = sorted((c["rxMHz"], c["txMHz"], c["name"]) for c in csv["profile"]["channels"])
+        want = sorted((c["rxMHz"], c["txMHz"], c["name"]) for c in after["profile"]["channels"])
+        self.assertEqual(got, want, "CHIRP Generic CSV export carries every memory")
+
+    def test_receive_only_is_refused_when_the_radio_cannot_store_it(self):
+        caps = self.s.ok("capabilities", {"model": self.MODEL})[0]
+        with self.Emulator(str(SRC)) as emu:
+            msg, _ = self.read(emu.path)
+        snap = msg["result"]["imageB64"]
+        ch = dict(next(c for c in self.s.ok("decode", {"model": self.MODEL, "imageB64": snap})[0]["profile"]["channels"] if c["slot"] == 1), txMHz=None)
+        enc = self.s.ok("encode", {"model": self.MODEL, "imageB64": snap, "set": [ch], "erase": []})[0]
+        if caps["features"]["rxOnlyRepresentable"]:
+            self.assertEqual([m for m in enc["messages"] if m["level"] == "error"], [])
+        else:
+            self.assertTrue(any("receive-only" in m["text"] for m in enc["messages"]))
+            self.assertEqual(enc["sha256"], sha(base64.b64decode(snap)), "snapshot unchanged")
+
+    def test_wrong_radio_is_rejected(self):
+        with self.Emulator(str(SRC), fault="wrong-id") as emu:
+            msg, _ = self.read(emu.path)
+        self.assertEqual(msg["error"]["code"], "INVALID_IMAGE")
+
+    def test_cable_pull_mid_read_is_disconnected(self):
+        with self.Emulator(str(SRC), fault="pull", after=30) as emu:
+            msg, events = self.read(emu.path)
+        self.assertEqual(msg["error"]["code"], "DISCONNECTED")
+        self.assertGreater(len(events), 0)
+
+    def test_cancel_mid_read(self):
+        with self.Emulator(str(SRC)) as emu:
+            rid = self.s.send("read_image", {"port": emu.path, "expectedModel": self.MODEL})
+            for _ in range(200):
+                line = self.s.lines.get(timeout=30)
+                if line and '"progress"' in line and '"done":50,' in line:
+                    break
+            self.s.cancel(rid)
+            msg, events = self.s.response(rid)
+        self.assertEqual(msg["error"]["code"], "CANCELLED")
+
+    def test_image_file_cannot_be_imported_as_a_live_radio(self):
+        msg, _ = self.s.call("decode", {"model": self.MODEL, "imageB64": b64(b"not a snapshot")})
+        self.assertEqual(msg["error"]["code"], "INVALID_IMAGE")
+        bad = b"SQKLIVE1\n" + json.dumps({"format": "squawk-chirp-live-snapshot", "version": 1, "model": "Kenwood_TM-D710", "memories": []}).encode()
+        msg, _ = self.s.call("decode", {"model": self.MODEL, "imageB64": b64(bad)})
+        self.assertEqual(msg["error"]["code"], "INVALID_IMAGE", "snapshot from another model is refused")
+
+
+
+INVENTORY = HERE.parent.parent / "docs" / "compatibility" / "chirp-inventory-86e9d31.json"
+
+
+@unittest.skipUnless(HAVE_SETUP and INVENTORY.is_file(), SKIP_MSG)
+class LiveDriversOfflineSweep(unittest.TestCase):
+    """Every CHIRP live-mode driver: synthetic one-memory snapshot -> decode -> verified
+    rename -> CHIRP CSV export. Proves Squawk's offline live path for each driver's
+    features/validation; NOT its serial protocol (only TM-V71 is emulated)."""
+
+    def test_every_live_driver(self):
+        models = [m["id"] for m in json.loads(INVENTORY.read_text())["models"] if m["kind"] == "live"]
+        self.assertEqual(len(models), 36)
+        s = Session()
+        results, problems = {}, []
+        try:
+            for model in models:
+                feats = s.ok("capabilities", {"model": model})[0]["features"]
+                lo = feats["memoryBounds"][0]
+                bands = feats["validBands"] or [[144000000, 148000000]]
+                freq = next((f for f in (146500000, 446000000, 14200000) if any(a <= f <= b for a, b in bands)),
+                            -(-bands[0][0] // 25000) * 25000)
+                mode = "FM" if "FM" in feats["validModes"] else feats["validModes"][0]
+                view = {"number": lo, "empty": False, "freqHz": freq, "duplex": "", "offsetHz": 0, "name": "SQK",
+                        "mode": mode, "tmode": "", "rtone": 88.5, "ctone": 88.5, "dtcs": 23, "rxDtcs": 23,
+                        "dtcsPolarity": "NN", "crossMode": "Tone->Tone", "power": None, "skip": "", "tuningStep": 0.0,
+                        "extra": {}}
+                snap = b64(b"SQKLIVE1\n" + json.dumps({"format": "squawk-chirp-live-snapshot", "version": 1, "model": model,
+                                                      "memories": [view]}).encode())
+                row = {}
+                msg, _ = s.call("decode", {"model": model, "imageB64": snap})
+                if not msg["ok"]:
+                    problems.append((model, "decode", msg["error"])); continue
+                chans, unmapped = msg["result"]["profile"]["channels"], msg["result"]["unmapped"]
+                row["decoded"] = "channel" if chans else ("unmapped: " + unmapped[0]["reason"] if unmapped else "empty")
+                if chans:
+                    ch = dict(chans[0], name="SQK2")
+                    msg, _ = s.call("encode", {"model": model, "imageB64": snap, "set": [ch], "erase": []})
+                    if not msg["ok"]:
+                        problems.append((model, "encode", msg["error"])); continue
+                    errs = [m["text"] for m in msg["result"]["messages"] if m["level"] == "error"]
+                    row["rename"] = "ok" if not errs else "blocked: " + errs[0][:60]
+                msg, _ = s.call("export_image", {"model": model, "imageB64": snap})
+                if not msg["ok"]:
+                    problems.append((model, "export", msg["error"])); continue
+                csv, _ = s.call("decode", {"model": "Generic_CSV", "imageB64": msg["result"]["imageB64"]})
+                row["csvExport"] = "ok" if csv["ok"] else "csv-unreadable: " + csv["error"]["code"]
+                results[model] = row
+        finally:
+            s.close()
+        out = os.environ.get("SQUAWK_LIVE_OUT")
+        if out:
+            with open(out, "w") as fh:
+                json.dump({"results": results, "problems": problems}, fh, indent=1)
+        self.assertEqual(problems, [], "worker errors on live drivers")
+        self.assertTrue(all(r.get("csvExport") == "ok" for r in results.values()), results)
+
+
 if __name__ == "__main__":
     unittest.main()
+

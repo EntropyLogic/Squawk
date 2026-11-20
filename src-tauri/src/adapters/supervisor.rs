@@ -37,7 +37,11 @@ pub struct WorkerSpec {
 pub struct Limits {
     pub hello_timeout: Duration,
     pub call_timeout: Duration,
+    /// Inactivity timeout for reads: the deadline is extended by every progress event,
+    /// because live-mode radios legitimately take minutes (≈0.1 s per memory).
     pub read_timeout: Duration,
+    /// Absolute cap on a read, however much progress it reports.
+    pub read_hard_cap: Duration,
     pub cancel_grace: Duration,
     pub line_bytes: usize,
     pub image_line_bytes: usize,
@@ -49,7 +53,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Limits {
-            hello_timeout: Duration::from_secs(5), call_timeout: Duration::from_secs(10), read_timeout: Duration::from_secs(120),
+            hello_timeout: Duration::from_secs(5), call_timeout: Duration::from_secs(10), read_timeout: Duration::from_secs(60), read_hard_cap: Duration::from_secs(30 * 60),
             cancel_grace: Duration::from_millis(750), line_bytes: 256 * 1024, image_line_bytes: 32 * 1024 * 1024,
             max_events: 100_000, stderr_tail_bytes: 64 * 1024, max_image_bytes: 16 * 1024 * 1024,
         }
@@ -179,7 +183,10 @@ impl Worker {
             _ => self.limits.line_bytes,
         };
         self.send(&id, method, &params).await?;
-        let deadline = Instant::now() + timeout;
+        let started = Instant::now();
+        let mut deadline = started + timeout;
+        // Reads time out on inactivity: each progress event extends the deadline, up to a hard cap.
+        let hard_cap = if method == Method::ReadImage { started + self.limits.read_hard_cap } else { deadline };
         let mut events = 0usize;
         let mut cancel_sent: Option<Instant> = None;
         loop {
@@ -223,7 +230,12 @@ impl Worker {
                 events += 1;
                 if events > self.limits.max_events { return self.fail(AdapterError::new(ErrorCode::ProtocolError, "too many events")).await; }
                 match parse_event(&kind, msg.data) {
-                    Some(ev) => { if cancel_sent.is_none() { on_event(ev); } }
+                    Some(ev) => {
+                        if method == Method::ReadImage && matches!(ev, AdapterEvent::Progress { .. }) {
+                            deadline = (Instant::now() + timeout).min(hard_cap);
+                        }
+                        if cancel_sent.is_none() { on_event(ev); }
+                    }
                     None => return self.fail(AdapterError::new(ErrorCode::ProtocolError, "malformed event")).await,
                 }
                 continue;

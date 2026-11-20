@@ -1,0 +1,5756 @@
+{
+ "chirpPin": "86e9d31cd34f2caaf2a63e064810e2a9e52b1645",
+ "generatedBy": "adapters/chirp/tools/inventory.py",
+ "models": [
+  {
+   "id": "AOR_AR8200",
+   "vendor": "AOR",
+   "model": "AR8200",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "ARRL_Travel_Plus",
+   "vendor": "ARRL",
+   "model": "Travel Plus",
+   "variant": "",
+   "kind": "other",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Abbree_AR-518",
+   "vendor": "Abbree",
+   "model": "AR-518",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Abbree_AR-63",
+   "vendor": "Abbree",
+   "model": "AR-63",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Abbree_AR-730",
+   "vendor": "Abbree",
+   "model": "AR-730",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Abbree_AR-869",
+   "vendor": "Abbree",
+   "model": "AR-869",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Radtel_RT-490"
+  },
+  {
+   "id": "Abbree_AR-F5",
+   "vendor": "Abbree",
+   "model": "AR-F5",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Alinco_DJ-G7EG",
+   "vendor": "Alinco",
+   "model": "DJ-G7EG",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Alinco_DJ-G7T",
+   "vendor": "Alinco",
+   "model": "DJ-G7T",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Alinco_DJ-G7EG"
+  },
+  {
+   "id": "Alinco_DJ175",
+   "vendor": "Alinco",
+   "model": "DJ175",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Alinco_DJ596",
+   "vendor": "Alinco",
+   "model": "DJ596",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Alinco_DR03T",
+   "vendor": "Alinco",
+   "model": "DR03T",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Alinco_DJ596"
+  },
+  {
+   "id": "Alinco_DR06T",
+   "vendor": "Alinco",
+   "model": "DR06T",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Alinco_DJ596"
+  },
+  {
+   "id": "Alinco_DR135T",
+   "vendor": "Alinco",
+   "model": "DR135T",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Alinco_DJ596"
+  },
+  {
+   "id": "Alinco_DR235T",
+   "vendor": "Alinco",
+   "model": "DR235T",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Alinco_DR435T",
+   "vendor": "Alinco",
+   "model": "DR435T",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Alinco_DJ596"
+  },
+  {
+   "id": "Alinco_DR735T",
+   "vendor": "Alinco",
+   "model": "DR735T",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "AnyTone_5888UV",
+   "vendor": "AnyTone",
+   "model": "5888UV",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "AnyTone_5888UVIII",
+   "vendor": "AnyTone",
+   "model": "5888UVIII",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "AnyTone_778UV",
+   "vendor": "AnyTone",
+   "model": "778UV",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "AnyTone_778UV_VOX",
+   "vendor": "AnyTone",
+   "model": "778UV VOX",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "AnyTone_778UV"
+  },
+  {
+   "id": "AnyTone_779UV",
+   "vendor": "AnyTone",
+   "model": "779UV",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Retevis_RA25"
+  },
+  {
+   "id": "AnyTone_OBLTR-8R",
+   "vendor": "AnyTone",
+   "model": "OBLTR-8R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "AnyTone_TERMN-8R",
+   "vendor": "AnyTone",
+   "model": "TERMN-8R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Anysecu_AC-580",
+   "vendor": "Anysecu",
+   "model": "AC-580",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "SenhaiX_8800"
+  },
+  {
+   "id": "Anysecu_UV-A37",
+   "vendor": "Anysecu",
+   "model": "UV-A37",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Anysecu_WP-9900",
+   "vendor": "Anysecu",
+   "model": "WP-9900",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_FRS-A1",
+   "vendor": "BTECH",
+   "model": "FRS-A1",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_FRS-B1",
+   "vendor": "BTECH",
+   "model": "FRS-B1",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_GMRS-20V2",
+   "vendor": "BTECH",
+   "model": "GMRS-20V2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_GMRS-50V2",
+   "vendor": "BTECH",
+   "model": "GMRS-50V2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_GMRS-50X1",
+   "vendor": "BTECH",
+   "model": "GMRS-50X1",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_GMRS-V1",
+   "vendor": "BTECH",
+   "model": "GMRS-V1",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_GMRS-V2",
+   "vendor": "BTECH",
+   "model": "GMRS-V2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_MURS-V1",
+   "vendor": "BTECH",
+   "model": "MURS-V1",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_MURS-V2",
+   "vendor": "BTECH",
+   "model": "MURS-V2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_UV-2501",
+   "vendor": "BTECH",
+   "model": "UV-2501",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Anysecu_WP-9900"
+  },
+  {
+   "id": "BTECH_UV-2501+220",
+   "vendor": "BTECH",
+   "model": "UV-2501+220",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_UV-25X2",
+   "vendor": "BTECH",
+   "model": "UV-25X2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_UV-25X2_G2",
+   "vendor": "BTECH",
+   "model": "UV-25X2_G2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_UV-25X4",
+   "vendor": "BTECH",
+   "model": "UV-25X4",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_UV-25X4_G2",
+   "vendor": "BTECH",
+   "model": "UV-25X4_G2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_UV-5001",
+   "vendor": "BTECH",
+   "model": "UV-5001",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_UV-50X2",
+   "vendor": "BTECH",
+   "model": "UV-50X2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_UV-50X2_G2",
+   "vendor": "BTECH",
+   "model": "UV-50X2_G2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_UV-50X3",
+   "vendor": "BTECH",
+   "model": "UV-50X3",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_UV-5X3",
+   "vendor": "BTECH",
+   "model": "UV-5X3",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "BTECH_UV-PRO",
+   "vendor": "BTECH",
+   "model": "UV-PRO",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Bajeton_BJ7800",
+   "vendor": "Bajeton",
+   "model": "BJ7800",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_5RM",
+   "vendor": "Baofeng",
+   "model": "5RM",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_5RX",
+   "vendor": "Baofeng",
+   "model": "5RX",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_BF-1901",
+   "vendor": "Baofeng",
+   "model": "BF-1901",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_BF-888"
+  },
+  {
+   "id": "Baofeng_BF-1904",
+   "vendor": "Baofeng",
+   "model": "BF-1904",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_BF-1909",
+   "vendor": "Baofeng",
+   "model": "BF-1909",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_BF-888",
+   "vendor": "Baofeng",
+   "model": "BF-888",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_BF-A58",
+   "vendor": "Baofeng",
+   "model": "BF-A58",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_5RX"
+  },
+  {
+   "id": "Baofeng_BF-A58S",
+   "vendor": "Baofeng",
+   "model": "BF-A58S",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_BF-F8HP",
+   "vendor": "Baofeng",
+   "model": "BF-F8HP",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_F-11"
+  },
+  {
+   "id": "Baofeng_BF-F8HP-PRO",
+   "vendor": "Baofeng",
+   "model": "BF-F8HP-PRO",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_BF-M4",
+   "vendor": "Baofeng",
+   "model": "BF-M4",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_BF-888"
+  },
+  {
+   "id": "Baofeng_BF-T1",
+   "vendor": "Baofeng",
+   "model": "BF-T1",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_BF-T20",
+   "vendor": "Baofeng",
+   "model": "BF-T20",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_BF-T20D",
+   "vendor": "Baofeng",
+   "model": "BF-T20D",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_BF-V12D"
+  },
+  {
+   "id": "Baofeng_BF-T20FRS",
+   "vendor": "Baofeng",
+   "model": "BF-T20FRS",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_BF-T8",
+   "vendor": "Baofeng",
+   "model": "BF-T8",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_BF-V12D",
+   "vendor": "Baofeng",
+   "model": "BF-V12D",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_BF-V8A",
+   "vendor": "Baofeng",
+   "model": "BF-V8A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Radtel_T18"
+  },
+  {
+   "id": "Baofeng_DM-32UV",
+   "vendor": "Baofeng",
+   "model": "DM-32UV",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_F-11",
+   "vendor": "Baofeng",
+   "model": "F-11",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_GM-15Pro",
+   "vendor": "Baofeng",
+   "model": "GM-15Pro",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Radioddity_GM-30"
+  },
+  {
+   "id": "Baofeng_GM-21",
+   "vendor": "Baofeng",
+   "model": "GM-21",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_GM-5RH",
+   "vendor": "Baofeng",
+   "model": "GM-5RH",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_GT-3WP",
+   "vendor": "Baofeng",
+   "model": "GT-3WP",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_5RX"
+  },
+  {
+   "id": "Baofeng_GT-5R",
+   "vendor": "Baofeng",
+   "model": "GT-5R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_F-11"
+  },
+  {
+   "id": "Baofeng_K5-Plus",
+   "vendor": "Baofeng",
+   "model": "K5-Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_5RM"
+  },
+  {
+   "id": "Baofeng_K6",
+   "vendor": "Baofeng",
+   "model": "K6",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_MP31",
+   "vendor": "Baofeng",
+   "model": "MP31",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_UV-13Pro",
+   "vendor": "Baofeng",
+   "model": "UV-13Pro",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_UV-17",
+   "vendor": "Baofeng",
+   "model": "UV-17",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_UV-17Pro",
+   "vendor": "Baofeng",
+   "model": "UV-17Pro",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_UV-17ProGPS",
+   "vendor": "Baofeng",
+   "model": "UV-17ProGPS",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_UV-17R-Plus",
+   "vendor": "Baofeng",
+   "model": "UV-17R-Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_UV-17Pro"
+  },
+  {
+   "id": "Baofeng_UV-21ProGPS",
+   "vendor": "Baofeng",
+   "model": "UV-21ProGPS",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_UV-17ProGPS"
+  },
+  {
+   "id": "Baofeng_UV-21ProV2",
+   "vendor": "Baofeng",
+   "model": "UV-21ProV2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_UV-17Pro"
+  },
+  {
+   "id": "Baofeng_UV-25",
+   "vendor": "Baofeng",
+   "model": "UV-25",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_UV-17Pro"
+  },
+  {
+   "id": "Baofeng_UV-28Plus",
+   "vendor": "Baofeng",
+   "model": "UV-28Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_UV-32",
+   "vendor": "Baofeng",
+   "model": "UV-32",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_UV-17ProGPS"
+  },
+  {
+   "id": "Baofeng_UV-3R",
+   "vendor": "Baofeng",
+   "model": "UV-3R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_UV-5G_Mini",
+   "vendor": "Baofeng",
+   "model": "UV-5G Mini",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_UV-5G_Pro",
+   "vendor": "Baofeng",
+   "model": "UV-5G Pro",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_UV-5R",
+   "vendor": "Baofeng",
+   "model": "UV-5R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_UV-5RH",
+   "vendor": "Baofeng",
+   "model": "UV-5RH",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_UV-17Pro"
+  },
+  {
+   "id": "Baofeng_UV-5RM_Plus",
+   "vendor": "Baofeng",
+   "model": "UV-5RM Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_UV-5R_Mini",
+   "vendor": "Baofeng",
+   "model": "UV-5R Mini",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_UV-6",
+   "vendor": "Baofeng",
+   "model": "UV-6",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_F-11"
+  },
+  {
+   "id": "Baofeng_UV-6R",
+   "vendor": "Baofeng",
+   "model": "UV-6R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_UV-82",
+   "vendor": "Baofeng",
+   "model": "UV-82",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_F-11"
+  },
+  {
+   "id": "Baofeng_UV-82HP",
+   "vendor": "Baofeng",
+   "model": "UV-82HP",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_F-11"
+  },
+  {
+   "id": "Baofeng_UV-82WP",
+   "vendor": "Baofeng",
+   "model": "UV-82WP",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_5RX"
+  },
+  {
+   "id": "Baofeng_UV-9G",
+   "vendor": "Baofeng",
+   "model": "UV-9G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_UV-9R",
+   "vendor": "Baofeng",
+   "model": "UV-9R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_5RX"
+  },
+  {
+   "id": "Baofeng_UV-B5",
+   "vendor": "Baofeng",
+   "model": "UV-B5",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_UV-S9X3",
+   "vendor": "Baofeng",
+   "model": "UV-S9X3",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_W31D",
+   "vendor": "Baofeng",
+   "model": "W31D",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baofeng_W31E",
+   "vendor": "Baofeng",
+   "model": "W31E",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baojie_BJ-218",
+   "vendor": "Baojie",
+   "model": "BJ-218",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "LUITON_LT-725UV"
+  },
+  {
+   "id": "Baojie_BJ-318",
+   "vendor": "Baojie",
+   "model": "BJ-318",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "LUITON_LT-725UV"
+  },
+  {
+   "id": "Baojie_BJ-9900",
+   "vendor": "Baojie",
+   "model": "BJ-9900",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Baojie_BJ-UV55",
+   "vendor": "Baojie",
+   "model": "BJ-UV55",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Boblov_X3Plus",
+   "vendor": "Boblov",
+   "model": "X3Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Boristone_8RS",
+   "vendor": "Boristone",
+   "model": "8RS",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Radtel_RT-490"
+  },
+  {
+   "id": "Boristone_BR-3",
+   "vendor": "Boristone",
+   "model": "BR-3",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "CRT_Micron_UV",
+   "vendor": "CRT",
+   "model": "Micron UV",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "CRT_Micron_UV_V2",
+   "vendor": "CRT",
+   "model": "Micron UV V2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "AnyTone_778UV"
+  },
+  {
+   "id": "Cignus_XTR-5",
+   "vendor": "Cignus",
+   "model": "XTR-5",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "SenhaiX_8800"
+  },
+  {
+   "id": "Commander_KG-UV",
+   "vendor": "Commander",
+   "model": "KG-UV",
+   "variant": "",
+   "kind": "other",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Explorer_QRZ-1",
+   "vendor": "Explorer",
+   "model": "QRZ-1",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Feidaxin_FD-150A",
+   "vendor": "Feidaxin",
+   "model": "FD-150A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Feidaxin_FD-268A"
+  },
+  {
+   "id": "Feidaxin_FD-160A",
+   "vendor": "Feidaxin",
+   "model": "FD-160A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Feidaxin_FD-268A"
+  },
+  {
+   "id": "Feidaxin_FD-268A",
+   "vendor": "Feidaxin",
+   "model": "FD-268A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Feidaxin_FD-268B",
+   "vendor": "Feidaxin",
+   "model": "FD-268B",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Feidaxin_FD-288A",
+   "vendor": "Feidaxin",
+   "model": "FD-288A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Feidaxin_FD-268A"
+  },
+  {
+   "id": "Feidaxin_FD-288B",
+   "vendor": "Feidaxin",
+   "model": "FD-288B",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Feidaxin_FD-450A",
+   "vendor": "Feidaxin",
+   "model": "FD-450A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Feidaxin_FD-268A"
+  },
+  {
+   "id": "Feidaxin_FD-460A",
+   "vendor": "Feidaxin",
+   "model": "FD-460A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Feidaxin_FD-268A"
+  },
+  {
+   "id": "Feidaxin_FD-460UH",
+   "vendor": "Feidaxin",
+   "model": "FD-460UH",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Feidaxin_FD-268A"
+  },
+  {
+   "id": "Generic_CSV",
+   "vendor": "Generic",
+   "model": "CSV",
+   "variant": "",
+   "kind": "other",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "HamGeek_HG-590",
+   "vendor": "HamGeek",
+   "model": "HG-590",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Radtel_RT-490"
+  },
+  {
+   "id": "Hiroyasu_HI-8811",
+   "vendor": "Hiroyasu",
+   "model": "HI-8811",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "HobbyPCB_RS-UV3",
+   "vendor": "HobbyPCB",
+   "model": "RS-UV3",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-208H",
+   "vendor": "Icom",
+   "model": "IC-208H",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-2100H",
+   "vendor": "Icom",
+   "model": "IC-2100H",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-2200H",
+   "vendor": "Icom",
+   "model": "IC-2200H",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-2300H",
+   "vendor": "Icom",
+   "model": "IC-2300H",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-2720H",
+   "vendor": "Icom",
+   "model": "IC-2720H",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-2730A",
+   "vendor": "Icom",
+   "model": "IC-2730A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-2730E",
+   "vendor": "Icom",
+   "model": "IC-2730E",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-2820H",
+   "vendor": "Icom",
+   "model": "IC-2820H",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-7000",
+   "vendor": "Icom",
+   "model": "IC-7000",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-7100",
+   "vendor": "Icom",
+   "model": "IC-7100",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-7200",
+   "vendor": "Icom",
+   "model": "IC-7200",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-7300",
+   "vendor": "Icom",
+   "model": "IC-7300",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-7400",
+   "vendor": "Icom",
+   "model": "IC-7400",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-7410",
+   "vendor": "Icom",
+   "model": "IC-7410",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-746",
+   "vendor": "Icom",
+   "model": "IC-746",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-7610",
+   "vendor": "Icom",
+   "model": "IC-7610",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-910",
+   "vendor": "Icom",
+   "model": "IC-910",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-91_92AD",
+   "vendor": "Icom",
+   "model": "IC-91/92AD",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-9700",
+   "vendor": "Icom",
+   "model": "IC-9700",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-E90",
+   "vendor": "Icom",
+   "model": "IC-E90",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-F621-2",
+   "vendor": "Icom",
+   "model": "IC-F621-2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-M710",
+   "vendor": "Icom",
+   "model": "IC-M710",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-P7",
+   "vendor": "Icom",
+   "model": "IC-P7",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-Q7A",
+   "vendor": "Icom",
+   "model": "IC-Q7A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-T10",
+   "vendor": "Icom",
+   "model": "IC-T10",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-T70",
+   "vendor": "Icom",
+   "model": "IC-T70",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-T7H",
+   "vendor": "Icom",
+   "model": "IC-T7H",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-T8A",
+   "vendor": "Icom",
+   "model": "IC-T8A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-U82",
+   "vendor": "Icom",
+   "model": "IC-U82",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-V80",
+   "vendor": "Icom",
+   "model": "IC-V80",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-V82",
+   "vendor": "Icom",
+   "model": "IC-V82",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-V86",
+   "vendor": "Icom",
+   "model": "IC-V86",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-W32A",
+   "vendor": "Icom",
+   "model": "IC-W32A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_IC-W32E",
+   "vendor": "Icom",
+   "model": "IC-W32E",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_ID-31A",
+   "vendor": "Icom",
+   "model": "ID-31A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_ID-4100",
+   "vendor": "Icom",
+   "model": "ID-4100",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_ID-51",
+   "vendor": "Icom",
+   "model": "ID-51",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_ID-5100",
+   "vendor": "Icom",
+   "model": "ID-5100",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_ID-51_Plus",
+   "vendor": "Icom",
+   "model": "ID-51 Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_ID-51_Plus2",
+   "vendor": "Icom",
+   "model": "ID-51 Plus2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_ID-800H_v2",
+   "vendor": "Icom",
+   "model": "ID-800H",
+   "variant": "v2",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_ID-80H",
+   "vendor": "Icom",
+   "model": "ID-80H",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Icom_ID-880H",
+   "vendor": "Icom",
+   "model": "ID-880H",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Intek_HR-2040",
+   "vendor": "Intek",
+   "model": "HR-2040",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "AnyTone_5888UV"
+  },
+  {
+   "id": "Intek_KT-980HP",
+   "vendor": "Intek",
+   "model": "KT-980HP",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_F-11"
+  },
+  {
+   "id": "JJCC_JC-8629",
+   "vendor": "JJCC",
+   "model": "JC-8629",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Radtel_RT-490"
+  },
+  {
+   "id": "Jetstream_JT220M",
+   "vendor": "Jetstream",
+   "model": "JT220M",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Jetstream_JT270M",
+   "vendor": "Jetstream",
+   "model": "JT270M",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Jetstream_JT270MH",
+   "vendor": "Jetstream",
+   "model": "JT270MH",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Jianpai_8800_Plus",
+   "vendor": "Jianpai",
+   "model": "8800_Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Radtel_RT-490"
+  },
+  {
+   "id": "KSUN_M6",
+   "vendor": "KSUN",
+   "model": "M6",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "KYD_IP-620",
+   "vendor": "KYD",
+   "model": "IP-620",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "KYD_NC-630A",
+   "vendor": "KYD",
+   "model": "NC-630A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_HMK",
+   "vendor": "Kenwood",
+   "model": "HMK",
+   "variant": "",
+   "kind": "other",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_ITM",
+   "vendor": "Kenwood",
+   "model": "ITM",
+   "variant": "",
+   "kind": "other",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_NX-800",
+   "vendor": "Kenwood",
+   "model": "NX-800",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TH-D7",
+   "vendor": "Kenwood",
+   "model": "TH-D7",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TH-D72_clone_mode",
+   "vendor": "Kenwood",
+   "model": "TH-D72 (clone mode)",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TH-D72_live_mode",
+   "vendor": "Kenwood",
+   "model": "TH-D72 (live mode)",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TH-D74_clone_mode",
+   "vendor": "Kenwood",
+   "model": "TH-D74 (clone mode)",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TH-D74_live_mode",
+   "vendor": "Kenwood",
+   "model": "TH-D74 (live mode)",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TH-D75",
+   "vendor": "Kenwood",
+   "model": "TH-D75",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TH-D7G",
+   "vendor": "Kenwood",
+   "model": "TH-D7G",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TH-F6",
+   "vendor": "Kenwood",
+   "model": "TH-F6",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TH-F7",
+   "vendor": "Kenwood",
+   "model": "TH-F7",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TH-G71",
+   "vendor": "Kenwood",
+   "model": "TH-G71",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TH-K2",
+   "vendor": "Kenwood",
+   "model": "TH-K2",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TH-K20",
+   "vendor": "Kenwood",
+   "model": "TH-K20",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-2140K",
+   "vendor": "Kenwood",
+   "model": "TK-2140K",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Kenwood_TK-3140K"
+  },
+  {
+   "id": "Kenwood_TK-2180",
+   "vendor": "Kenwood",
+   "model": "TK-2180",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Kenwood_TK-3180K2"
+  },
+  {
+   "id": "Kenwood_TK-260",
+   "vendor": "Kenwood",
+   "model": "TK-260",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-278"
+  },
+  {
+   "id": "Kenwood_TK-260G",
+   "vendor": "Kenwood",
+   "model": "TK-260G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-272G"
+  },
+  {
+   "id": "Kenwood_TK-270",
+   "vendor": "Kenwood",
+   "model": "TK-270",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-278"
+  },
+  {
+   "id": "Kenwood_TK-270G",
+   "vendor": "Kenwood",
+   "model": "TK-270G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-272G"
+  },
+  {
+   "id": "Kenwood_TK-272",
+   "vendor": "Kenwood",
+   "model": "TK-272",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-278"
+  },
+  {
+   "id": "Kenwood_TK-272G",
+   "vendor": "Kenwood",
+   "model": "TK-272G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-278",
+   "vendor": "Kenwood",
+   "model": "TK-278",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-278G",
+   "vendor": "Kenwood",
+   "model": "TK-278G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-272G"
+  },
+  {
+   "id": "Kenwood_TK-280",
+   "vendor": "Kenwood",
+   "model": "TK-280",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-3140K",
+   "vendor": "Kenwood",
+   "model": "TK-3140K",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-3140K2",
+   "vendor": "Kenwood",
+   "model": "TK-3140K2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Kenwood_TK-3140K"
+  },
+  {
+   "id": "Kenwood_TK-3140K3",
+   "vendor": "Kenwood",
+   "model": "TK-3140K3",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Kenwood_TK-3140K"
+  },
+  {
+   "id": "Kenwood_TK-3180E",
+   "vendor": "Kenwood",
+   "model": "TK-3180E",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Kenwood_TK-3180K2"
+  },
+  {
+   "id": "Kenwood_TK-3180K",
+   "vendor": "Kenwood",
+   "model": "TK-3180K",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Kenwood_TK-3180K2"
+  },
+  {
+   "id": "Kenwood_TK-3180K2",
+   "vendor": "Kenwood",
+   "model": "TK-3180K2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-360",
+   "vendor": "Kenwood",
+   "model": "TK-360",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-278"
+  },
+  {
+   "id": "Kenwood_TK-360G",
+   "vendor": "Kenwood",
+   "model": "TK-360G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-272G"
+  },
+  {
+   "id": "Kenwood_TK-370",
+   "vendor": "Kenwood",
+   "model": "TK-370",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-278"
+  },
+  {
+   "id": "Kenwood_TK-370G",
+   "vendor": "Kenwood",
+   "model": "TK-370G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-272G"
+  },
+  {
+   "id": "Kenwood_TK-372",
+   "vendor": "Kenwood",
+   "model": "TK-372",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-278"
+  },
+  {
+   "id": "Kenwood_TK-372G",
+   "vendor": "Kenwood",
+   "model": "TK-372G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-272G"
+  },
+  {
+   "id": "Kenwood_TK-378",
+   "vendor": "Kenwood",
+   "model": "TK-378",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-278"
+  },
+  {
+   "id": "Kenwood_TK-378G",
+   "vendor": "Kenwood",
+   "model": "TK-378G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-272G"
+  },
+  {
+   "id": "Kenwood_TK-380",
+   "vendor": "Kenwood",
+   "model": "TK-380",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Kenwood_TK-280"
+  },
+  {
+   "id": "Kenwood_TK-388G",
+   "vendor": "Kenwood",
+   "model": "TK-388G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-272G"
+  },
+  {
+   "id": "Kenwood_TK-481",
+   "vendor": "Kenwood",
+   "model": "TK-481",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-690",
+   "vendor": "Kenwood",
+   "model": "TK-690",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-890"
+  },
+  {
+   "id": "Kenwood_TK-7102",
+   "vendor": "Kenwood",
+   "model": "TK-7102",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-8102"
+  },
+  {
+   "id": "Kenwood_TK-7108",
+   "vendor": "Kenwood",
+   "model": "TK-7108",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-8102"
+  },
+  {
+   "id": "Kenwood_TK-7160K",
+   "vendor": "Kenwood",
+   "model": "TK-7160K",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-7160M",
+   "vendor": "Kenwood",
+   "model": "TK-7160M",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Kenwood_TK-7160K"
+  },
+  {
+   "id": "Kenwood_TK-7162",
+   "vendor": "Kenwood",
+   "model": "TK-7162",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-7180",
+   "vendor": "Kenwood",
+   "model": "TK-7180",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Kenwood_TK-3180K2"
+  },
+  {
+   "id": "Kenwood_TK-7180E",
+   "vendor": "Kenwood",
+   "model": "TK-7180E",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Kenwood_TK-3180K2"
+  },
+  {
+   "id": "Kenwood_TK-760",
+   "vendor": "Kenwood",
+   "model": "TK-760",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-760G",
+   "vendor": "Kenwood",
+   "model": "TK-760G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-762",
+   "vendor": "Kenwood",
+   "model": "TK-762",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-762G",
+   "vendor": "Kenwood",
+   "model": "TK-762G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-272G"
+  },
+  {
+   "id": "Kenwood_TK-768",
+   "vendor": "Kenwood",
+   "model": "TK-768",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-768G",
+   "vendor": "Kenwood",
+   "model": "TK-768G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-272G"
+  },
+  {
+   "id": "Kenwood_TK-780",
+   "vendor": "Kenwood",
+   "model": "TK-780",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Kenwood_TK-280"
+  },
+  {
+   "id": "Kenwood_TK-790",
+   "vendor": "Kenwood",
+   "model": "TK-790",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-890"
+  },
+  {
+   "id": "Kenwood_TK-8102",
+   "vendor": "Kenwood",
+   "model": "TK-8102",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-8108",
+   "vendor": "Kenwood",
+   "model": "TK-8108",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-8102"
+  },
+  {
+   "id": "Kenwood_TK-8160K",
+   "vendor": "Kenwood",
+   "model": "TK-8160K",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Kenwood_TK-7160K"
+  },
+  {
+   "id": "Kenwood_TK-8160M",
+   "vendor": "Kenwood",
+   "model": "TK-8160M",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Kenwood_TK-7160K"
+  },
+  {
+   "id": "Kenwood_TK-8180",
+   "vendor": "Kenwood",
+   "model": "TK-8180",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-8180E",
+   "vendor": "Kenwood",
+   "model": "TK-8180E",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Kenwood_TK-3180K2"
+  },
+  {
+   "id": "Kenwood_TK-860",
+   "vendor": "Kenwood",
+   "model": "TK-860",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-860G",
+   "vendor": "Kenwood",
+   "model": "TK-860G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-272G"
+  },
+  {
+   "id": "Kenwood_TK-862",
+   "vendor": "Kenwood",
+   "model": "TK-862",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-862G",
+   "vendor": "Kenwood",
+   "model": "TK-862G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-272G"
+  },
+  {
+   "id": "Kenwood_TK-868",
+   "vendor": "Kenwood",
+   "model": "TK-868",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-868G",
+   "vendor": "Kenwood",
+   "model": "TK-868G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Kenwood_TK-272G"
+  },
+  {
+   "id": "Kenwood_TK-880",
+   "vendor": "Kenwood",
+   "model": "TK-880",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-890",
+   "vendor": "Kenwood",
+   "model": "TK-890",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TK-981",
+   "vendor": "Kenwood",
+   "model": "TK-981",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TM-271",
+   "vendor": "Kenwood",
+   "model": "TM-271",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TM-281",
+   "vendor": "Kenwood",
+   "model": "TM-281",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TM-471",
+   "vendor": "Kenwood",
+   "model": "TM-471",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TM-D700",
+   "vendor": "Kenwood",
+   "model": "TM-D700",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TM-D710",
+   "vendor": "Kenwood",
+   "model": "TM-D710",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TM-D710G",
+   "vendor": "Kenwood",
+   "model": "TM-D710G",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TM-D710G_CloneMode",
+   "vendor": "Kenwood",
+   "model": "TM-D710G_CloneMode",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TM-D710_CloneMode",
+   "vendor": "Kenwood",
+   "model": "TM-D710_CloneMode",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TM-D750",
+   "vendor": "Kenwood",
+   "model": "TM-D750",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TM-G707",
+   "vendor": "Kenwood",
+   "model": "TM-G707",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TM-V7",
+   "vendor": "Kenwood",
+   "model": "TM-V7",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TM-V71",
+   "vendor": "Kenwood",
+   "model": "TM-V71",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TS-2000",
+   "vendor": "Kenwood",
+   "model": "TS-2000",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TS-480_CloneMode",
+   "vendor": "Kenwood",
+   "model": "TS-480_CloneMode",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TS-480_LiveMode",
+   "vendor": "Kenwood",
+   "model": "TS-480_LiveMode",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TS-590SG_CloneMode",
+   "vendor": "Kenwood",
+   "model": "TS-590SG_CloneMode",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TS-590S_CloneMode",
+   "vendor": "Kenwood",
+   "model": "TS-590S_CloneMode",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TS-590S_SG_LiveMode",
+   "vendor": "Kenwood",
+   "model": "TS-590S/SG_LiveMode",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TS-790E",
+   "vendor": "Kenwood",
+   "model": "TS-790E",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Kenwood_TS-850",
+   "vendor": "Kenwood",
+   "model": "TS-850",
+   "variant": "",
+   "kind": "live",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "LUITON_LT-316",
+   "vendor": "LUITON",
+   "model": "LT-316",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Retevis_RT22"
+  },
+  {
+   "id": "LUITON_LT-580_UHF",
+   "vendor": "LUITON",
+   "model": "LT-580_UHF",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "LUITON_LT-580_VHF",
+   "vendor": "LUITON",
+   "model": "LT-580_VHF",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "LUITON_LT-588UV",
+   "vendor": "LUITON",
+   "model": "LT-588UV",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Anysecu_WP-9900"
+  },
+  {
+   "id": "LUITON_LT-725UV",
+   "vendor": "LUITON",
+   "model": "LT-725UV",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Lanchonlh_HG-UV98",
+   "vendor": "Lanchonlh",
+   "model": "HG-UV98",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Leixen_VV-898",
+   "vendor": "Leixen",
+   "model": "VV-898",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Leixen_VV-898E",
+   "vendor": "Leixen",
+   "model": "VV-898E",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Leixen_VV-898S"
+  },
+  {
+   "id": "Leixen_VV-898E_Dual_Bank",
+   "vendor": "Leixen",
+   "model": "VV-898E",
+   "variant": "Dual Bank",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Jetstream_JT270MH"
+  },
+  {
+   "id": "Leixen_VV-898S",
+   "vendor": "Leixen",
+   "model": "VV-898S",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Leixen_VV-898S_Dual_Bank",
+   "vendor": "Leixen",
+   "model": "VV-898S",
+   "variant": "Dual Bank",
+   "kind": "clone",
+   "subDevices": true,
+   "image": false,
+   "siblingImage": "Jetstream_JT270MH"
+  },
+  {
+   "id": "MMLradio_JC-8629",
+   "vendor": "MMLradio",
+   "model": "JC-8629",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "MTC_UV-5R-3",
+   "vendor": "MTC",
+   "model": "UV-5R-3",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "BTECH_UV-5X3"
+  },
+  {
+   "id": "Maverick_RA-100",
+   "vendor": "Maverick",
+   "model": "RA-100",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_BF-888"
+  },
+  {
+   "id": "Maverick_RA-425",
+   "vendor": "Maverick",
+   "model": "RA-425",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_BF-1904"
+  },
+  {
+   "id": "MaxTalker_MT-5RM",
+   "vendor": "MaxTalker",
+   "model": "MT-5RM",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_5RM"
+  },
+  {
+   "id": "MaxTalker_MT-8S",
+   "vendor": "MaxTalker",
+   "model": "MT-8S",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_BF-888"
+  },
+  {
+   "id": "MaxTalker_P15",
+   "vendor": "MaxTalker",
+   "model": "P15",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_5RM"
+  },
+  {
+   "id": "MaxTalker_TK-6",
+   "vendor": "MaxTalker",
+   "model": "TK-6",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Quansheng_UV-K5"
+  },
+  {
+   "id": "Midland_DBR2500",
+   "vendor": "Midland",
+   "model": "DBR2500",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Polmar_DB-50M",
+   "vendor": "Polmar",
+   "model": "DB-50M",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Powerwerx_DB-750X",
+   "vendor": "Powerwerx",
+   "model": "DB-750X",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "AnyTone_5888UV"
+  },
+  {
+   "id": "Puxing_PX-2R",
+   "vendor": "Puxing",
+   "model": "PX-2R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Puxing_PX-777",
+   "vendor": "Puxing",
+   "model": "PX-777",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Puxing_PX-888K",
+   "vendor": "Puxing",
+   "model": "PX-888K",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Q-MAC_HF-90_v300_or_earlier",
+   "vendor": "Q-MAC",
+   "model": "HF-90",
+   "variant": "v300 or earlier",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Q-MAC_HF-90_v301_or_later",
+   "vendor": "Q-MAC",
+   "model": "HF-90",
+   "variant": "v301 or later",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "QYT_KT-5000",
+   "vendor": "QYT",
+   "model": "KT-5000",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "QYT_KT-8R",
+   "vendor": "QYT",
+   "model": "KT-8R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "QYT_KT-UV980",
+   "vendor": "QYT",
+   "model": "KT-UV980",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Anysecu_WP-9900"
+  },
+  {
+   "id": "QYT_KT-WP12",
+   "vendor": "QYT",
+   "model": "KT-WP12",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "QYT_KT5800",
+   "vendor": "QYT",
+   "model": "KT5800",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Anysecu_WP-9900"
+  },
+  {
+   "id": "QYT_KT7900D",
+   "vendor": "QYT",
+   "model": "KT7900D",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "QYT_KT8900",
+   "vendor": "QYT",
+   "model": "KT8900",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Anysecu_WP-9900"
+  },
+  {
+   "id": "QYT_KT8900D",
+   "vendor": "QYT",
+   "model": "KT8900D",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "QYT_KT8900R",
+   "vendor": "QYT",
+   "model": "KT8900R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Anysecu_WP-9900"
+  },
+  {
+   "id": "QYT_KT980PLUS",
+   "vendor": "QYT",
+   "model": "KT980PLUS",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Anysecu_WP-9900"
+  },
+  {
+   "id": "Quansheng_TG-UV2+",
+   "vendor": "Quansheng",
+   "model": "TG-UV2+",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Quansheng_TK11",
+   "vendor": "Quansheng",
+   "model": "TK11",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Quansheng_UV-K1",
+   "vendor": "Quansheng",
+   "model": "UV-K1",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Quansheng_UV-K5"
+  },
+  {
+   "id": "Quansheng_UV-K5",
+   "vendor": "Quansheng",
+   "model": "UV-K5",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Quansheng_UV-K5_OSFW",
+   "vendor": "Quansheng",
+   "model": "UV-K5",
+   "variant": "OSFW",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Quansheng_UV-K5"
+  },
+  {
+   "id": "Quansheng_UV-K5_egzumer",
+   "vendor": "Quansheng",
+   "model": "UV-K5",
+   "variant": "egzumer",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Quansheng_UV-K5_losehu",
+   "vendor": "Quansheng",
+   "model": "UV-K5",
+   "variant": "losehu",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Quansheng_UV-K5_unsupported",
+   "vendor": "Quansheng",
+   "model": "UV-K5",
+   "variant": "unsupported",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Quansheng_UV-K5"
+  },
+  {
+   "id": "RT_Systems_CSV",
+   "vendor": "RT Systems",
+   "model": "CSV",
+   "variant": "",
+   "kind": "other",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Radioddity_DB20-G",
+   "vendor": "Radioddity",
+   "model": "DB20-G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Retevis_RA25"
+  },
+  {
+   "id": "Radioddity_DB25-G",
+   "vendor": "Radioddity",
+   "model": "DB25-G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Anysecu_WP-9900"
+  },
+  {
+   "id": "Radioddity_DB40-G",
+   "vendor": "Radioddity",
+   "model": "DB40-G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radioddity_GA-2S",
+   "vendor": "Radioddity",
+   "model": "GA-2S",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_BF-888"
+  },
+  {
+   "id": "Radioddity_GA-510",
+   "vendor": "Radioddity",
+   "model": "GA-510",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radioddity_GA-510_V2",
+   "vendor": "Radioddity",
+   "model": "GA-510",
+   "variant": "V2",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radioddity_GM-30",
+   "vendor": "Radioddity",
+   "model": "GM-30",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radioddity_GM-30_Plus",
+   "vendor": "Radioddity",
+   "model": "GM-30 Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radioddity_GM-30_Pro",
+   "vendor": "Radioddity",
+   "model": "GM-30 Pro",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radioddity_GS-10B",
+   "vendor": "Radioddity",
+   "model": "GS-10B",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radioddity_GS-5B",
+   "vendor": "Radioddity",
+   "model": "GS-5B",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radioddity_MU-5",
+   "vendor": "Radioddity",
+   "model": "MU-5",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radioddity_R2",
+   "vendor": "Radioddity",
+   "model": "R2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radioddity_UV-5G",
+   "vendor": "Radioddity",
+   "model": "UV-5G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radioddity_UV-5G_Plus",
+   "vendor": "Radioddity",
+   "model": "UV-5G Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_GM-5RH"
+  },
+  {
+   "id": "Radioddity_UV-5RX3",
+   "vendor": "Radioddity",
+   "model": "UV-5RX3",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_F-11"
+  },
+  {
+   "id": "Radioddity_UV-82X3",
+   "vendor": "Radioddity",
+   "model": "UV-82X3",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_F-11"
+  },
+  {
+   "id": "Radtel_RT-470",
+   "vendor": "Radtel",
+   "model": "RT-470",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radtel_RT-470L",
+   "vendor": "Radtel",
+   "model": "RT-470L",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radtel_RT-470X",
+   "vendor": "Radtel",
+   "model": "RT-470X",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radtel_RT-470X_BT",
+   "vendor": "Radtel",
+   "model": "RT-470X_BT",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radtel_RT-490",
+   "vendor": "Radtel",
+   "model": "RT-490",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radtel_RT-495",
+   "vendor": "Radtel",
+   "model": "RT-495",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radtel_RT-620",
+   "vendor": "Radtel",
+   "model": "RT-620",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radtel_RT-630",
+   "vendor": "Radtel",
+   "model": "RT-630",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radtel_RT-730",
+   "vendor": "Radtel",
+   "model": "RT-730",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radtel_RT-880G",
+   "vendor": "Radtel",
+   "model": "RT-880G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radtel_RT-900",
+   "vendor": "Radtel",
+   "model": "RT-900",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radtel_RT-900_BT",
+   "vendor": "Radtel",
+   "model": "RT-900_BT",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radtel_RT-910",
+   "vendor": "Radtel",
+   "model": "RT-910",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radtel_RT-910_BT",
+   "vendor": "Radtel",
+   "model": "RT-910_BT",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radtel_RT-920",
+   "vendor": "Radtel",
+   "model": "RT-920",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Radtel_T18",
+   "vendor": "Radtel",
+   "model": "T18",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_C2",
+   "vendor": "Retevis",
+   "model": "C2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_H777",
+   "vendor": "Retevis",
+   "model": "H777",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_BF-888"
+  },
+  {
+   "id": "Retevis_H777H_FRS",
+   "vendor": "Retevis",
+   "model": "H777H_FRS",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_H777H_PMR",
+   "vendor": "Retevis",
+   "model": "H777H_PMR",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Retevis_H777H_FRS"
+  },
+  {
+   "id": "Retevis_H777S",
+   "vendor": "Retevis",
+   "model": "H777S",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_H777_Plus",
+   "vendor": "Retevis",
+   "model": "H777 Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_BF-888"
+  },
+  {
+   "id": "Retevis_H777_V4",
+   "vendor": "Retevis",
+   "model": "H777",
+   "variant": "V4",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_HA1G",
+   "vendor": "Retevis",
+   "model": "HA1G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_HA1UV",
+   "vendor": "Retevis",
+   "model": "HA1UV",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_HA2",
+   "vendor": "Retevis",
+   "model": "HA2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_MA1",
+   "vendor": "Retevis",
+   "model": "MA1",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_P2",
+   "vendor": "Retevis",
+   "model": "P2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_P62",
+   "vendor": "Retevis",
+   "model": "P62",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RA25",
+   "vendor": "Retevis",
+   "model": "RA25",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RA685",
+   "vendor": "Retevis",
+   "model": "RA685",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RA79",
+   "vendor": "Retevis",
+   "model": "RA79",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RA85",
+   "vendor": "Retevis",
+   "model": "RA85",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RA86",
+   "vendor": "Retevis",
+   "model": "RA86",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RA87",
+   "vendor": "Retevis",
+   "model": "RA87",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RA89",
+   "vendor": "Retevis",
+   "model": "RA89",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB15",
+   "vendor": "Retevis",
+   "model": "RB15",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB17",
+   "vendor": "Retevis",
+   "model": "RB17",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB17A",
+   "vendor": "Retevis",
+   "model": "RB17A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB17P",
+   "vendor": "Retevis",
+   "model": "RB17P",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB17V",
+   "vendor": "Retevis",
+   "model": "RB17V",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB18",
+   "vendor": "Retevis",
+   "model": "RB18",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB19",
+   "vendor": "Retevis",
+   "model": "RB19",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB19P",
+   "vendor": "Retevis",
+   "model": "RB19P",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB23",
+   "vendor": "Retevis",
+   "model": "RB23",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB26",
+   "vendor": "Retevis",
+   "model": "RB26",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB27",
+   "vendor": "Retevis",
+   "model": "RB27",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB27B",
+   "vendor": "Retevis",
+   "model": "RB27B",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB27V",
+   "vendor": "Retevis",
+   "model": "RB27V",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB28",
+   "vendor": "Retevis",
+   "model": "RB28",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB28B",
+   "vendor": "Retevis",
+   "model": "RB28B",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB29",
+   "vendor": "Retevis",
+   "model": "RB29",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB48",
+   "vendor": "Retevis",
+   "model": "RB48",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB615",
+   "vendor": "Retevis",
+   "model": "RB615",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB617",
+   "vendor": "Retevis",
+   "model": "RB617",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB618",
+   "vendor": "Retevis",
+   "model": "RB618",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB619",
+   "vendor": "Retevis",
+   "model": "RB619",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB626",
+   "vendor": "Retevis",
+   "model": "RB626",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB627B",
+   "vendor": "Retevis",
+   "model": "RB627B",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB628",
+   "vendor": "Retevis",
+   "model": "RB628",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB628B",
+   "vendor": "Retevis",
+   "model": "RB628B",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB629",
+   "vendor": "Retevis",
+   "model": "RB629",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB648",
+   "vendor": "Retevis",
+   "model": "RB648",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB75",
+   "vendor": "Retevis",
+   "model": "RB75",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB85",
+   "vendor": "Retevis",
+   "model": "RB85",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB87",
+   "vendor": "Retevis",
+   "model": "RB87",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RB89",
+   "vendor": "Retevis",
+   "model": "RB89",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT1",
+   "vendor": "Retevis",
+   "model": "RT1",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT15",
+   "vendor": "Retevis",
+   "model": "RT15",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT16",
+   "vendor": "Retevis",
+   "model": "RT16",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT18",
+   "vendor": "Retevis",
+   "model": "RT18",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT19",
+   "vendor": "Retevis",
+   "model": "RT19",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT20",
+   "vendor": "Retevis",
+   "model": "RT20",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT21",
+   "vendor": "Retevis",
+   "model": "RT21",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT21H",
+   "vendor": "Retevis",
+   "model": "RT21H",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT21V",
+   "vendor": "Retevis",
+   "model": "RT21V",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Retevis_RT21"
+  },
+  {
+   "id": "Retevis_RT22",
+   "vendor": "Retevis",
+   "model": "RT22",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT22FRS",
+   "vendor": "Retevis",
+   "model": "RT22FRS",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT22S",
+   "vendor": "Retevis",
+   "model": "RT22S",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT23",
+   "vendor": "Retevis",
+   "model": "RT23",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT24",
+   "vendor": "Retevis",
+   "model": "RT24",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT24V",
+   "vendor": "Retevis",
+   "model": "RT24V",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT26",
+   "vendor": "Retevis",
+   "model": "RT26",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT29_UHF",
+   "vendor": "Retevis",
+   "model": "RT29_UHF",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT29_VHF",
+   "vendor": "Retevis",
+   "model": "RT29_VHF",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT40B",
+   "vendor": "Retevis",
+   "model": "RT40B",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT47",
+   "vendor": "Retevis",
+   "model": "RT47",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT47V",
+   "vendor": "Retevis",
+   "model": "RT47V",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT6",
+   "vendor": "Retevis",
+   "model": "RT6",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Baofeng_5RX"
+  },
+  {
+   "id": "Retevis_RT619",
+   "vendor": "Retevis",
+   "model": "RT619",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT622",
+   "vendor": "Retevis",
+   "model": "RT622",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT647",
+   "vendor": "Retevis",
+   "model": "RT647",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT668",
+   "vendor": "Retevis",
+   "model": "RT668",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT68",
+   "vendor": "Retevis",
+   "model": "RT68",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT76",
+   "vendor": "Retevis",
+   "model": "RT76",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT76P",
+   "vendor": "Retevis",
+   "model": "RT76P",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT85",
+   "vendor": "Retevis",
+   "model": "RT85",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "TYT_TH-UV88"
+  },
+  {
+   "id": "Retevis_RT86",
+   "vendor": "Retevis",
+   "model": "RT86",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT86A",
+   "vendor": "Retevis",
+   "model": "RT86A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT86S",
+   "vendor": "Retevis",
+   "model": "RT86S",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT87",
+   "vendor": "Retevis",
+   "model": "RT87",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT9000D_136-174",
+   "vendor": "Retevis",
+   "model": "RT9000D_136-174",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT9000D_220-260",
+   "vendor": "Retevis",
+   "model": "RT9000D_220-260",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT9000D_400-490",
+   "vendor": "Retevis",
+   "model": "RT9000D_400-490",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT9000D_66-88",
+   "vendor": "Retevis",
+   "model": "RT9000D_66-88",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT95",
+   "vendor": "Retevis",
+   "model": "RT95",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT95_VOX",
+   "vendor": "Retevis",
+   "model": "RT95 VOX",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "AnyTone_778UV"
+  },
+  {
+   "id": "Retevis_RT97S",
+   "vendor": "Retevis",
+   "model": "RT97S",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Retevis_RT98",
+   "vendor": "Retevis",
+   "model": "RT98",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Rugged_RH5R-V2",
+   "vendor": "Rugged",
+   "model": "RH5R-V2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Ruyage_UV58Plus",
+   "vendor": "Ruyage",
+   "model": "UV58Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Sainsonic_AP510",
+   "vendor": "Sainsonic",
+   "model": "AP510",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "SenhaiX_8800",
+   "vendor": "SenhaiX",
+   "model": "8800",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Socotran_FB-8629",
+   "vendor": "Socotran",
+   "model": "FB-8629",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Radtel_RT-490"
+  },
+  {
+   "id": "Socotran_JC-8629",
+   "vendor": "Socotran",
+   "model": "JC-8629",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Radtel_RT-490"
+  },
+  {
+   "id": "TDXone_TD-Q8A",
+   "vendor": "TDXone",
+   "model": "TD-Q8A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TIDRADIO_TD-H3",
+   "vendor": "TIDRADIO",
+   "model": "TD-H3",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TIDRADIO_TD-H3-GMRS",
+   "vendor": "TIDRADIO",
+   "model": "TD-H3-GMRS",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "TIDRADIO_TD-H3"
+  },
+  {
+   "id": "TIDRADIO_TD-H3-HAM",
+   "vendor": "TIDRADIO",
+   "model": "TD-H3-HAM",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "TIDRADIO_TD-H3"
+  },
+  {
+   "id": "TIDRADIO_TD-H6",
+   "vendor": "TIDRADIO",
+   "model": "TD-H6",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Radioddity_GA-510"
+  },
+  {
+   "id": "TIDRADIO_TD-H8",
+   "vendor": "TIDRADIO",
+   "model": "TD-H8",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TIDRADIO_TD-H8-GMRS",
+   "vendor": "TIDRADIO",
+   "model": "TD-H8-GMRS",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TIDRADIO_TD-H8-GMRS_G3",
+   "vendor": "TIDRADIO",
+   "model": "TD-H8-GMRS",
+   "variant": "G3",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "TIDRADIO_TD-H8"
+  },
+  {
+   "id": "TIDRADIO_TD-H8-HAM",
+   "vendor": "TIDRADIO",
+   "model": "TD-H8-HAM",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TIDRADIO_TD-H8-HAM_G3",
+   "vendor": "TIDRADIO",
+   "model": "TD-H8-HAM",
+   "variant": "G3",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TIDRADIO_TD-H8_G3",
+   "vendor": "TIDRADIO",
+   "model": "TD-H8",
+   "variant": "G3",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "TIDRADIO_TD-H8"
+  },
+  {
+   "id": "TIDRADIO_TD-M11_16_PMR",
+   "vendor": "TIDRADIO",
+   "model": "TD-M11",
+   "variant": "16 PMR",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TIDRADIO_TD-M11_16_PMR_v0.9.5",
+   "vendor": "TIDRADIO",
+   "model": "TD-M11",
+   "variant": "16 PMR v0.9.5",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "TIDRADIO_TD-M11_16_PMR"
+  },
+  {
+   "id": "TIDRADIO_TD-M11_22_FRS",
+   "vendor": "TIDRADIO",
+   "model": "TD-M11",
+   "variant": "22 FRS",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TID_TD-M8",
+   "vendor": "TID",
+   "model": "TD-M8",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Retevis_RT22"
+  },
+  {
+   "id": "TID_TD-UV68",
+   "vendor": "TID",
+   "model": "TD-UV68",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "TIDRADIO_TD-H8"
+  },
+  {
+   "id": "TYT_TH-350",
+   "vendor": "TYT",
+   "model": "TH-350",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TYT_TH-350_US",
+   "vendor": "TYT",
+   "model": "TH-350",
+   "variant": "US",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "TYT_TH-350"
+  },
+  {
+   "id": "TYT_TH-7800",
+   "vendor": "TYT",
+   "model": "TH-7800",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TYT_TH-7800_File",
+   "vendor": "TYT",
+   "model": "TH-7800 File",
+   "variant": "",
+   "kind": "other",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "TYT_TH-9800",
+   "vendor": "TYT",
+   "model": "TH-9800",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TYT_TH-9800_File",
+   "vendor": "TYT",
+   "model": "TH-9800 File",
+   "variant": "",
+   "kind": "other",
+   "subDevices": null,
+   "image": false,
+   "siblingImage": null
+  },
+  {
+   "id": "TYT_TH-UV3R",
+   "vendor": "TYT",
+   "model": "TH-UV3R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TYT_TH-UV3R-25",
+   "vendor": "TYT",
+   "model": "TH-UV3R-25",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TYT_TH-UV8000",
+   "vendor": "TYT",
+   "model": "TH-UV8000",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TYT_TH-UV88",
+   "vendor": "TYT",
+   "model": "TH-UV88",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TYT_TH-UV98",
+   "vendor": "TYT",
+   "model": "TH-UV98",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "TYT_TH-UV88"
+  },
+  {
+   "id": "TYT_TH-UVF1",
+   "vendor": "TYT",
+   "model": "TH-UVF1",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TYT_TH-UVF8D",
+   "vendor": "TYT",
+   "model": "TH-UVF8D",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TYT_TH9000_144",
+   "vendor": "TYT",
+   "model": "TH9000_144",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "TYT_TH9000_220",
+   "vendor": "TYT",
+   "model": "TH9000_220",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "LUITON_LT-580_UHF"
+  },
+  {
+   "id": "TYT_TH9000_440",
+   "vendor": "TYT",
+   "model": "TH9000_440",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "LUITON_LT-580_UHF"
+  },
+  {
+   "id": "TYT_UVL-15W",
+   "vendor": "TYT",
+   "model": "UVL-15W",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Talkpod_A36plus",
+   "vendor": "Talkpod",
+   "model": "A36plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Talkpod_A36plus_8w",
+   "vendor": "Talkpod",
+   "model": "A36plus_8w",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "WACCOM_MINI-8900",
+   "vendor": "WACCOM",
+   "model": "MINI-8900",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "WLN_KD-C1",
+   "vendor": "WLN",
+   "model": "KD-C1",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Retevis_RT22"
+  },
+  {
+   "id": "Wouxun_KG-1000G",
+   "vendor": "Wouxun",
+   "model": "KG-1000G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-1000G_Plus",
+   "vendor": "Wouxun",
+   "model": "KG-1000G Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-805G",
+   "vendor": "Wouxun",
+   "model": "KG-805G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-816",
+   "vendor": "Wouxun",
+   "model": "KG-816",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-818",
+   "vendor": "Wouxun",
+   "model": "KG-818",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-935G",
+   "vendor": "Wouxun",
+   "model": "KG-935G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-935G_Plus",
+   "vendor": "Wouxun",
+   "model": "KG-935G Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-935H",
+   "vendor": "Wouxun",
+   "model": "KG-935H",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-UV6",
+   "vendor": "Wouxun",
+   "model": "KG-UV6",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-UV8D",
+   "vendor": "Wouxun",
+   "model": "KG-UV8D",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-UV8D_Plus",
+   "vendor": "Wouxun",
+   "model": "KG-UV8D Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-UV8E",
+   "vendor": "Wouxun",
+   "model": "KG-UV8E",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-UV8H",
+   "vendor": "Wouxun",
+   "model": "KG-UV8H",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-UV920P-A",
+   "vendor": "Wouxun",
+   "model": "KG-UV920P-A",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-UV980P",
+   "vendor": "Wouxun",
+   "model": "KG-UV980P",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-UV9D_Plus",
+   "vendor": "Wouxun",
+   "model": "KG-UV9D Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-UV9GX",
+   "vendor": "Wouxun",
+   "model": "KG-UV9GX",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-UV9G_Pro",
+   "vendor": "Wouxun",
+   "model": "KG-UV9G Pro",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-UV9K",
+   "vendor": "Wouxun",
+   "model": "KG-UV9K",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-UV9PX",
+   "vendor": "Wouxun",
+   "model": "KG-UV9PX",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-UVD1P",
+   "vendor": "Wouxun",
+   "model": "KG-UVD1P",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-WV50",
+   "vendor": "Wouxun",
+   "model": "KG-WV50",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-XS20G",
+   "vendor": "Wouxun",
+   "model": "KG-XS20G",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-XS20G_Plus",
+   "vendor": "Wouxun",
+   "model": "KG-XS20G Plus",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Wouxun_KG-XS20H",
+   "vendor": "Wouxun",
+   "model": "KG-XS20H",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-1500M",
+   "vendor": "Yaesu",
+   "model": "FT-1500M",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-1802M",
+   "vendor": "Yaesu",
+   "model": "FT-1802M",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-1D_R",
+   "vendor": "Yaesu",
+   "model": "FT-1D",
+   "variant": "R",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-25R",
+   "vendor": "Yaesu",
+   "model": "FT-25R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-2800M",
+   "vendor": "Yaesu",
+   "model": "FT-2800M",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-2900R_1900R",
+   "vendor": "Yaesu",
+   "model": "FT-2900R/1900R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-2900R_1900RTXMod_Opened_Xmit",
+   "vendor": "Yaesu",
+   "model": "FT-2900R/1900R(TXMod)",
+   "variant": "Opened Xmit",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Yaesu_FT-2900R_1900R"
+  },
+  {
+   "id": "Yaesu_FT-450",
+   "vendor": "Yaesu",
+   "model": "FT-450",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-450D",
+   "vendor": "Yaesu",
+   "model": "FT-450D",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-4VR",
+   "vendor": "Yaesu",
+   "model": "FT-4VR",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-4XE",
+   "vendor": "Yaesu",
+   "model": "FT-4XE",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-4XR",
+   "vendor": "Yaesu",
+   "model": "FT-4XR",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-50",
+   "vendor": "Yaesu",
+   "model": "FT-50",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-60",
+   "vendor": "Yaesu",
+   "model": "FT-60",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-65E",
+   "vendor": "Yaesu",
+   "model": "FT-65E",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-65R",
+   "vendor": "Yaesu",
+   "model": "FT-65R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-70D",
+   "vendor": "Yaesu",
+   "model": "FT-70D",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-7100M",
+   "vendor": "Yaesu",
+   "model": "FT-7100M",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-7800_7900",
+   "vendor": "Yaesu",
+   "model": "FT-7800/7900",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-8000R",
+   "vendor": "Yaesu",
+   "model": "FT-8000R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-8100",
+   "vendor": "Yaesu",
+   "model": "FT-8100",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-817",
+   "vendor": "Yaesu",
+   "model": "FT-817",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-817ND",
+   "vendor": "Yaesu",
+   "model": "FT-817ND",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-817ND_US",
+   "vendor": "Yaesu",
+   "model": "FT-817ND (US)",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-818",
+   "vendor": "Yaesu",
+   "model": "FT-818",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-818ND_US",
+   "vendor": "Yaesu",
+   "model": "FT-818ND (US)",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Yaesu_FT-818"
+  },
+  {
+   "id": "Yaesu_FT-857_897",
+   "vendor": "Yaesu",
+   "model": "FT-857/897",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-857_897_US",
+   "vendor": "Yaesu",
+   "model": "FT-857/897 (US)",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-8800",
+   "vendor": "Yaesu",
+   "model": "FT-8800",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-8900",
+   "vendor": "Yaesu",
+   "model": "FT-8900",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT-90",
+   "vendor": "Yaesu",
+   "model": "FT-90",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT2D_R",
+   "vendor": "Yaesu",
+   "model": "FT2D",
+   "variant": "R",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT2D_Rv2",
+   "vendor": "Yaesu",
+   "model": "FT2D",
+   "variant": "Rv2",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Yaesu_FT2D_R"
+  },
+  {
+   "id": "Yaesu_FT3D_R",
+   "vendor": "Yaesu",
+   "model": "FT3D",
+   "variant": "R",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FT5D_R",
+   "vendor": "Yaesu",
+   "model": "FT5D",
+   "variant": "R",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FTM-150E",
+   "vendor": "Yaesu",
+   "model": "FTM-150E",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FTM-300DR",
+   "vendor": "Yaesu",
+   "model": "FTM-300DR",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FTM-3200D_R",
+   "vendor": "Yaesu",
+   "model": "FTM-3200D",
+   "variant": "R",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FTM-350",
+   "vendor": "Yaesu",
+   "model": "FTM-350",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FTM-7250D_R",
+   "vendor": "Yaesu",
+   "model": "FTM-7250D",
+   "variant": "R",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_FTX-1",
+   "vendor": "Yaesu",
+   "model": "FTX-1",
+   "variant": "",
+   "kind": "other",
+   "subDevices": null,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_VX-1",
+   "vendor": "Yaesu",
+   "model": "VX-1",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": true,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_VX-150",
+   "vendor": "Yaesu",
+   "model": "VX-150",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_VX-170",
+   "vendor": "Yaesu",
+   "model": "VX-170",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Yaesu_VX-177"
+  },
+  {
+   "id": "Yaesu_VX-177",
+   "vendor": "Yaesu",
+   "model": "VX-177",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_VX-2",
+   "vendor": "Yaesu",
+   "model": "VX-2",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_VX-3",
+   "vendor": "Yaesu",
+   "model": "VX-3",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_VX-5",
+   "vendor": "Yaesu",
+   "model": "VX-5",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_VX-6",
+   "vendor": "Yaesu",
+   "model": "VX-6",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_VX-7",
+   "vendor": "Yaesu",
+   "model": "VX-7",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_VX-8DR",
+   "vendor": "Yaesu",
+   "model": "VX-8DR",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_VX-8GE",
+   "vendor": "Yaesu",
+   "model": "VX-8GE",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yaesu_VX-8R",
+   "vendor": "Yaesu",
+   "model": "VX-8R",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Yedro_YC-M04VUS",
+   "vendor": "Yedro",
+   "model": "YC-M04VUS",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "AnyTone_778UV"
+  },
+  {
+   "id": "Zartek_ZA-758",
+   "vendor": "Zartek",
+   "model": "ZA-758",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Zastone_ZT-D9000",
+   "vendor": "Zastone",
+   "model": "ZT-D9000",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": true,
+   "siblingImage": null
+  },
+  {
+   "id": "Zastone_ZT-X6",
+   "vendor": "Zastone",
+   "model": "ZT-X6",
+   "variant": "",
+   "kind": "clone",
+   "subDevices": false,
+   "image": false,
+   "siblingImage": "Retevis_RT22"
+  }
+ ],
+ "summary": {
+  "total": 574,
+  "clone": 529,
+  "live": 36,
+  "other": 9,
+  "cloneWithImage": 377,
+  "cloneWithSiblingImage": 141,
+  "cloneUntestableOffline": 11,
+  "subDevices": 43
+ }
+}
