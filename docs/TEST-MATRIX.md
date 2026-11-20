@@ -4,6 +4,8 @@ Status words: **PASS** (reproduced with evidence) · **BLOCKED** (cannot be test
 
 Last full run: 2026-11-19, macOS 26.5.2 arm64, Node 20.20.1, Python 3.14.8, Rust 1.93.1. Raw output: [`docs/evidence/phase-0/test-run.txt`](evidence/phase-0/test-run.txt).
 
+Phase 1 run (same machine, CHIRP pin `86e9d31`): vitest 127, Python 18 + 29, Rust 70 (incl. 5 end-to-end with real CHIRP), clippy clean. Raw output: [`docs/evidence/phase-1/test-run.txt`](evidence/phase-1/test-run.txt).
+
 ## Automated suites (Phase 0)
 
 | Suite | Command | Result |
@@ -83,3 +85,22 @@ Discovery stack only (SoapySDR 0.9.0 + SoapyRTLSDR 0.3.4, macOS arm64): `SoapySD
 ### AI security/evaluation test record
 
 Phase 3 scope. Phase 0 observation only: Ollama 0.40.16 on loopback; one schema-constrained request to `llama3.2` validated against `agent-plan-v1.schema.json` (one sample, not an evaluation). Malformed tool output, prompt injection, hallucinated TX, revision race, timeout recovery: NOT TESTED (Phase 3). The existing deterministic demo parser cannot produce write/TX/firmware/shell actions (`tests/agent.test.ts`).
+
+## Phase 1 acceptance (analog / CHIRP)
+
+| Brief item / gate | Status | Evidence |
+|---|---|---|
+| 1. Pinned CHIRP; API and GPL review; supervised worker discovery, identification, capabilities, read, decode with structured progress and errors; no writes | **PASS (software)**; physical read **BLOCKED** | ADR-002 update; `adapters/chirp/test_chirp_worker.py` (29); `chirp_integration_*` (5); read over UV-5R pty emulator equals the upstream image bytes |
+| 2. Immutable original backups with hashes and restore instructions; refuse editing without backup; keep raw vendor data and unknown fields | **PASS** | backups stored verbatim before decode (device read) or after a decode check (file import); read-only mirror; `import_device_profile` requires a verified backup; lossless-merge encode (unmodelled fields and untouched memories identical, verified by an independent decode); export + restore text |
+| 3. Normalized analog channels, tone/offset/device validation, capacity checks; no TX inference; explicit TX needs advanced review | **PASS** | profile v2 (corpus 61 cases, Ajv equivalence, properties); CHIRP `validate_memory` messages; slot range from `memoryBounds`; RX-only ⇄ `duplex=off` or blocking error; Advanced TX dialog; agent drafts still RX-only |
+| 4. Radio read vs local import, field-level diff, write preview; Rust authorization bound to identity/hash/revision/time with manual approval; AI stops at plan creation | **PASS (software)** | write preview + plan store; `policy::tests` (6); end-to-end approve/execute/stale tests; the assistant has no access to radio commands |
+| 5. Write worker + readback after deterministic simulations **and** an operator-supervised physical test | **BLOCKED: no hardware.** Simulations done; write deliberately **not implemented** | `docs/design/PHYSICAL-TEST-PROTOCOL.md` |
+| 6. Serial disconnect, busy port, transient errors, power-loss planning, stale identity, incompatible image, timeout, cancellation | **PASS over emulator / simulator**; physical **BLOCKED** | emulator faults (silent, pull, garbage, stall, wrong ident, busy, missing port, cancel); supervisor faults (Phase 0); stale approval; wrong-model import; power loss: protocol C.5 |
+| Acceptance: verified hardware backup | **BLOCKED** | needs radio + cable |
+| Acceptance: deliberate approved single-model write | **BLOCKED** (execution refused by design until the above) | — |
+| Acceptance: readback semantic equivalence | **BLOCKED** (semantic comparison logic exists and is tested for candidates) | `verify_candidate` unit + E2E |
+| Acceptance: recovery drill | **BLOCKED** | export + restore instructions exist |
+| Acceptance: compatibility report | **BLOCKED** (template ready) | `docs/compatibility/TEMPLATE.md` |
+| Safe-failure screenshots + changelog | **PASS** | `evidence/phase-1/screenshots/` (browser renders; p1-02…09 use a labelled mocked IPC replaying recorded core responses); `CHANGELOG.md` |
+| Native launch on Phase 1 build | **PASS** (macOS arm64) | `evidence/phase-1/native-upgrade.md`: real Phase 0 DB migrated v1 → v2 in place |
+

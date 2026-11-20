@@ -25,6 +25,11 @@ python3 -m unittest discover -s adapters -p "test_*.py"     # probes + simulator
 cargo test  --manifest-path src-tauri/Cargo.toml --lib       # store, profile, supervisor, policy
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
+# Phase 1: pinned upstream CHIRP for the radio worker (user-provisioned, ~10 MB download)
+scripts/chirp-dev-setup.sh
+python3 -m unittest discover -s adapters/chirp -p "test_*.py"                        # 29 worker tests (~35 s)
+cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored chirp_integration # 5 end-to-end tests
+
 npm run dev          # browser preview at http://127.0.0.1:1420 (localStorage demo storage)
 npm run desktop      # native shell (SQLite store)
 ```
@@ -61,3 +66,7 @@ It is **unencrypted**. Inspect it read-only with `sqlite3 -readonly <path>`. To 
 ## 5. Adding an adapter (Phase 1+ preview)
 
 Implement contract v1 as a separate process (see `adapters/sim/sim_worker.py` for a complete reference), add a probe that runs no device commands, record the upstream pin, licence and evidence in an ADR, and add supervisor tests with your worker's fault modes. Support level stays `experimental` until physical evidence is recorded in `docs/TEST-MATRIX.md`.
+
+## 6. Timing in tests
+
+Use monotonic clocks (`time.monotonic()`, `std::time::Instant`, `performance.now()`) for every timeout and duration. This machine's wall clock was observed stepping by minutes during a 2.4 s test (Phase 1), which made `time.time()` deadlines fire early. Wall-clock time is only for timestamps.

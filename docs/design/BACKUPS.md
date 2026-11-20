@@ -24,7 +24,7 @@
 
 ## What this does *not* protect against (stated honestly)
 
-- **Someone with file access.** They can drop triggers or delete the database. Integrity is *tamper-evident*, not tamper-proof: altered rows fail SHA-256 or hash-chain verification, but deleted backups are simply gone. Mitigation planned for Phase 1: write each original image a second time as a read-only file `backups/<sha256>.img` (mode 0444) next to the database, and offer an explicit export to a user-chosen location before the first write to any radio.
+- **Someone with file access.** They can drop triggers or delete the database. Integrity is *tamper-evident*, not tamper-proof: altered rows fail SHA-256 or hash-chain verification, but deleted backups are simply gone. Mitigation **implemented in Phase 1**: every original image is first written as a content-addressed, read-only file `backups/<sha256>.img` next to the database. The DB row is only created after the mirror exists (fail closed; tests `backups_are_mirrored_as_read_only_content_addressed_files`, `backup_is_refused_when_mirror_cannot_be_written`). Users can export any backup as a CHIRP-loadable `.img`, with model-specific restore instructions (My radios → Export .img).
 - **Tail truncation of the audit journal.** Removing the newest entries leaves a valid shorter chain. Planned mitigation: store the chain head in a separate file and in each exported backup manifest.
 - **Encryption at rest.** Not offered. The UI and docs say "stored unencrypted". Encrypting contacts or callsigns, if added later, needs OS keychain integration and is out of Phase 0 scope.
 

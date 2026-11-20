@@ -39,3 +39,10 @@ Nothing from these projects was copied into this repository. All downloads staye
 - **Brand:** the approved Squawk parrot SVGs are unchanged and pinned by SHA-256 in `tests/fixtures/brand-sha256.json`.
 
 This inventory is engineering due diligence, not legal advice.
+
+## Phase 1 additions (2026-11-19)
+
+- **CHIRP** is user-provisioned by `scripts/chirp-dev-setup.sh` into `~/.cache/squawk/chirp/<pin>/`, outside the repository. It is not bundled and not vendored. Squawk runs it as a separate supervised process.
+- **pyserial 3.5** (BSD-3-Clause) is installed into that private venv with hash pinning. It is not shipped by Squawk.
+- **Upstream CHIRP test images** are read in place for tests and never copied into this repository. `docs/evidence/phase-1/e2e/uv5r-import.json` contains channel names decoded from CHIRP's public test image `Baofeng_UV-5R.img` (GPL-3.0 project test data, not personal data).
+- No new Rust or npm runtime dependencies were added in Phase 1.
