@@ -30,6 +30,15 @@ fn code(e: ServiceError) -> String {
     }
 }
 
+/// When SQUAWK_EVIDENCE_DIR is set, real core responses are recorded for the evidence pack.
+fn record(name: &str, value: &impl serde::Serialize) {
+    if let Some(dir) = std::env::var_os("SQUAWK_EVIDENCE_DIR") {
+        let dir = std::path::PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(format!("{name}.json")), serde_json::to_string_pretty(value).unwrap() + "\n").unwrap();
+    }
+}
+
 fn save_edit(store: &Mutex<Store>, mut p: RadioProfile, edit: impl FnOnce(&mut RadioProfile)) -> RadioProfile {
     let head = p.revision as i64;
     edit(&mut p);
@@ -66,6 +75,9 @@ async fn chirp_integration_import_preview_approve_execute_is_write_disabled() {
     assert_eq!(id.model.as_deref(), Some(UV5R));
 
     let imported = svc.import_image(&store, &file, UV5R).await.unwrap();
+    record("uv5r-identify", &id);
+    record("uv5r-import", &imported);
+    record("chirp-status", &svc.status().await);
     assert_eq!(imported.backup.source, "file-import");
     assert_eq!(imported.backup.sha256, crate::util::sha256_hex(&file));
     assert_eq!(store.lock().unwrap().read_backup(&imported.backup.id).unwrap(), file, "original stored verbatim");
@@ -97,16 +109,22 @@ async fn chirp_integration_import_preview_approve_execute_is_write_disabled() {
     assert!(pv.diff["bytes"]["changedBytes"].as_u64().unwrap() > 0);
     assert!(!pv.writes_enabled);
     let phrase = pv.confirmation_phrase.clone().unwrap();
+    record("uv5r-preview", &pv);
 
     // Approval: exact phrase required; execution is still refused.
     assert_eq!(code(svc.approve(&store, &plan.id, "yes").unwrap_err()), "CONFIRMATION_MISMATCH");
     let receipt = svc.approve(&store, &plan.id, &phrase).unwrap();
+    record("uv5r-approval-receipt", &receipt);
     assert_eq!(receipt.plan_id, plan.id);
-    assert_eq!(code(svc.execute(&store, &plan.id).unwrap_err()), "WRITE_DISABLED");
+    let refused = svc.execute(&store, &plan.id).unwrap_err();
+    record("uv5r-execute-refusal", &serde_json::json!({ "error": refused.to_string() }));
+    assert_eq!(code(refused), "WRITE_DISABLED");
     assert_eq!(code(svc.execute(&store, &plan.id).unwrap_err()), "APPROVAL_USED", "single use");
     let actions: Vec<String> = store.lock().unwrap().recent_audit(50).unwrap().into_iter().map(|e| e.action).collect();
     for a in ["profile.import", "write.preview", "write.approval-refused", "write.approved", "write.blocked"] { assert!(actions.iter().any(|x| x == a), "audit missing {a}: {actions:?}"); }
     assert!(store.lock().unwrap().verify_audit_chain().unwrap().intact);
+    record("audit-log", &store.lock().unwrap().recent_audit(50).unwrap());
+    record("backups", &store.lock().unwrap().list_backups().unwrap());
 
     // A stale approval: profile edited after the preview.
     let pv2 = svc.preview(&store, &edited.id).await.unwrap();
@@ -127,6 +145,7 @@ async fn chirp_integration_rx_only_on_radio_without_off_blocks_the_plan() {
     let idx = imported.profile.channels.iter().position(|c| c.tx_mhz.is_some()).expect("a TX-capable memory");
     let edited = save_edit(&store, imported.profile.clone(), |p| p.channels[idx].tx_mhz = None);
     let pv = svc.preview(&store, &edited.id).await.unwrap();
+    record("dj596-rx-only-blocked-preview", &pv);
     assert!(pv.findings.iter().any(|f| f.level == "error"), "{:?}", pv.findings);
     assert!(pv.plan.as_ref().is_some_and(|p| p.blocking));
     assert!(pv.confirmation_phrase.is_none());

@@ -132,12 +132,22 @@ export class NativeSqliteRepository implements ProfileRepository {
     const stored = await this.invoke<unknown>('profile_load', { id: this.profileId });
     if (stored !== null && stored !== undefined) {
       const parsed = parseProfile(stored);
-      if (!parsed.ok) throw { code: 'INTEGRITY', message: 'The native store returned a profile that does not match schema v1.' };
+      if (!parsed.ok) throw { code: 'INTEGRITY', message: 'The native store returned a profile that does not match the profile schema.' };
       this.head = parsed.value.revision;
       return { profile: parsed.value, source: 'stored' };
     }
     const seed = starter();
-    await this.invoke('profile_save', { profile: seed, expectedHead: null });
+    try {
+      await this.invoke('profile_save', { profile: seed, expectedHead: null });
+    } catch (e) {
+      // Another window (or React StrictMode's double-run of effects in development)
+      // created it first. Use what is stored instead of overwriting or failing.
+      if ((e as { code?: unknown } | null)?.code !== 'REVISION_CONFLICT') throw e;
+      const parsed = parseProfile(await this.invoke<unknown>('profile_load', { id: this.profileId }));
+      if (!parsed.ok) throw { code: 'INTEGRITY', message: 'The native store returned a profile that does not match the profile schema.' };
+      this.head = parsed.value.revision;
+      return { profile: parsed.value, source: 'stored' };
+    }
     this.head = seed.revision;
     return { profile: seed, source: 'starter-sample', notice: 'Created the starter sample profile in the local SQLite database.' };
   }

@@ -1,0 +1,3 @@
+{
+  "error": "RadioWrite refused (WRITE_DISABLED): approval verified, but radio writes stay disabled until the Phase 1 physical gate (operator-supervised test on a known radio, cable, firmware and OS) passes; the adapter contract has no write method"
+}

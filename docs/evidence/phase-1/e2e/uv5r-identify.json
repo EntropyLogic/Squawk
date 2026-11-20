@@ -1,0 +1,15 @@
+{
+  "model": "Baofeng_UV-5R",
+  "vendor": "Baofeng",
+  "modelName": "UV-5R",
+  "variant": "",
+  "hasMetadata": true,
+  "metadata": {
+    "chirp_version": "py3dev",
+    "model": "UV-5R",
+    "rclass": "DynamicRadioAlias",
+    "variant": "",
+    "vendor": "Baofeng"
+  },
+  "rawSize": 6472
+}

@@ -13,7 +13,12 @@ type Tone = 'muted' | 'teal' | 'green' | 'amber' | 'red';
 const Pill = ({ children, tone = 'muted' }: { children: ReactNode; tone?: Tone }) => <span className={`pill pill-${tone}`}>{children}</span>;
 const short = (sha: string) => `${sha.slice(0, 12)}…`;
 const fmtBytes = (n: number) => n >= 1024 ? `${(n / 1024).toFixed(1)} KiB` : `${n} B`;
-const show = (v: unknown) => v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+const show = (v: unknown, field?: string) => {
+  if (v === null || v === undefined) return '—';
+  if (v === '') return field === 'duplex' ? '"" (simplex: transmits on receive frequency)' : '(empty)';
+  if (field === 'duplex' && v === 'off') return 'off (receive-only)';
+  return typeof v === 'object' ? JSON.stringify(v) : String(v);
+};
 
 export function RadiosPage({ client, onOpenProfile, notify }: { client: RadioClient | null; onOpenProfile: (profileId: string) => void; notify: (m: string) => void }) {
   const native = client !== null;
@@ -155,7 +160,7 @@ export function RadiosPage({ client, onOpenProfile, notify }: { client: RadioCli
       <div className="panel-header"><div><div className="eyebrow">WRITE PREVIEW · NOTHING IS WRITTEN</div><h3>{preview.plan ? `${preview.changedMemories} memories would change` : 'No plan created'}</h3>{preview.plan && <p className="mono">plan {preview.plan.id} · original {short(preview.plan.baseSha256)} · candidate {short(preview.plan.candidateSha256)} · revision {preview.plan.profileRevision}</p>}</div>{errors.length ? <Pill tone="red">Blocked</Pill> : preview.plan ? <Pill tone="green">Checks passed</Pill> : null}</div>
       {preview.findings.map((f, i) => <div key={i} className="validation-row"><CircleAlert size={16} /><span>{f.number !== null ? `Memory ${f.number}: ` : ''}{f.text}</span><Pill tone={f.level === 'error' ? 'red' : f.level === 'warning' ? 'amber' : 'muted'}>{f.level}</Pill></div>)}
       {preview.diff.memories && preview.diff.memories.length > 0 && <div className="table-scroll"><table className="data-table"><thead><tr><th>MEMORY</th><th>FIELD</th><th>ON RADIO NOW</th><th>AFTER WRITE</th></tr></thead><tbody>
-        {preview.diff.memories.map((r, i) => <tr key={i}><td>{r.number}</td><td className="mono">{r.field}</td><td className="mono">{show(r.before)}</td><td className="mono">{show(r.after)}</td></tr>)}
+        {preview.diff.memories.map((r, i) => <tr key={i}><td>{r.number}</td><td className="mono">{r.field}</td><td className="mono">{show(r.before, r.field)}</td><td className="mono">{show(r.after, r.field)}</td></tr>)}
       </tbody></table></div>}
       {preview.diff.bytes && <p className="microcopy">{preview.diff.bytes.changedBytes} bytes differ in {preview.diff.bytes.rangesTotal} range(s). Every memory you did not edit was verified identical after an independent decode of the candidate image.</p>}
       {preview.plan && <div className="review-actions">

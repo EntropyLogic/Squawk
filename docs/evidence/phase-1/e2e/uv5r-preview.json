@@ -1,0 +1,80 @@
+{
+  "plan": {
+    "id": "wp-f9ef5d6b0829b988",
+    "createdAt": "2026-11-19T23:53:11.817Z",
+    "profileId": "radio-883a4e72a2066c60",
+    "profileRevision": 2,
+    "backupId": "bk-883a4e72a2066c60",
+    "baseSha256": "220d85a949bd3370377d411f34d20482ce1513cc0c6b6a632e3722f0db86431c",
+    "model": "Baofeng_UV-5R",
+    "adapterId": "chirp",
+    "adapterVersion": "0.2.0",
+    "upstreamVersion": "86e9d31cd34f2caaf2a63e064810e2a9e52b1645",
+    "candidateSha256": "eea4cfcc70810470ed3f657fb6006701347c0b5c651cb980d46c0ba4aa108952",
+    "diffSha256": "39b780e489ede242acbbf8b573df84acb5a7fd3660722f1fe2818266378dce73",
+    "blocking": false
+  },
+  "findings": [],
+  "diff": {
+    "bytes": {
+      "baseSize": 6472,
+      "candidateSize": 6472,
+      "changedBytes": 12,
+      "ranges": [
+        [
+          12,
+          16
+        ],
+        [
+          32,
+          34
+        ],
+        [
+          4104,
+          4110
+        ]
+      ],
+      "rangesTotal": 3
+    },
+    "erase": [],
+    "memories": [
+      {
+        "after": "off",
+        "before": "",
+        "field": "duplex",
+        "number": 0
+      },
+      {
+        "after": "SQUAWK",
+        "before": "",
+        "field": "name",
+        "number": 0
+      },
+      {
+        "after": "->Tone",
+        "before": "Tone->Tone",
+        "field": "crossMode",
+        "number": 1
+      },
+      {
+        "after": 100.0,
+        "before": 88.5,
+        "field": "ctone",
+        "number": 1
+      },
+      {
+        "after": "Cross",
+        "before": "",
+        "field": "tmode",
+        "number": 1
+      }
+    ],
+    "set": [
+      0.0,
+      1.0
+    ]
+  },
+  "changedMemories": 2,
+  "confirmationPhrase": "WRITE 2 MEMORIES TO Baofeng_UV-5R",
+  "writesEnabled": false
+}
