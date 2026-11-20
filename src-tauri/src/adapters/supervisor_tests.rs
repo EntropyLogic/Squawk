@@ -207,3 +207,25 @@ for line in sys.stdin:
         assert_eq!(code_of(w.probe().await).await, ErrorCode::ProtocolError, "{bad}");
     }
 }
+
+#[tokio::test]
+async fn read_timeout_is_inactivity_based_while_progress_flows() {
+    // 16 chunks x 200 ms = ~3.2 s total, but progress every 200 ms: a 1 s inactivity
+    // timeout must not fire (live-mode radios legitimately take minutes).
+    let limits = Limits { read_timeout: Duration::from_secs(1), ..fast() };
+    let mut w = Worker::spawn(&sim("slow"), limits).await.unwrap();
+    let started = Instant::now();
+    let img = w.read_image("sim://0", "SIM-UV1", Some(4096), &CancelToken::new(), &mut |_| {}).await.unwrap();
+    assert_eq!(img.image.len(), 4096);
+    assert!(started.elapsed() > Duration::from_secs(2), "the read really outlived the 1 s window");
+}
+
+#[tokio::test]
+async fn read_hard_cap_applies_even_with_progress() {
+    let limits = Limits { read_timeout: Duration::from_secs(5), read_hard_cap: Duration::from_millis(700), ..fast() };
+    let mut w = Worker::spawn(&sim("slow"), limits).await.unwrap();
+    let started = Instant::now();
+    assert_eq!(code_of(read(&mut w).await).await, ErrorCode::Timeout);
+    assert!(started.elapsed() < Duration::from_secs(3));
+}
+

@@ -2,6 +2,29 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: CHIRP coverage (branch `chirp-coverage`)
+
+### Added
+- **Every CHIRP driver is reachable in Squawk** (574 at pin `86e9d31`). Offline coverage (no hardware):
+  - 376 radios with their own upstream test image;
+  - 118 more through a sibling driver's image;
+  - all 36 live-mode radios through the snapshot path.
+
+  Details: `docs/compatibility/CHIRP-COVERAGE.md`. Hardware-verified: 0.
+- **Live-mode radios** (Kenwood TM-V71/TM-D710/TH-D72/TH-D74, Icom IC-7300/IC-9700 and others): experimental memory-by-memory read into an immutable logical snapshot, edit preview, and CHIRP CSV export for restore with upstream CHIRP.
+- **CHIRP file formats** (Yaesu FTX-1, TYT TH-7800/9800 files, CSV): import, preview and export.
+- Coverage tooling: `adapters/chirp/tools/inventory.py`, `coverage_report.py`, a Rust sweep test, a live-driver sweep, and a test-only Kenwood live emulator.
+
+### Fixed (found by the sweep)
+- Icom ID-5100 / IC-2730 candidates and reads were serialized from CHIRP's in-memory representation and could not be reloaded. Images now use CHIRP's file writer.
+- Icom IC-E90 crashed on reload. Driver features are now initialised on every load.
+- 46 GMRS/FRS radios crashed when editing regulated channels. This is now a clear blocking finding.
+- The Yaesu FTX-1 crashed on export and edit (its file writer is `save()`).
+- Reads used a fixed 120 s timeout that would kill a healthy multi-minute live-mode read. Timeouts are now inactivity-based, with a 30-minute cap.
+
+### Found and kept as safety behaviour
+- 8 radios (Feidaxin FD-150A/160A/268A/268B/288A/288B, KYD NC-630A, TDXone TD-Q8A) whose CHIRP drivers accept "receive-only" but do not store it. Squawk's independent re-decode blocks the plan, so these channels are never left able to transmit.
+
 ## Unreleased: Phase 1 (branch `phase-1-analog`)
 
 ### Added

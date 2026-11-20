@@ -81,6 +81,7 @@ samples/                  Sample JSON profile without transmit permissions
 | Local SQLite store (native app) | Working: migrations, profile head + immutable revisions, immutable checksummed image backups, hash-chained audit log |
 | Adapter contract v1 + Rust supervisor | Implemented and tested **against a simulator only**; no real backend connected |
 | CHIRP image import, immutable backup, decode, edit, write preview + approval | Working against pinned upstream CHIRP (user-provisioned; native app) |
+| CHIRP radio coverage | All 574 CHIRP drivers reachable; 530 pass Squawk's pipeline offline with upstream data (376 own image, 118 sibling, 36 live-mode); **0 verified on hardware**. See [docs/compatibility/CHIRP-COVERAGE.md](docs/compatibility/CHIRP-COVERAGE.md) |
 | CHIRP radio read over serial | **Experimental, unverified on hardware** (tested over an emulated UV-5R link only) |
 | Radio writes | **Disabled** (approval verified, execution refused until a physical test passes) |
 | QDMR DMR hardware reads/writes | **Not implemented** |

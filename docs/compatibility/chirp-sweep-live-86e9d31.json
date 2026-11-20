@@ -1,0 +1,185 @@
+{
+ "results": {
+  "AOR_AR8200": {
+   "decoded": "channel",
+   "rename": "blocked: CHIRP's driver for this radio can only validate changes whil",
+   "csvExport": "ok"
+  },
+  "BTECH_UV-PRO": {
+   "decoded": "channel",
+   "rename": "blocked: Writes refused: firmware soft_ver None is not the tested 147",
+   "csvExport": "ok"
+  },
+  "HobbyPCB_RS-UV3": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Icom_IC-7000": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Icom_IC-7100": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Icom_IC-7200": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Icom_IC-7300": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Icom_IC-7400": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Icom_IC-7410": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Icom_IC-746": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Icom_IC-7610": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Icom_IC-910": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Icom_IC-91_92AD": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Icom_IC-9700": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TH-D7": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TH-D72_live_mode": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TH-D74_live_mode": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TH-D7G": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TH-F6": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TH-F7": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TH-G71": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TH-K2": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TM-271": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TM-281": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TM-471": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TM-D700": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TM-D710": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TM-D710G": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TM-G707": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TM-V7": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TM-V71": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TS-2000": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TS-480_LiveMode": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TS-590S_SG_LiveMode": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TS-790E": {
+   "decoded": "channel",
+   "rename": "ok",
+   "csvExport": "ok"
+  },
+  "Kenwood_TS-850": {
+   "decoded": "channel",
+   "rename": "blocked: Duplex  not supported",
+   "csvExport": "ok"
+  }
+ },
+ "problems": []
+}

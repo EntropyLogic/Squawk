@@ -166,12 +166,27 @@ class Chirp:
     def is_clone(self, cls):
         return issubclass(cls, self.chirp_common.CloneModeRadio)
 
+    def is_live(self, cls):
+        return issubclass(cls, self.chirp_common.LiveRadio)
+
+    def is_image_capable(self, cls):
+        """Offline image operations (decode/encode/export/identify) work for clone-mode
+        radios and for CHIRP's file-backed formats (SD-card/programming files such as the
+        Yaesu FTX-1 and TYT TH-7800/9800, and CSV formats). Live-mode radios have no image.
+        Serial reads stay clone-only (see m_read_image)."""
+        cc = self.chirp_common
+        return issubclass(cls, cc.FileBackedRadio) and not issubclass(cls, cc.LiveRadio)
+
 
 class WorkerError(Exception):
     def __init__(self, code, message):
         super().__init__(message)
         self.code = code
         self.message = message
+
+
+class _Done(Exception):
+    """Internal: a live read finished inside the shared port-handling block."""
 
 
 class Cancelled(Exception):
@@ -333,6 +348,118 @@ def memory_view(mem):
     }
 
 
+LIVE_MAGIC = b"SQKLIVE1\n"
+LIVE_FORMAT = "squawk-chirp-live-snapshot"
+MAX_LIVE_MEMORIES = 20000
+
+
+def memory_from_view(view, rf, cc):
+    """Rebuild a CHIRP Memory from a memory_view() dict (live-mode snapshots)."""
+    mem = cc.Memory(number=int(view["number"]))
+    if view.get("empty", True):
+        mem.empty = True
+        return mem
+    mem.empty = False
+    mem.freq = int(view["freqHz"])
+    mem.duplex = str(view.get("duplex", ""))
+    mem.offset = int(view.get("offsetHz", 0))
+    mem.name = str(view.get("name", ""))
+    mem.mode = str(view.get("mode", "FM"))
+    mem.tmode = str(view.get("tmode", ""))
+    mem.rtone = float(view.get("rtone", 88.5))
+    mem.ctone = float(view.get("ctone", 88.5))
+    mem.dtcs = int(view.get("dtcs", 23))
+    mem.rx_dtcs = int(view.get("rxDtcs", 23))
+    mem.dtcs_polarity = str(view.get("dtcsPolarity", "NN"))
+    mem.cross_mode = str(view.get("crossMode", "Tone->Tone")) or "Tone->Tone"
+    mem.skip = str(view.get("skip", ""))
+    if view.get("tuningStep"):
+        mem.tuning_step = float(view["tuningStep"])
+    label = view.get("power")
+    if label is not None:
+        for level in (rf.valid_power_levels or []):
+            if str(level) == label:
+                mem.power = level
+                break
+    return mem
+
+
+class LiveSnapshot:
+    """Radio-like view over a logical snapshot of a CHIRP live-mode radio.
+
+    Live radios (e.g. Kenwood TM-V71, Icom IC-7300) have no memory image: CHIRP reads
+    and writes them one memory at a time. Squawk stores an immutable, hashed snapshot
+    of every memory instead (LIVE_MAGIC + canonical JSON). Features and validation
+    come from an offline driver instance (cls(None)); nothing here touches a port.
+    """
+
+    def __init__(self, cls, doc, cc):
+        self.cls, self.cc = cls, cc
+        self.VENDOR, self.MODEL, self.VARIANT = cls.VENDOR, cls.MODEL, getattr(cls, "VARIANT", "")
+        self._offline = cls(None)
+        self._views = {int(v["number"]): v for v in doc["memories"]}
+        self._model_id = doc["model"]
+
+    @classmethod
+    def parse(cls_, data, radio_cls, model_id, cc):
+        if not data.startswith(LIVE_MAGIC) or len(data) > MAX_IMAGE_BYTES:
+            raise WorkerError("INVALID_IMAGE", "not a Squawk live-mode snapshot")
+        try:
+            doc = json.loads(data[len(LIVE_MAGIC):].decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise WorkerError("INVALID_IMAGE", "snapshot is not valid JSON")
+        mems = doc.get("memories") if isinstance(doc, dict) else None
+        if not (isinstance(doc, dict) and doc.get("format") == LIVE_FORMAT and doc.get("version") == 1
+                and isinstance(mems, list) and len(mems) <= MAX_LIVE_MEMORIES
+                and all(isinstance(m, dict) and isinstance(m.get("number"), int) and not isinstance(m.get("number"), bool) for m in mems)):
+            raise WorkerError("INVALID_IMAGE", "snapshot structure is not recognised")
+        if doc.get("model") != model_id:
+            raise WorkerError("INVALID_IMAGE", "snapshot was taken from %s, not the selected model" % str(doc.get("model"))[:60])
+        return cls_(radio_cls, doc, cc)
+
+    def get_features(self):
+        return self._offline.get_features()
+
+    def validate_memory(self, mem):
+        try:
+            return self._offline.validate_memory(mem)
+        except Exception:
+            # Some live drivers (e.g. AOR AR8200) query the radio to validate a memory.
+            # Offline we cannot, so the change is blocked rather than trusted unvalidated.
+            return [self.cc.ValidationError(
+                "CHIRP's driver for this radio can only validate changes while the radio is connected")]
+
+    def get_memory(self, number):
+        return memory_from_view(self._views.get(number, {"number": number, "empty": True}), self.get_features(), self.cc)
+
+    def set_memory(self, mem):
+        view = memory_view(mem)
+        old = self._views.get(mem.number)
+        if old and not view.get("empty") and not view.get("extra") and old.get("extra"):
+            view["extra"] = old["extra"]  # extra settings are kept verbatim (not editable via Squawk)
+        self._views[mem.number] = view
+
+    def erase_memory(self, number):
+        self._views[number] = {"number": number, "empty": True}
+
+    def get_settings(self):
+        raise NotImplementedError("live snapshots do not include radio-wide settings")
+
+    def serialize(self):
+        doc = {"format": LIVE_FORMAT, "version": 1, "model": self._model_id,
+               "memories": [self._views[n] for n in sorted(self._views)]}
+        return LIVE_MAGIC + json.dumps(doc, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+    def views(self):
+        return [self._views[n] for n in sorted(self._views)]
+
+
+def _save_file(radio, path):
+    """Clone-mode radios write with save_mmap(); CHIRP file-backed formats use save()."""
+    saver = getattr(radio, "save_mmap", None) or getattr(radio, "save")
+    saver(path)
+
+
 def _features_dict(rf):
     lo, hi = rf.memory_bounds
     return {
@@ -467,9 +594,15 @@ class Worker:
 
     def _load(self, cls, raw):
         """Fresh driver instance from raw mmap bytes (file path handles compat mmaps)."""
+        if raw.startswith(LIVE_MAGIC):
+            return LiveSnapshot.parse(raw, cls, self.chirp.model_id_for(cls), self.chirp.chirp_common)
         path = self._tmpfile(raw)
         try:
-            return cls(path)
+            radio = cls(path)
+            # Some drivers (e.g. Icom IC-E90) finish initialising in get_features();
+            # CHIRP's UI always calls it before get_memory, so we do too.
+            radio.get_features()
+            return radio
         finally:
             try:
                 os.unlink(path)
@@ -483,8 +616,12 @@ class Worker:
             if exc.code == "UNSUPPORTED":
                 raise WorkerError("INVALID_IMAGE", "unknown CHIRP model id")
             raise
-        if not self.chirp.is_clone(cls):
-            raise WorkerError("UNSUPPORTED", "model is not a clone-mode radio; image operations are not available")
+        if self.chirp.is_live(cls):
+            if not data.startswith(LIVE_MAGIC):
+                raise WorkerError("INVALID_IMAGE", "live-mode radios have no image file; read the radio to create a Squawk snapshot")
+            return cls, data, {}, LiveSnapshot.parse(data, cls, model_id, self.chirp.chirp_common)
+        if not self.chirp.is_image_capable(cls):
+            raise WorkerError("UNSUPPORTED", "this CHIRP model does not support image operations")
         raw, metadata = self._split(data)
         if not self._class_matches_metadata(cls, metadata):
             raise WorkerError("INVALID_IMAGE", "image metadata names %s %s, not the selected model" % (
@@ -495,9 +632,27 @@ class Worker:
             raise WorkerError("INVALID_IMAGE", "image does not load with the selected driver (%s)" % type(exc).__name__)
         return cls, raw, metadata, radio
 
-    @staticmethod
-    def _packed(radio):
-        return radio.get_mmap().get_byte_compatible().get_packed()
+    def _packed(self, radio):
+        """Image bytes exactly as CHIRP writes them to a file (metadata trailer stripped).
+
+        For most drivers this equals get_mmap().get_packed(), but some (e.g. Icom ID-5100,
+        IC-2730) keep a different in-memory representation; only save_mmap() produces bytes
+        that reload. Found by the coverage sweep (docs/compatibility/CHIRP-COVERAGE.md).
+        """
+        if isinstance(radio, LiveSnapshot):
+            return radio.serialize()
+        path = self._tmpfile(b"")
+        try:
+            _save_file(radio, path)
+            with open(path, "rb") as fh:
+                data = fh.read()
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+        raw, _metadata = self._split(data)
+        return raw
 
     # methods -----------------------------------------------------------------
     def m_hello(self, rid, _params):
@@ -535,16 +690,22 @@ class Worker:
         mid = params.get("model")
         cls = self.chirp.model_class(mid)
         clone = self.chirp.is_clone(cls)
-        level = "upstream-reference" if clone else "unsupported"
-        result = {"model": mid, "imageSize": None, "read": level, "decode": level, "encode": level,
+        live = self.chirp.is_live(cls)
+        imageable = self.chirp.is_image_capable(cls) or live
+        level = "upstream-reference" if (clone or live) else "unsupported"
+        offline = "upstream-reference" if imageable else "unsupported"
+        result = {"model": mid, "imageSize": None, "read": level, "decode": offline, "encode": offline,
                   "write": "disabled", "firmware": "disabled", "transmit": "disabled", "sdrReceive": "unsupported"}
         notes = "CHIRP %s driver; not verified by Squawk on hardware." % (self.chirp.pin or "unpinned")
         try:
             result["features"] = _features_dict(cls(None).get_features())
         except Exception as exc:
             notes += " Features unavailable without an image (%s)." % type(exc).__name__
-        if not clone:
-            notes += " Live-mode radio: Squawk image operations are not supported."
+        if live:
+            notes += (" Live-mode radio: Squawk reads every memory over serial into a logical snapshot"
+                      " (not a raw image); radio-wide settings are not included; export is CHIRP CSV.")
+        elif not clone and imageable:
+            notes += " File-based format: import/export files; there is no serial read."
         result["notes"] = notes
         self.ok(rid, result)
 
@@ -569,8 +730,9 @@ class Worker:
         if not isinstance(port, str) or not port or len(port) > 512:
             raise WorkerError("DEVICE_NOT_FOUND", "no port given")
         cls = self.chirp.model_class(mid)
-        if not self.chirp.is_clone(cls):
-            raise WorkerError("UNSUPPORTED", "model is not a clone-mode radio")
+        live = self.chirp.is_live(cls)
+        if not self.chirp.is_clone(cls) and not live:
+            raise WorkerError("UNSUPPORTED", "this CHIRP model is file-based; import its file instead of reading a radio")
         import serial
         pipe = serial.Serial(baudrate=cls.BAUD_RATE, rtscts=cls.HARDWARE_FLOW, timeout=0.25, write_timeout=2,
                              exclusive=True)
@@ -587,6 +749,9 @@ class Worker:
                 self.active = (rid, pipe)
             if self.is_cancelled(rid):
                 raise Cancelled()
+            if live:
+                image, radio = self._read_live(rid, cls, mid, pipe, port, progress)
+                raise _Done()
             radio = cls(pipe)
 
             def status_fn(status):
@@ -609,6 +774,8 @@ class Worker:
             if self.is_cancelled(rid):
                 raise Cancelled()
             image = self._packed(radio)
+        except _Done:
+            pass
         except Cancelled:
             raise WorkerError("CANCELLED", "read cancelled; partial data discarded; nothing was written")
         finally:
@@ -624,6 +791,34 @@ class Worker:
                                    "hardwareRevision": None},
                       "imageB64": base64.b64encode(image).decode("ascii"), "size": len(image),
                       "sha256": hashlib.sha256(image).hexdigest()})
+
+    def _read_live(self, rid, cls, mid, pipe, port, progress):
+        """Live-mode radio: read every memory into a logical snapshot (read-only commands)."""
+        try:
+            radio = cls(pipe)  # live drivers identify the radio here (e.g. Kenwood 'ID')
+            rf = radio.get_features()
+        except Exception as exc:
+            if self.is_cancelled(rid) or isinstance(exc, Cancelled):
+                raise Cancelled()
+            raise WorkerError(*self._classify_read_error(exc, port, 0))
+        lo, hi = rf.memory_bounds
+        total = hi - lo + 1
+        if total <= 0 or total > MAX_LIVE_MEMORIES:
+            raise WorkerError("UNSUPPORTED", "unexpected memory range for a live-mode radio")
+        views = []
+        for i, n in enumerate(range(lo, hi + 1)):
+            if self.is_cancelled(rid):
+                raise Cancelled()
+            try:
+                views.append(memory_view(radio.get_memory(n)))
+            except Exception as exc:
+                if self.is_cancelled(rid) or isinstance(exc, Cancelled):
+                    raise Cancelled()
+                raise WorkerError(*self._classify_read_error(exc, port, i + 1))
+            progress["blocks"] = i + 1
+            self.event(rid, "progress", {"done": i + 1, "total": total, "stage": "reading"})
+        snap = LiveSnapshot(cls, {"format": LIVE_FORMAT, "version": 1, "model": mid, "memories": views}, self.chirp.chirp_common)
+        return snap.serialize(), snap
 
     @staticmethod
     def _firmware(radio, image):
@@ -657,7 +852,7 @@ class Worker:
         text = sanitize(str(exc), port)
         if isinstance(exc, errors.RadioNoContactLikelyK1) or isinstance(exc, getattr(errors, "RadioNoResponse", ())):
             return "DISCONNECTED", "no response from the radio (check cable, power and clone mode): %s" % text
-        identity_words = ("identif", "Unexpected response", "refused clone", "model")
+        identity_words = ("identif", "Unexpected response", "refused clone", "model", "Radio reports")
         if blocks == 0 and any(w in text for w in identity_words):
             return "INVALID_IMAGE", "radio did not identify as the selected model: %s" % text
         return "DISCONNECTED", "communication with the radio failed mid-transfer; nothing was written: %s" % text
@@ -665,6 +860,19 @@ class Worker:
     def m_identify_image(self, rid, params):
         self.chirp.ensure()
         data = b64decode_strict(params.get("imageB64"))
+        if data.startswith(LIVE_MAGIC):
+            try:
+                doc = json.loads(data[len(LIVE_MAGIC):].decode("utf-8"))
+                mid = doc.get("model") if isinstance(doc, dict) else None
+                cls = self.chirp.directory.DRV_TO_RADIO.get(mid) if isinstance(mid, str) else None
+            except (UnicodeDecodeError, ValueError):
+                cls = mid = None
+            result = {"model": None, "vendor": None, "modelName": None, "variant": None, "hasMetadata": True,
+                      "metadata": {"format": LIVE_FORMAT}, "rawSize": len(data)}
+            if cls is not None:
+                result.update({"model": mid, "vendor": cls.VENDOR, "modelName": cls.MODEL, "variant": cls.VARIANT or ""})
+            self.ok(rid, result)
+            return
         raw, metadata = self._split(data)
         found = None
         if metadata.get("vendor") and metadata.get("model"):
@@ -741,10 +949,12 @@ class Worker:
     def m_export_image(self, rid, params):
         data = b64decode_strict(params.get("imageB64"))
         cls, raw, _meta, radio = self._load_checked(params.get("model"), data)
+        if isinstance(radio, LiveSnapshot):
+            return self._export_live_csv(rid, cls, radio, data)
         path = os.path.join(_PRIVATE_DIR, "export-%d.img" % (self.tmp_counter + 1))
         self.tmp_counter += 1
         try:
-            radio.save_mmap(path)
+            _save_file(radio, path)
             with open(path, "rb") as fh:
                 out = fh.read()
         finally:
@@ -753,6 +963,28 @@ class Worker:
         name = re.sub(r"[^A-Za-z0-9.-]+", "_", "%s_%s" % (cls.VENDOR, cls.MODEL))
         self.ok(rid, {"imageB64": base64.b64encode(out).decode("ascii"),
                       "fileName": "%s_%s.img" % (name, hashlib.sha256(data).hexdigest()[:12])})
+
+    def _export_live_csv(self, rid, cls, snap, data):
+        """Live radios have no image: export CHIRP Generic CSV, which upstream CHIRP can
+        import and upload to the radio (radio-wide settings are not included)."""
+        from chirp.drivers import generic_csv
+        csv_radio = generic_csv.CSVRadio(None)
+        rf = snap.get_features()
+        for view in snap.views():
+            if not view.get("empty"):
+                csv_radio.set_memory(memory_from_view(view, rf, self.chirp.chirp_common))
+        self.tmp_counter += 1
+        path = os.path.join(_PRIVATE_DIR, "export-%d.csv" % self.tmp_counter)
+        try:
+            csv_radio.save(path)
+            with open(path, "rb") as fh:
+                out = fh.read()
+        finally:
+            if os.path.exists(path):
+                os.unlink(path)
+        name = re.sub(r"[^A-Za-z0-9.-]+", "_", "%s_%s" % (cls.VENDOR, cls.MODEL))
+        self.ok(rid, {"imageB64": base64.b64encode(out).decode("ascii"),
+                      "fileName": "%s_%s.csv" % (name, hashlib.sha256(data).hexdigest()[:12])})
 
     # encode ------------------------------------------------------------------
     def m_encode(self, rid, params):
@@ -779,8 +1011,18 @@ class Worker:
                 raise WorkerError("UNSUPPORTED", "slot %d is outside this radio's memory range %d-%d" % (s, lo, hi))
 
         messages, changed = [], []
+        immutable_error = self.chirp.chirp_common.ImmutableValueError
         for ch in sets:
-            radio = self._apply_set(cls, radio, rf, ch, messages, changed)
+            try:
+                radio = self._apply_set(cls, radio, rf, ch, messages, changed)
+            except immutable_error as exc:
+                # The driver fixes this field on this memory (e.g. regulated GMRS/FRS/PMR
+                # channels). Fields are set on a detached Memory before set_memory, so the
+                # image is unchanged; report a blocking finding instead of crashing.
+                m = re.search(r"Field (\w+) is not", str(exc))
+                field = m.group(1) if m else "a setting"
+                messages.append({"number": ch.get("slot"), "level": "error",
+                                 "text": "the radio fixes %s on this memory; it cannot be changed" % field})
         for slot in erases:
             radio = self._apply_erase(cls, radio, rf, slot, messages, changed)
 

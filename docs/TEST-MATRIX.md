@@ -104,3 +104,15 @@ Phase 3 scope. Phase 0 observation only: Ollama 0.40.16 on loopback; one schema-
 | Safe-failure screenshots + changelog | **PASS** | `evidence/phase-1/screenshots/` (browser renders; p1-02…09 use a labelled mocked IPC replaying recorded core responses); `CHANGELOG.md` |
 | Native launch on Phase 1 build | **PASS** (macOS arm64) | `evidence/phase-1/native-upgrade.md`: real Phase 0 DB migrated v1 → v2 in place |
 
+## CHIRP coverage (all drivers, offline)
+
+Source: `docs/compatibility/CHIRP-COVERAGE.md` (generated; CHIRP `86e9d31`). **Hardware-verified: 0.**
+
+| Gate | Status | Evidence |
+|---|---|---|
+| Every CHIRP driver reachable (574) | **PASS** | `chirp-inventory-86e9d31.json`; worker `list_models` |
+| Clone-mode radios with their own upstream image run the full pipeline (identify, backup, decode, validate, no-op, verified edit, RX-only, export) with zero Squawk-attributable failures | **PASS (376 + 2 partial sub-device)** | `chirp_coverage_sweep_all_upstream_images`, `chirp-sweep-images-86e9d31.json` |
+| Imageless clone radios via a sibling image | **PASS 118**, inconclusive 23, untestable 11 | same |
+| Live-mode radios: offline snapshot path for all 36 drivers | **PASS** | `LiveDriversOfflineSweep`, `chirp-sweep-live-86e9d31.json` |
+| Live-mode serial read | **PASS over emulator (Kenwood TM-V71 only)**; hardware **BLOCKED** | `LiveModeTests` (7) |
+| Sub-device editing (43 drivers have sub-devices; 2 fail edits through the parent) | **GAP** | IC-W32A/E marked partial |

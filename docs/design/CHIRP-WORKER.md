@@ -150,3 +150,20 @@ They use the pinned CHIRP source, and skip with a clear message only when `SQUAW
 - `encode` with no changes produces a byte-identical image. Changing one channel's name only changes that memory; all other memories decode identically. RX-only maps to `off`. On a radio without `off`, RX-only gives an error message. Squelch round trips for every mapping row that the radio supports.
 - **UV-5R serial emulator** (`adapters/chirp/uv5r_emulator.py`, pty-based, POSIX only, test-only, never imported by the worker): serves a test image over the clone protocol. `read_image` over the pty returns bytes equal to the image's first 0x1948 bytes. Faults: silent radio → `DISCONNECTED` (no response); cable pull mid-transfer → `DISCONNECTED`; garbage → `DISCONNECTED`/`INVALID_IMAGE`; stall → `DISCONNECTED` within seconds (driver 1 s timeouts); cancel → `CANCELLED`; port opened exclusively elsewhere → `BUSY`; wrong ident magic → error, no retry loop beyond the driver's own ident list.
 - Source scan: the worker imports no forbidden CHIRP modules, and the socket guard is installed before any CHIRP import.
+
+## Coverage additions (2026-11-20)
+
+These were added after sweeping every CHIRP driver through Squawk (`docs/compatibility/CHIRP-COVERAGE.md`).
+
+- **Image bytes are what CHIRP writes to a file.** Images are serialized with the driver's `save_mmap()` (clone mode) or `save()` (file formats), with the metadata trailer stripped. They are not taken from `get_mmap().get_packed()`. For most drivers these are identical, but the Icom ID-5100 and IC-2730 hold a different in-memory representation that does not reload. This applies to device reads as well as encodes.
+- **`get_features()` is called on every fresh driver instance** before `get_memory()`, as CHIRP's UI does. Without it, the Icom IC-E90 is not initialised.
+- **Fixed fields.** When a driver marks a field immutable on a memory (regulated GMRS/FRS/PMR channels), the change is reported as an error ("the radio fixes … on this memory") and the memory is left unchanged.
+- **File-based formats** (CHIRP `FileBackedRadio` that is neither clone nor live; e.g. the Yaesu FTX-1 and TYT TH-7800/9800 files, plus CSV formats) support identify, decode, encode and export. `read_image` refuses them: there is no serial read.
+- **Live-mode radios** (36 drivers, e.g. Kenwood TM-V71/TM-D710/TH-D72/TH-D74, Icom IC-7300/IC-9700):
+  - `read_image` reads every memory over serial with progress and cancellation. The result is a **logical snapshot**: `SQKLIVE1\n` followed by canonical JSON `{"format":"squawk-chirp-live-snapshot","version":1,"model":<id>,"memories":[<memory view>…]}`. It is stored, hashed and immutable like any image. Radio-wide settings are not included.
+  - Decode and encode run over the snapshot through `LiveSnapshot`, a radio-like object. Features and CHIRP validation come from an offline driver instance (`cls(None)`).
+  - If a driver needs the radio to validate (AOR AR8200), the change is blocked offline.
+  - Export is **CHIRP Generic CSV**, which upstream CHIRP can import and upload to the radio.
+  - A snapshot from another model is refused.
+- **Read timeouts are inactivity-based.** Every progress event extends the deadline, which is 60 s idle with a 30-minute hard cap. A real live-mode read takes minutes: CHIRP's Kenwood driver waits about 0.1 s per command.
+- **Test doubles:** `adapters/chirp/kenwood_live_emulator.py` is test-only. It emulates the TM-D710/TM-V71 live protocol on a pty, formats memory lines with CHIRP's own `_make_mem_spec`, and refuses all writes.
