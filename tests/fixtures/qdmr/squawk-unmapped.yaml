@@ -1,0 +1,69 @@
+---
+# Squawk test codeplug (QDMR YAML) with entries Squawk keeps but cannot edit:
+# a DTMF contact, a non-standard CTCSS tone and a non-standard DCS code.
+# Written from scratch for Squawk; fictional names and IDs, amateur-band
+# frequencies. SPDX-License-Identifier: GPL-3.0-only
+version: 0.15.1
+settings:
+  introLine1: SQUAWK
+  introLine2: KEEP
+  micLevel: 3
+  speech: false
+  power: High
+  squelch: 1
+  vox: 0
+  tot: 0
+  defaultID: rid1
+radioIDs:
+  - dmr: {id: rid1, name: SQUAWK, number: 1234567}
+contacts:
+  - dmr: {id: tg91, name: SQK TG 91, ring: false, type: GroupCall, number: 91}
+  - dtmf: {id: dt1, name: SQK DTMF, ring: false, number: "1234"}
+groupLists:
+  - {id: gl1, name: SQK Group One, contacts: [tg91]}
+channels:
+  - dmr:
+      id: d1
+      name: SQK DMR Keep
+      rxFrequency: 439.5625 MHz
+      txFrequency: 431.9625 MHz
+      rxOnly: false
+      admit: ColorCode
+      colorCode: 1
+      timeSlot: TS1
+      groupList: gl1
+      contact: tg91
+      power: High
+  - fm:
+      id: a1
+      name: SQK Odd CTCSS
+      rxFrequency: 145.6 MHz
+      txFrequency: 145.0 MHz
+      rxOnly: false
+      admit: Always
+      rxTone: {ctcss: 69.4 Hz}
+      txTone: {ctcss: 69.4 Hz}
+      bandwidth: Narrow
+      power: High
+  - fm:
+      id: a2
+      name: SQK Odd DCS
+      rxFrequency: 439.0 MHz
+      txFrequency: 431.4 MHz
+      rxOnly: false
+      admit: Always
+      rxTone: {dcs: n024}
+      txTone: {dcs: n024}
+      bandwidth: Wide
+      power: Low
+  - fm:
+      id: a3
+      name: SQK FM Plain
+      rxFrequency: 145.5 MHz
+      txFrequency: 145.5 MHz
+      rxOnly: false
+      admit: Always
+      bandwidth: Wide
+      power: Low
+zones:
+  - {id: z1, name: SQK Zone Keep, A: [d1, a1, a2, a3]}

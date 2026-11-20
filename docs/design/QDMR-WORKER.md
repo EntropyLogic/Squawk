@@ -73,6 +73,35 @@ The merge is lossless by construction:
 - An entity in the base but not the profile is removed only for the mapped kinds (radioId, contact, groupList, channel, zone). References to removed ids in other entities become **error messages**, never silent dangling references.
 - Channel order follows the profile's `slot` order, then any base-only channels.
 
+## Entity ids are positional (finding, 2026-11-20)
+
+Binary codeplugs carry no entity ids. `dmrconf decode` numbers entities by position (`ch1`, `cont1`, `grp1`, `id1`, `zone1`, `scan1`, …), so:
+
+- importing a QDMR YAML file replaces its ids with positional ones (the import decodes through the radio's binary format);
+- deleting an entity renumbers every later entity of that list, and every reference to them;
+- new entities (Squawk ids such as `sq-k-…`) come back with positional ids.
+
+Both sides therefore align ids before comparing anything. Expected candidate order per list = the base order without the entities the user removed, followed by the added ones in the order the worker appends them (profile order; channels by `slot`, unslotted last). Candidate ids are mapped back position by position, and every string equal to a mapped id is translated, except `name`, `introLine1` and `introLine2`.
+
+- The worker (`align_ids` / `translate_ids`) returns `encode_profile` entity views with the profile's ids, and reports count mismatches as errors.
+- The Rust core (`dmr.rs`: `expected_order`, `align_candidate`, `translate_views`, `translate_profile`) does the same from its **own** decode of the candidate. It blocks if counts differ (`dmr.count-mismatch`) or if the worker's views disagree with the core's (`dmr.worker-mismatch`).
+
+## Verification in the core (write preview)
+
+For a profile bound to a QDMR backup, `write_preview`:
+
+1. decodes the base backup and computes the touched entity keys (mapped fields that differ; `settings:` if the default radio ID changes);
+2. returns "no changes" without encoding if nothing is touched;
+3. calls `encode_profile`, decodes the candidate independently, and aligns ids;
+4. blocks on any of the following: worker error messages; an untouched entity or the settings block changed (`dmr.drift`) or removed; an unexpected entity; a count mismatch; a field the candidate did not store (`dmr.not-stored`); a lost receive-only setting (`dmr.rx-only-lost`); or an edit with no effect. A changed name alone is a warning (`dmr.name-normalized`), since radios truncate names;
+5. stores the plan with the entity diff (`added` / `removed` / `changed`, with exact before/after data). The confirmation phrase is `WRITE <n> CODEPLUG CHANGES TO <model>`.
+
+Channel order changes are not applied (QDMR keeps codeplug order) and produce a warning. `scanSkip` is not part of QDMR codeplugs; the worker warns and ignores it.
+
+## Conversion preview (`dmr_convert_preview`)
+
+Exports the source backup as QDMR YAML, runs `encode_profile` for the **target** model with that YAML as the base, decodes the result and compares. Nothing is stored. Mismatches are warnings (`dmr.not-portable`), except a lost receive-only setting, which is always an error. Dropped vendor blocks and differing settings are summarized.
+
 ## Tests the worker must ship (`adapters/qdmr/test_qdmr_worker.py`)
 
 They skip only if `dmrconf` or the venv is absent.
