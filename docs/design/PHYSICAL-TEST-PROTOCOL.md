@@ -79,3 +79,27 @@ None of this can be done without the hardware in hand. This protocol is what the
 ## D. Compatibility report
 
 Copy `docs/compatibility/TEMPLATE.md` to `docs/compatibility/<vendor>-<model>-<firmware>-<os>.md`, fill every field with the evidence above, and attach the hashes, not the images. Only then may this exact combination be marked `squawk-verified` for the operations that passed. Everything else stays `upstream-reference`.
+
+## E. DMR codeplugs with QDMR (Phase 2 gate)
+
+Same rules as A–D, for **one** DMR radio. Writes stay disabled until E.1–E.3 are reviewed. Enabling them is a separate, reviewed change: a `write_codeplug` method for the verified radio key only, never `dmrconf write` with `--init-codeplug`, `--update-device-clock`, `--ignore-limits` or `--auto-enable-*`.
+
+Extra equipment record fields: QDMR radio key (e.g. `gd77`), `dmrconf --version` (must be 0.15.1), firmware (stock or OpenGD77), and whether the radio enumerates as a serial port or as USB HID.
+
+### E.1 Read and backup (no write)
+
+1. Squawk → Digital studio → **Find serial ports**. Record the port and VID:PID. HID radios (GD-77 family on stock firmware) do not appear as serial ports: **stop and record this.** Squawk's read path needs a device-path decision for them before continuing.
+2. Choose the exact radio key, **Read radio…**, type the confirmation. Record the duration, the heartbeat behaviour and the backup SHA-256.
+3. Read twice more. Binary codeplugs can embed a timestamp (UV390/DM1701 do, at fixed offsets), so compare the **entity views** of the three reads (Preview with no edit must say "no changes"), and record which bytes differ.
+4. Export the backup as QDMR YAML and open it in QDMR 0.15.1. **Pass:** the same channels, contacts, group lists, zones and radio IDs as Squawk shows.
+5. Faults: unplug mid-read; radio off; another program holding the port; wrong radio key. **Pass:** a clear error each time, no retry, no backup stored, and the app stays usable.
+
+### E.2 Plan review (no write)
+
+1. Edits: rename one channel; change one channel's colour code and time slot; add one talkgroup to an RX group list; make one channel receive-only; swap two channels' positions.
+2. **Preview changes.** Record the plan id, candidate SHA-256, entity rows and findings. **Pass:** only the edited entities (plus `order:channels`) appear, and there is no `dmr.drift`, `dmr.count-mismatch` or `dmr.worker-mismatch`. If this radio drifts (it did on D878UV, UV390 and DM1701 when the codeplug started as YAML), record the drifting settings: the plan must be blocked.
+3. Approve with the typed phrase and record the receipt (execution still returns `WRITE_DISABLED`).
+
+### E.3 Write, readback and recovery (only after E.1 and E.2 are reviewed and writes are enabled for this radio key)
+
+As in C, with one difference: the readback is compared **entity by entity** with the approved candidate (positional ids aligned), and the recovery drill restores the original backup with upstream QDMR.

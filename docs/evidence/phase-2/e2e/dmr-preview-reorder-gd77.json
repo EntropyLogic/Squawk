@@ -1,0 +1,63 @@
+{
+  "plan": {
+    "id": "wp-3a3fe4002e4994a5",
+    "createdAt": "2026-11-20T19:28:44.423Z",
+    "profileId": "radio-aa1f1ad7b1dc6489",
+    "profileRevision": 2,
+    "backupId": "bk-aa1f1ad7b1dc6489",
+    "baseSha256": "2aa21ea596825195b8cdee922b1de2b8199d526b6e6775557e5bb306d7603d5d",
+    "model": "qdmr:gd77",
+    "adapterId": "qdmr",
+    "adapterVersion": "0.3.0",
+    "upstreamVersion": "0.15.1",
+    "candidateSha256": "114bad5c58940b1a400bd42ba38a1c0e264d8d1235f37fc7f0b2a704fc92a615",
+    "diffSha256": "d716f79f82e49a168b06b9a59756a731f5d273f3987ce5a8c6c71a502e822c48",
+    "blocking": false
+  },
+  "findings": [
+    {
+      "level": "warning",
+      "code": "device.validation",
+      "number": null,
+      "text": "channel order changes to follow the profile's slot order"
+    }
+  ],
+  "diff": {
+    "bytes": {
+      "baseFormat": "qdmr-yaml",
+      "note": "the original is a QDMR YAML file; a byte comparison with the binary candidate is not meaningful"
+    },
+    "entities": [
+      {
+        "after": [
+          "ch2",
+          "ch1",
+          "ch3",
+          "ch4",
+          "ch5",
+          "ch6",
+          "ch7"
+        ],
+        "before": [
+          "ch1",
+          "ch2",
+          "ch3",
+          "ch4",
+          "ch5",
+          "ch6",
+          "ch7"
+        ],
+        "change": "changed",
+        "id": "channels",
+        "key": "order:channels",
+        "kind": "order"
+      }
+    ],
+    "touched": [
+      "order:channels"
+    ]
+  },
+  "changedMemories": 1,
+  "confirmationPhrase": "WRITE 1 CODEPLUG CHANGES TO qdmr:gd77",
+  "writesEnabled": false
+}

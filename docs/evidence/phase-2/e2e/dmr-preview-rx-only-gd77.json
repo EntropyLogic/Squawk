@@ -1,0 +1,98 @@
+{
+  "plan": {
+    "id": "wp-4a4f66615a2c3353",
+    "createdAt": "2026-11-20T19:28:44.929Z",
+    "profileId": "radio-9ab0a1e0c1f51c10",
+    "profileRevision": 2,
+    "backupId": "bk-9ab0a1e0c1f51c10",
+    "baseSha256": "2aa21ea596825195b8cdee922b1de2b8199d526b6e6775557e5bb306d7603d5d",
+    "model": "qdmr:gd77",
+    "adapterId": "qdmr",
+    "adapterVersion": "0.3.0",
+    "upstreamVersion": "0.15.1",
+    "candidateSha256": "f396a251bd870c6c712008c03c77213f045db744db462e8c3f11d1630ba3cb27",
+    "diffSha256": "5165ade8769f883d614c5896eb89bfe7005c77c67856a2e3a229268905b793d9",
+    "blocking": false
+  },
+  "findings": [],
+  "diff": {
+    "bytes": {
+      "baseFormat": "qdmr-yaml",
+      "note": "the original is a QDMR YAML file; a byte comparison with the binary candidate is not meaningful"
+    },
+    "entities": [
+      {
+        "after": {
+          "dmr": {
+            "admit": "ColorCode",
+            "colorCode": 1,
+            "contact": "cont1",
+            "extended": {
+              "dataConfirm": true,
+              "dcdm": false,
+              "loneWorker": false,
+              "privateCallConfirm": false,
+              "sms": true,
+              "smsConfirm": false,
+              "talkaround": false
+            },
+            "groupList": "grp1",
+            "id": "ch1",
+            "name": "SQK DMR TS1",
+            "power": "High",
+            "radioId": {
+              "$tag": "!default",
+              "value": ""
+            },
+            "rxFrequency": "439.5625 MHz",
+            "rxOnly": true,
+            "timeSlot": "TS1",
+            "timeout": "infinite",
+            "txFrequency": "431.9625 MHz",
+            "vox": "off"
+          }
+        },
+        "before": {
+          "dmr": {
+            "admit": "ColorCode",
+            "colorCode": 1,
+            "contact": "cont1",
+            "extended": {
+              "dataConfirm": true,
+              "dcdm": false,
+              "loneWorker": false,
+              "privateCallConfirm": false,
+              "sms": true,
+              "smsConfirm": false,
+              "talkaround": false
+            },
+            "groupList": "grp1",
+            "id": "ch1",
+            "name": "SQK DMR TS1",
+            "power": "High",
+            "radioId": {
+              "$tag": "!default",
+              "value": ""
+            },
+            "rxFrequency": "439.5625 MHz",
+            "rxOnly": false,
+            "timeSlot": "TS1",
+            "timeout": "infinite",
+            "txFrequency": "431.9625 MHz",
+            "vox": "off"
+          }
+        },
+        "change": "changed",
+        "id": "ch1",
+        "key": "channel:ch1",
+        "kind": "channel"
+      }
+    ],
+    "touched": [
+      "channel:ch1"
+    ]
+  },
+  "changedMemories": 1,
+  "confirmationPhrase": "WRITE 1 CODEPLUG CHANGES TO qdmr:gd77",
+  "writesEnabled": false
+}

@@ -1,0 +1,26 @@
+{
+  "ready": true,
+  "missing": [],
+  "adapter": {
+    "id": "qdmr",
+    "name": "QDMR dmrconf worker",
+    "version": "0.3.0"
+  },
+  "upstream": {
+    "name": "QDMR dmrconf",
+    "version": "0.15.1",
+    "license": "GPL-3.0-or-later"
+  },
+  "contract": 3,
+  "probe": {
+    "installed": true,
+    "version": "0.15.1",
+    "details": {
+      "dmrconf": "dmrconf",
+      "dmrconfVersion": "0.15.1",
+      "expected": "0.15.1",
+      "pyyaml": "6.0.3"
+    }
+  },
+  "error": null
+}

@@ -1,0 +1,71 @@
+{
+  "sourceModel": "qdmr:d878uv",
+  "targetModel": "qdmr:gd77",
+  "findings": [
+    {
+      "level": "error",
+      "code": "device.validation",
+      "number": null,
+      "text": "the radio's codeplug would hold 1 radioId entries instead of 2"
+    },
+    {
+      "level": "error",
+      "code": "device.validation",
+      "number": null,
+      "text": "QDMR would not store channel:ch2 as edited (dmr.radioId: \"id2\" -> {\"$tag\": \"!default\", \"value\": \"\"})"
+    },
+    {
+      "level": "error",
+      "code": "device.validation",
+      "number": null,
+      "text": "QDMR could not store new radioId id2 in a form Squawk can read back"
+    },
+    {
+      "level": "warning",
+      "code": "dmr.count-mismatch",
+      "number": null,
+      "text": "the encoded codeplug would hold 1 radioId entries instead of 2"
+    },
+    {
+      "level": "warning",
+      "code": "dmr.not-portable",
+      "number": null,
+      "key": "channel:ch2",
+      "text": "channel ch2: radioId would be stored as nothing instead of “id2”"
+    },
+    {
+      "level": "warning",
+      "code": "dmr.not-portable",
+      "number": null,
+      "key": "radioId:id2",
+      "text": "radioId id2 is not in the encoded codeplug"
+    },
+    {
+      "level": "warning",
+      "code": "dmr.settings-differ",
+      "number": null,
+      "text": "general radio settings differ between the two models; review them in QDMR"
+    }
+  ],
+  "dropped": [
+    "radioId:id2"
+  ],
+  "changed": [
+    "channel:ch1",
+    "channel:ch2",
+    "channel:ch3",
+    "channel:ch4",
+    "channel:ch5",
+    "channel:ch6",
+    "channel:ch7",
+    "contact:cont1",
+    "contact:cont2",
+    "contact:cont3",
+    "contact:cont4",
+    "settings:",
+    "zone:zone1",
+    "zone:zone2"
+  ],
+  "added": [],
+  "candidateSize": 124861
+}

@@ -6,6 +6,8 @@ Last full run: 2026-11-19, macOS 26.5.2 arm64, Node 20.20.1, Python 3.14.8, Rust
 
 Phase 1 run (same machine, CHIRP pin `86e9d31`): vitest 127, Python 18 + 29, Rust 70 (incl. 5 end-to-end with real CHIRP), clippy clean. Raw output: [`docs/evidence/phase-1/test-run.txt`](evidence/phase-1/test-run.txt).
 
+Phase 2 run (same machine, CHIRP `86e9d31`, QDMR dmrconf 0.15.1): vitest 159, Rust 84 unit + 17 end-to-end (5 CHIRP, 12 QDMR), QDMR worker 74, probes/simulator 18, CHIRP worker 37, clippy clean, build OK. Raw output: [`docs/evidence/phase-2/test-run.txt`](evidence/phase-2/test-run.txt).
+
 ## Automated suites (Phase 0)
 
 | Suite | Command | Result |
@@ -66,7 +68,7 @@ No radio, codeplug cable or SDR was attached during Phase 0. **Every physical ga
 
 | Field | Value |
 |---|---|
-| Adapter + pinned upstream commit | BLOCKED (CHIRP candidate pin `86e9d31`, QDMR candidate `v0.15.1`/`68adc03`; no device run) |
+| Adapter + pinned upstream commit | CHIRP `86e9d31` and QDMR dmrconf 0.15.1 (`68adc03`) both executed offline; **no device run: BLOCKED** |
 | Model + hardware revision | BLOCKED: no hardware supplied |
 | Firmware and protocol | BLOCKED |
 | Cable or USB vendor/product | BLOCKED |
@@ -116,3 +118,27 @@ Source: `docs/compatibility/CHIRP-COVERAGE.md` (generated; CHIRP `86e9d31`). **H
 | Live-mode radios: offline snapshot path for all 36 drivers | **PASS** | `LiveDriversOfflineSweep`, `chirp-sweep-live-86e9d31.json` |
 | Live-mode serial read | **PASS over emulator (Kenwood TM-V71 only)**; hardware **BLOCKED** | `LiveModeTests` (7) |
 | Sub-device editing (43 drivers have sub-devices; 2 fail edits through the parent) | **GAP** | IC-W32A/E marked partial |
+
+## Phase 2 acceptance (DMR / QDMR)
+
+Evidence: [`evidence/phase-2/core-integration.md`](evidence/phase-2/core-integration.md), [`qdmr-worker.md`](evidence/phase-2/qdmr-worker.md), [`qdmr-spike.md`](evidence/phase-2/qdmr-spike.md). **No DMR radio was available. Hardware-verified: 0.**
+
+| Brief item / gate | Status | Evidence |
+|---|---|---|
+| 1. Pin QDMR/dmrconf, audit GPL and firmware variants, choose CLI vs binding after proof; evaluate dmrconfig | **PASS (software)**: dmrconf 0.15.1 executed; supervised CLI chosen; dmrconfig kept as fallback, not built | ADR-003; spike; LICENSING § Phase 2 |
+| 2. Canonical schema: DMR IDs, contacts, groups, RX groups, colour codes 0–15, time slots 1/2, zones, channel associations; unknown vendor fields survive or block | **PASS** (roaming/APRS/scan lists kept verbatim, not edited) | profile v3 + corpus (85 cases, TS and Rust); store migration 0003; lossless merge; untouched entities verified identical |
+| 3. Imports of vendor formats where supported, editing, validation, search, cross-model conversion previews with non-portable warnings | **PASS**: binary codeplugs and QDMR YAML; Digital studio editing and search; conversion preview | `dmr_integration_*`; `tests/dmr-edit.test.ts`; screenshots p2-02…p2-11 |
+| 4. Read/backup/decode before any write; validate revision, capacity, slot/group relationships, contact IDs, radio constraints | **PASS (software)**; physical read **BLOCKED** | immutable backup before profile; reference and range validation; capacity via count mismatch; drift blocks plans; read refuses without phrase/discovered port |
+| 5. Physical write through the shared approval/readback controller after one test radio passes | **BLOCKED: no hardware.** Write not implemented; approval path shared and tested (`WRITE_DISABLED`, `APPROVAL_USED`) | `PHYSICAL-TEST-PROTOCOL.md` § E |
+| 6. Golden round-trip fixtures, fuzz tests, physical verification tests, safety docs, compatibility status | **PASS** except physical (**BLOCKED**) | worker golden round trips × 5 radios, hostile YAML (aliases, billion laughs, depth, size, tags); TS property tests; drift matrix asserted |
+| Acceptance: one DMR radio reads, backs up, decodes, edits, encodes, writes with approval, reads back, preserves unknowns | **BLOCKED** (everything up to the write is done offline) | — |
+| Acceptance: incorrect firmware/image rejected | **PASS offline** (garbage, malformed YAML, wrong adapter's model, hostile YAML); radio identity check on read **BLOCKED** | `dmr_integration_hostile_or_wrong_input…`; worker tests |
+| Acceptance: every other device marked unverified | **PASS**: capabilities report `upstream-reference`; workers cannot claim `squawk-verified` | supervisor policy tests |
+
+### DMR drift matrix (dmrconf 0.15.1, codeplug imported from the Squawk YAML fixture, one channel renamed)
+
+| Radio key | Result |
+|---|---|
+| gd77, opengd77 | lossless; plan not blocked |
+| d878uv | settings block drifts (backlight duration, TX timeout) → **blocked** |
+| uv390, dm1701 | channel timeouts and settings drift → **blocked** |
