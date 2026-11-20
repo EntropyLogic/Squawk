@@ -27,6 +27,9 @@ export interface ProfileRepository {
   listSnapshots(): Promise<SnapshotMeta[]>;
   reset(current: RadioProfile): Promise<RadioProfile>;
   info(): Promise<StorageInfo>;
+  /** Native only: id of the profile being edited, and switching to another stored profile. */
+  readonly activeProfileId: string;
+  switchTo?(profileId: string): Promise<LoadResult>;
 }
 
 const starter = () => structuredClone(DEMO_PROFILE);
@@ -37,6 +40,7 @@ const MAX_BROWSER_SNAPSHOTS = 25;
 
 export class BrowserDemoRepository implements ProfileRepository {
   readonly backend = 'browser-demo' as const;
+  readonly activeProfileId = DEMO_PROFILE.id;
   constructor(private readonly storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null = BrowserDemoRepository.defaultStorage()) {}
 
   static defaultStorage(): Storage | null {
@@ -94,7 +98,12 @@ export class BrowserDemoRepository implements ProfileRepository {
 // ---- native SQLite (Tauri) ------------------------------------------------------------
 export type Invoke = <T>(command: NativeCommand, args?: Record<string, unknown>) => Promise<T>;
 /** The only native commands the UI uses. Must stay a subset of src-tauri/src/lib.rs COMMANDS (tests/reachability.test.ts). */
-export const NATIVE_COMMANDS = ['native_status', 'storage_status', 'profile_load', 'profile_save', 'profile_snapshot', 'profile_revisions', 'audit_recent', 'backups_list'] as const;
+export const NATIVE_COMMANDS = [
+  'native_status', 'storage_status', 'profile_load', 'profile_save', 'profile_snapshot', 'profile_revisions', 'profiles_list', 'audit_recent',
+  'backups_list', 'backup_export', 'device_binding_get',
+  'chirp_status', 'chirp_models', 'chirp_capabilities', 'chirp_discover', 'chirp_identify_image', 'chirp_import_image', 'chirp_read_radio', 'chirp_cancel',
+  'write_preview', 'write_approve', 'write_execute',
+] as const;
 export type NativeCommand = typeof NATIVE_COMMANDS[number];
 
 interface NativeRevisionMeta { profileId: string; revision: number; sha256: string; actor: string; createdAt: string }
@@ -104,18 +113,41 @@ export class NativeSqliteRepository implements ProfileRepository {
   readonly backend = 'native-sqlite' as const;
   private head: number | null = null;
   private chain: Promise<unknown> = Promise.resolve();
-  constructor(private readonly invoke: Invoke, private readonly profileId = DEMO_PROFILE.id) {}
+  constructor(private readonly invoke: Invoke, private profileId = DEMO_PROFILE.id) {}
+
+  get activeProfileId() { return this.profileId; }
+
+  /** Flushes pending saves, then edits another stored profile (e.g. one read from a radio). */
+  async switchTo(profileId: string): Promise<LoadResult> {
+    await this.chain.catch(() => undefined);
+    const stored = await this.invoke<unknown>('profile_load', { id: profileId });
+    const parsed = parseProfile(stored);
+    if (!parsed.ok) throw { code: 'NOT_FOUND', message: 'That profile could not be loaded.' };
+    this.profileId = profileId;
+    this.head = parsed.value.revision;
+    return { profile: parsed.value, source: 'stored' };
+  }
 
   async load(): Promise<LoadResult> {
     const stored = await this.invoke<unknown>('profile_load', { id: this.profileId });
     if (stored !== null && stored !== undefined) {
       const parsed = parseProfile(stored);
-      if (!parsed.ok) throw { code: 'INTEGRITY', message: 'The native store returned a profile that does not match schema v1.' };
+      if (!parsed.ok) throw { code: 'INTEGRITY', message: 'The native store returned a profile that does not match the profile schema.' };
       this.head = parsed.value.revision;
       return { profile: parsed.value, source: 'stored' };
     }
     const seed = starter();
-    await this.invoke('profile_save', { profile: seed, expectedHead: null });
+    try {
+      await this.invoke('profile_save', { profile: seed, expectedHead: null });
+    } catch (e) {
+      // Another window (or React StrictMode's double-run of effects in development)
+      // created it first. Use what is stored instead of overwriting or failing.
+      if ((e as { code?: unknown } | null)?.code !== 'REVISION_CONFLICT') throw e;
+      const parsed = parseProfile(await this.invoke<unknown>('profile_load', { id: this.profileId }));
+      if (!parsed.ok) throw { code: 'INTEGRITY', message: 'The native store returned a profile that does not match the profile schema.' };
+      this.head = parsed.value.revision;
+      return { profile: parsed.value, source: 'stored' };
+    }
     this.head = seed.revision;
     return { profile: seed, source: 'starter-sample', notice: 'Created the starter sample profile in the local SQLite database.' };
   }

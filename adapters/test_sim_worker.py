@@ -28,9 +28,9 @@ class SimSession:
         return rid
 
     def until_response(self, timeout=10):
-        deadline = time.time() + timeout
+        deadline = time.monotonic() + timeout
         events = []
-        while time.time() < deadline:
+        while time.monotonic() < deadline:
             line = self.proc.stdout.readline()
             if not line:
                 return None, events

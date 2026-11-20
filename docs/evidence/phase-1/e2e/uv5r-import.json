@@ -1,0 +1,483 @@
+{
+  "backup": {
+    "id": "bk-883a4e72a2066c60",
+    "deviceId": null,
+    "source": "file-import",
+    "adapterId": "chirp",
+    "adapterVersion": "0.2.0",
+    "upstreamVersion": "86e9d31cd34f2caaf2a63e064810e2a9e52b1645",
+    "vendor": "Baofeng",
+    "model": "Baofeng_UV-5R",
+    "firmwareVersion": null,
+    "sizeBytes": 6657,
+    "sha256": "220d85a949bd3370377d411f34d20482ce1513cc0c6b6a632e3722f0db86431c",
+    "createdAt": "2026-11-19T23:53:11.712Z"
+  },
+  "binding": {
+    "profileId": "radio-883a4e72a2066c60",
+    "backupId": "bk-883a4e72a2066c60",
+    "model": "Baofeng_UV-5R",
+    "adapterId": "chirp",
+    "createdAt": "2026-11-19T23:53:11.712Z"
+  },
+  "profile": {
+    "schemaVersion": 2,
+    "id": "radio-883a4e72a2066c60",
+    "name": "Baofeng UV-5R import 2026-11-19",
+    "revision": 1,
+    "targetRadioModel": "Baofeng_UV-5R",
+    "channels": [
+      {
+        "id": "m0",
+        "name": "CH 0",
+        "rxMHz": 146,
+        "txMHz": 146,
+        "mode": "FM",
+        "slot": 0,
+        "source": "import"
+      },
+      {
+        "id": "m1",
+        "name": "CH 1",
+        "rxMHz": 146,
+        "txMHz": 446,
+        "mode": "FM",
+        "slot": 1,
+        "source": "import"
+      },
+      {
+        "id": "m25",
+        "name": "HTAC1",
+        "rxMHz": 443,
+        "txMHz": 448,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "dcs",
+          "code": 23,
+          "polarity": "N"
+        },
+        "rxSquelch": {
+          "type": "dcs",
+          "code": 23,
+          "polarity": "N"
+        },
+        "slot": 25,
+        "source": "import"
+      },
+      {
+        "id": "m26",
+        "name": "HTAC2",
+        "rxMHz": 147.38,
+        "txMHz": 147.98,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 100
+        },
+        "slot": 26,
+        "source": "import"
+      },
+      {
+        "id": "m27",
+        "name": "HTAC3",
+        "rxMHz": 147.44,
+        "txMHz": 147.44,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 88.5
+        },
+        "slot": 27,
+        "source": "import"
+      },
+      {
+        "id": "m28",
+        "name": "HTAC4",
+        "rxMHz": 441.55,
+        "txMHz": 446.55,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 88.5
+        },
+        "slot": 28,
+        "source": "import"
+      },
+      {
+        "id": "m29",
+        "name": "HTAC5",
+        "rxMHz": 442.925,
+        "txMHz": 447.925,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 107.2
+        },
+        "slot": 29,
+        "source": "import"
+      },
+      {
+        "id": "m30",
+        "name": "HTAC6",
+        "rxMHz": 443.35,
+        "txMHz": 448.35,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 156.7
+        },
+        "slot": 30,
+        "source": "import"
+      },
+      {
+        "id": "m31",
+        "name": "HTAC7",
+        "rxMHz": 442.825,
+        "txMHz": 447.825,
+        "mode": "FM",
+        "slot": 31,
+        "source": "import"
+      },
+      {
+        "id": "m50",
+        "name": "ARESD1",
+        "rxMHz": 147.32,
+        "txMHz": 147.92,
+        "mode": "FM",
+        "slot": 50,
+        "source": "import"
+      },
+      {
+        "id": "m51",
+        "name": "WAPRIR",
+        "rxMHz": 146.9,
+        "txMHz": 146.3,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 127.3
+        },
+        "rxSquelch": {
+          "type": "ctcss",
+          "hz": 127.3
+        },
+        "slot": 51,
+        "source": "import"
+      },
+      {
+        "id": "m52",
+        "name": "WAPRIS",
+        "rxMHz": 147.4,
+        "txMHz": 147.4,
+        "mode": "FM",
+        "slot": 52,
+        "source": "import"
+      },
+      {
+        "id": "m53",
+        "name": "WASECR",
+        "rxMHz": 440.35,
+        "txMHz": 445.35,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 127.3
+        },
+        "rxSquelch": {
+          "type": "ctcss",
+          "hz": 127.3
+        },
+        "slot": 53,
+        "source": "import"
+      },
+      {
+        "id": "m54",
+        "name": "OEMNCS",
+        "rxMHz": 145.33,
+        "txMHz": 144.73,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 186.2
+        },
+        "slot": 54,
+        "source": "import"
+      },
+      {
+        "id": "m55",
+        "name": "HEARTN",
+        "rxMHz": 145.23,
+        "txMHz": 144.63,
+        "mode": "FM",
+        "slot": 55,
+        "source": "import"
+      },
+      {
+        "id": "m56",
+        "name": "CLACK",
+        "rxMHz": 147.12,
+        "txMHz": 147.72,
+        "mode": "FM",
+        "slot": 56,
+        "source": "import"
+      },
+      {
+        "id": "m57",
+        "name": "CLATSP",
+        "rxMHz": 146.66,
+        "txMHz": 146.06,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 118.8
+        },
+        "slot": 57,
+        "source": "import"
+      },
+      {
+        "id": "m58",
+        "name": "COLUMB",
+        "rxMHz": 146.88,
+        "txMHz": 146.28,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 114.8
+        },
+        "slot": 58,
+        "source": "import"
+      },
+      {
+        "id": "m59",
+        "name": "TMOOK1",
+        "rxMHz": 147.22,
+        "txMHz": 147.82,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 100
+        },
+        "slot": 59,
+        "source": "import"
+      },
+      {
+        "id": "m60",
+        "name": "TMOOK2",
+        "rxMHz": 147.16,
+        "txMHz": 147.76,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 118.8
+        },
+        "slot": 60,
+        "source": "import"
+      },
+      {
+        "id": "m61",
+        "name": "TMOOK3",
+        "rxMHz": 440.175,
+        "txMHz": 445.175,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 100
+        },
+        "slot": 61,
+        "source": "import"
+      },
+      {
+        "id": "m62",
+        "name": "TMOOK4",
+        "rxMHz": 441.25,
+        "txMHz": 446.25,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 118.8
+        },
+        "slot": 62,
+        "source": "import"
+      },
+      {
+        "id": "m63",
+        "name": "MULTNM",
+        "rxMHz": 146.84,
+        "txMHz": 146.24,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 88.5
+        },
+        "slot": 63,
+        "source": "import"
+      },
+      {
+        "id": "m64",
+        "name": "CLARK",
+        "rxMHz": 147.24,
+        "txMHz": 147.84,
+        "mode": "FM",
+        "slot": 64,
+        "source": "import"
+      },
+      {
+        "id": "m65",
+        "name": "ARC",
+        "rxMHz": 146.98,
+        "txMHz": 146.38,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 123
+        },
+        "slot": 65,
+        "source": "import"
+      },
+      {
+        "id": "m66",
+        "name": "VERNIA",
+        "rxMHz": 145.25,
+        "txMHz": 144.65,
+        "mode": "FM",
+        "slot": 66,
+        "source": "import"
+      },
+      {
+        "id": "m80",
+        "name": "WX1",
+        "rxMHz": 162.4,
+        "txMHz": 162.4,
+        "mode": "FM",
+        "slot": 80,
+        "source": "import"
+      },
+      {
+        "id": "m81",
+        "name": "WX2",
+        "rxMHz": 162.425,
+        "txMHz": 162.425,
+        "mode": "FM",
+        "slot": 81,
+        "source": "import"
+      },
+      {
+        "id": "m82",
+        "name": "WX3",
+        "rxMHz": 162.45,
+        "txMHz": 162.45,
+        "mode": "FM",
+        "slot": 82,
+        "source": "import"
+      },
+      {
+        "id": "m83",
+        "name": "WX4",
+        "rxMHz": 162.475,
+        "txMHz": 162.475,
+        "mode": "FM",
+        "slot": 83,
+        "source": "import"
+      },
+      {
+        "id": "m84",
+        "name": "WX5",
+        "rxMHz": 162.5,
+        "txMHz": 162.5,
+        "mode": "FM",
+        "slot": 84,
+        "source": "import"
+      },
+      {
+        "id": "m85",
+        "name": "WX6",
+        "rxMHz": 162.525,
+        "txMHz": 162.525,
+        "mode": "FM",
+        "slot": 85,
+        "source": "import"
+      },
+      {
+        "id": "m86",
+        "name": "WX7",
+        "rxMHz": 162.55,
+        "txMHz": 162.55,
+        "mode": "FM",
+        "slot": 86,
+        "source": "import"
+      },
+      {
+        "id": "m124",
+        "name": "VCALL",
+        "rxMHz": 155.75,
+        "txMHz": 155.75,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 156.7
+        },
+        "rxSquelch": {
+          "type": "ctcss",
+          "hz": 156.7
+        },
+        "slot": 124,
+        "source": "import"
+      },
+      {
+        "id": "m125",
+        "name": "VTAC11",
+        "rxMHz": 151.135,
+        "txMHz": 151.135,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 156.7
+        },
+        "rxSquelch": {
+          "type": "ctcss",
+          "hz": 156.7
+        },
+        "slot": 125,
+        "source": "import"
+      },
+      {
+        "id": "m126",
+        "name": "VTAC12",
+        "rxMHz": 154.45,
+        "txMHz": 154.45,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 156.7
+        },
+        "rxSquelch": {
+          "type": "ctcss",
+          "hz": 156.7
+        },
+        "slot": 126,
+        "source": "import"
+      },
+      {
+        "id": "m127",
+        "name": "VTAC13",
+        "rxMHz": 158.735,
+        "txMHz": 158.735,
+        "mode": "FM",
+        "txSquelch": {
+          "type": "ctcss",
+          "hz": 156.7
+        },
+        "rxSquelch": {
+          "type": "ctcss",
+          "hz": 156.7
+        },
+        "slot": 127,
+        "source": "import"
+      }
+    ],
+    "contacts": [],
+    "zones": [],
+    "updatedAt": "2026-11-19T23:53:11.712Z"
+  },
+  "unmapped": []
+}

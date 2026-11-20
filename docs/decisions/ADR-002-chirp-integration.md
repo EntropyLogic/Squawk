@@ -1,6 +1,6 @@
 # ADR-002 — CHIRP integration mode (analog)
 
-- **Status:** Provisional (Phase 0 spike complete; hardware validation pending in Phase 1)
+- **Status:** Accepted for Phase 1 software (worker built and tested offline and over an emulated serial link); hardware validation still pending
 - **Date:** 2026-11-19
 - **Roadmap decision:** D-002, "Python CHIRP as supervised sidecar vs Python runtime embed"
 - **Evidence:** [docs/evidence/phase-0/spikes/chirp.md](../evidence/phase-0/spikes/chirp.md)
@@ -72,3 +72,14 @@ Distribution of CHIRP is undecided. Phase 1 must choose between "user installs C
 - Lossless `set_memory` encode and preservation of opaque/unknown fields.
 - Sub-device radios.
 - Provenance of the header-less files.
+
+## Phase 1 update (2026-11-19)
+
+- **Implemented** as `adapters/chirp/chirp_worker.py` (contract v2, `docs/design/CHIRP-WORKER.md`), supervised by the Rust core.
+- **Distribution decided for Phase 1:** user-provisioned, not bundled. `scripts/chirp-dev-setup.sh` fetches the pinned tarball, verifies its SHA-256 before extracting, and installs only hash-pinned `pyserial` 3.5 in a private venv. Bundling (and resolving the 16 header-less files) remains open for release packaging.
+- **Evidence:**
+  - 29 worker tests: 4 vendors' upstream images decoded in place; lossless-merge encode; RX-only gives an error on radios without `off`; AST safety scan.
+  - The UV-5R clone protocol, run over a real pty with a test-only emulator, downloads bytes identical to the upstream image.
+  - 5 Rust end-to-end tests through the real service and store.
+  - All in `docs/evidence/phase-1/`.
+- **Still blocked:** any physical radio I/O. `chirp_read_radio` exists, is labelled experimental, and is unverified on hardware. Writes are not in the contract.

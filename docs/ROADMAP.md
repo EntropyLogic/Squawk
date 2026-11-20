@@ -5,7 +5,7 @@
 | Phase | Scope | Current status | Exit gate |
 |---|---|---|---|
 | **0 — Foundation** | Cross-platform shell, canonical data model, safe adapter contract, test fixtures, read-only proof-of-concept spikes | **Implemented on branch `phase-0-foundation`, awaiting review.** Software gates pass on macOS arm64; physical read spikes **BLOCKED** (no hardware); QDMR not executed. See `docs/reports/PHASE-0-REPORT.md` | Builds/tests, no unreviewed hardware access; integration decision report |
-| **1 — Analog** | CHIRP integration, discovery, immutable read backup, validation, diff, safe approved writes, readback | Planned | One hardware model/firmware cross-OS tested to production-grade safety gate |
+| **1 — Analog** | CHIRP integration, discovery, immutable read backup, validation, diff, safe approved writes, readback | **Software implemented on `phase-1-analog`, awaiting review.** Import/backup/decode/preview/approval work end to end against pinned CHIRP; serial read tested only over an emulator; **writes disabled; all physical gates BLOCKED (no hardware)**. See `docs/reports/PHASE-1-REPORT.md` | One hardware model/firmware cross-OS tested to production-grade safety gate |
 | **2 — DMR** | QDMR/dmrconf, codeplug decode/encode, zones, TG contacts, digital capabilities, tested writes | Planned | One supported DMR model tested for lossless read→write→readback |
 | **3 — Local AI** | Ollama tool gateway, offline docs, intent parsing, approvals, adverse-case evals | Planned | 100% of tool privilege bypass tests fail closed; zero automated physical writes |
 | **4 — SDR** | SDR++ integration spike, SDR device manager, live waterfall/audio, save RX presets | Planned | One RTL-SDR-like receiver on tested OS passes signal/performance/cleanup suite |
@@ -16,7 +16,7 @@ Approved repeater API integration, legal frequency service guides, APRS, M17, sa
 
 ## Program decisions pending proof
 - D-001: Tauri 2 + React/TS + Rust policy orchestrator: **accepted** ([ADR-001](decisions/ADR-001-desktop-stack.md)).
-- D-002: CHIRP: **provisional, supervised Python worker importing `chirp.drivers`**; `chirpc` rejected as an API ([ADR-002](decisions/ADR-002-chirp-integration.md)). Hardware read still required.
+- D-002: CHIRP: **accepted for Phase 1 software: supervised Python worker** (contract v2), user-provisioned pinned CHIRP ([ADR-002](decisions/ADR-002-chirp-integration.md)). Hardware read/write still required.
 - D-003: QDMR: **provisional, `dmrconf` subprocess**, blocked until `dmrconf` is actually executed ([ADR-003](decisions/ADR-003-dmr-integration.md)).
 - D-004: SDR: **provisional, native SoapySDR receive-only worker**; SDR++ optional companion only ([ADR-004](decisions/ADR-004-sdr-integration.md)).
 - D-005: SQLite with immutable binary image snapshots: **implemented** ([ADR-005](decisions/ADR-005-local-store.md)).

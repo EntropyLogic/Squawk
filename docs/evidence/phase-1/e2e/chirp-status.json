@@ -1,0 +1,26 @@
+{
+  "ready": true,
+  "missing": [],
+  "adapter": {
+    "id": "chirp",
+    "name": "CHIRP worker",
+    "version": "0.2.0"
+  },
+  "upstream": {
+    "name": "CHIRP",
+    "version": "86e9d31cd34f2caaf2a63e064810e2a9e52b1645",
+    "license": "GPL-3.0"
+  },
+  "contract": 2,
+  "probe": {
+    "installed": true,
+    "version": "86e9d31cd34f2caaf2a63e064810e2a9e52b1645",
+    "details": {
+      "drivers": 574,
+      "importSeconds": 0.114,
+      "pyserial": "3.5",
+      "python": "3.14.8"
+    }
+  },
+  "error": null
+}

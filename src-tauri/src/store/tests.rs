@@ -188,7 +188,7 @@ fn on_disk_database_persists_across_reopen_and_reports_status() {
     let store = Store::open(&path).unwrap();
     assert_eq!(store.load_profile("conf-base").unwrap().unwrap(), base());
     let st = store.status().unwrap();
-    assert_eq!((st.schema_version, st.profiles, st.backups), (1, 1, 1));
+    assert_eq!((st.schema_version, st.profiles, st.backups), (2, 1, 1));
     assert!(st.audit.intact);
 }
 
@@ -198,4 +198,82 @@ fn check_constraint_blocks_unknown_mode() {
     store.save_profile(&base(), None, RevisionActor::User).unwrap();
     // load_profile additionally fails closed on unknown enum text (parse_mode/parse_source).
     assert!(store.raw().execute("UPDATE channels SET mode = 'SSB' WHERE id = 'c1'", []).is_err());
+}
+
+#[test]
+fn backups_are_mirrored_as_read_only_content_addressed_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("squawk.sqlite3")).unwrap();
+    let image = sim_image();
+    let meta = store.insert_backup(&backup(&image, None)).unwrap();
+    let mirror = dir.path().join("backups").join(format!("{}.img", meta.sha256));
+    assert_eq!(std::fs::read(&mirror).unwrap(), image);
+    assert!(std::fs::metadata(&mirror).unwrap().permissions().readonly(), "mirror must be read-only");
+    // Same bytes again: idempotent mirror, second immutable row.
+    store.insert_backup(&backup(&image, None)).unwrap();
+    assert_eq!(std::fs::read_dir(dir.path().join("backups")).unwrap().count(), 1);
+}
+
+#[test]
+fn backup_is_refused_when_mirror_cannot_be_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("squawk.sqlite3")).unwrap();
+    std::fs::write(dir.path().join("backups"), b"not a directory").unwrap();
+    assert!(matches!(store.insert_backup(&backup(&sim_image(), None)), Err(StoreError::Mirror(_))));
+    assert!(store.list_backups().unwrap().is_empty(), "fail closed: no row without its mirror");
+}
+
+fn device_profile(id: &str) -> RadioProfile {
+    let mut p = base();
+    p.id = id.into();
+    p.target_radio_model = Some("Squawk_SIM-UV1".into());
+    p
+}
+
+#[test]
+fn device_profiles_are_bound_atomically_to_a_verified_backup() {
+    let mut store = Store::open_in_memory().unwrap();
+    let meta = store.insert_backup(&backup(&sim_image(), None)).unwrap();
+    let binding = store.import_device_profile(&device_profile("radio-1"), &meta.id, "Squawk_SIM-UV1", "sim").unwrap();
+    assert_eq!(store.device_binding("radio-1").unwrap().unwrap(), binding);
+    assert_eq!(store.list_revisions("radio-1").unwrap()[0].actor, "import");
+    assert!(store.raw().execute("UPDATE device_bindings SET backup_id = 'x'", []).unwrap_err().to_string().contains("immutable"));
+    assert!(store.raw().execute("DELETE FROM device_bindings", []).is_err());
+    // Missing backup: nothing is created.
+    assert!(matches!(store.import_device_profile(&device_profile("radio-2"), "bk-missing", "Squawk_SIM-UV1", "sim"), Err(StoreError::NotFound(_))));
+    assert!(store.load_profile("radio-2").unwrap().is_none());
+}
+
+#[test]
+fn write_plans_bind_hashes_and_detect_tampering() {
+    let mut store = Store::open_in_memory().unwrap();
+    let meta = store.insert_backup(&backup(&sim_image(), None)).unwrap();
+    store.import_device_profile(&device_profile("radio-1"), &meta.id, "Squawk_SIM-UV1", "sim").unwrap();
+    let mut candidate = sim_image();
+    candidate[100] ^= 1;
+    let diff = serde_json::json!({ "memories": [{ "number": 3, "field": "name", "before": "A", "after": "B" }] });
+    let plan = store.insert_write_plan(&NewWritePlan { profile_id: "radio-1", profile_revision: 3, backup_id: &meta.id, model: "Squawk_SIM-UV1",
+        adapter_id: "sim", adapter_version: "0.1.0", upstream_version: None, candidate_image: &candidate, diff: &diff, blocking: false }).unwrap();
+    assert_eq!(plan.base_sha256, meta.sha256);
+    let (loaded, image, loaded_diff) = store.load_write_plan(&plan.id).unwrap();
+    assert_eq!((loaded, image, loaded_diff), (plan.clone(), candidate.clone(), diff.clone()));
+    // Wrong model for the binding is refused.
+    assert!(matches!(store.insert_write_plan(&NewWritePlan { profile_id: "radio-1", profile_revision: 3, backup_id: &meta.id, model: "Other_Model",
+        adapter_id: "sim", adapter_version: "0.1.0", upstream_version: None, candidate_image: &candidate, diff: &diff, blocking: false }), Err(StoreError::Integrity(_))));
+    // Plans are immutable; tampering is detected on load.
+    assert!(store.raw().execute("UPDATE write_plans SET blocking = 1", []).is_err());
+    store.raw().execute_batch("DROP TRIGGER write_plans_no_update; UPDATE write_plans SET diff_json = '{}';").unwrap();
+    assert!(matches!(store.load_write_plan(&plan.id), Err(StoreError::Integrity(_))));
+}
+
+#[test]
+fn v2_squelch_slot_and_skip_round_trip_through_columns() {
+    let mut store = Store::open_in_memory().unwrap();
+    let p = base();
+    assert!(p.channels.iter().any(|c| c.rx_squelch.is_some()) && p.channels.iter().any(|c| c.slot.is_some()));
+    store.save_profile(&p, None, RevisionActor::User).unwrap();
+    assert_eq!(store.load_profile(&p.id).unwrap().unwrap(), p);
+    let (ty, code, pol): (String, i64, String) = store.raw().query_row("SELECT rx_sq_type, rx_sq_code, rx_sq_pol FROM channels WHERE id = 'c4'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+    assert_eq!((ty.as_str(), code, pol.as_str()), ("dcs", 23, "I"));
+    assert!(store.raw().execute("UPDATE channels SET rx_sq_pol = NULL WHERE id = 'c4'", []).is_err(), "half-specified DCS rejected by CHECK");
 }

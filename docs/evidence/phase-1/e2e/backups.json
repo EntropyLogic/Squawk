@@ -1,0 +1,16 @@
+[
+  {
+    "id": "bk-883a4e72a2066c60",
+    "deviceId": null,
+    "source": "file-import",
+    "adapterId": "chirp",
+    "adapterVersion": "0.2.0",
+    "upstreamVersion": "86e9d31cd34f2caaf2a63e064810e2a9e52b1645",
+    "vendor": "Baofeng",
+    "model": "Baofeng_UV-5R",
+    "firmwareVersion": null,
+    "sizeBytes": 6657,
+    "sha256": "220d85a949bd3370377d411f34d20482ce1513cc0c6b6a632e3722f0db86431c",
+    "createdAt": "2026-11-19T23:53:11.712Z"
+  }
+]

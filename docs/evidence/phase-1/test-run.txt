@@ -1,0 +1,152 @@
+# Phase 1 full test run — 2026-11-20T00:08:13Z
+# macOS 26.5.2 arm64 | node v20.20.1 | Python 3.14.8 | rustc 1.93.1 (01f6ddf75 2026-02-11) | CHIRP pin 86e9d31cd34f2caaf2a63e064810e2a9e52b1645
+# commit 0b3dc7b
+
+$ npm run check
+exit=0
+
+$ npm run test
+ ✓ tests/assets.test.ts (3 tests) 1ms
+ ✓ tests/validation.test.ts (7 tests) 2ms
+ ✓ tests/agent.test.ts (4 tests) 5ms
+ ✓ tests/conformance.test.ts (62 tests) 10ms
+ ✓ tests/reachability.test.ts (31 tests) 12ms
+ ✓ tests/repository.test.ts (12 tests) 15ms
+ ✓ tests/profile-schema.test.ts (8 tests) 370ms
+ Test Files  7 passed (7)
+      Tests  127 passed (127)
+
+$ npm run build
+dist/assets/index-BLEmRfUK.js   318.15 kB │ gzip: 96.84 kB
+✓ built in 847ms
+
+$ python3 -m unittest discover -s adapters -p "test_*.py" -v
+test_squawk_setup_detected_by_files_only (test_probes.ChirpProbeTests.test_squawk_setup_detected_by_files_only) ... ok
+test_squawk_setup_with_wrong_pin_is_not_present (test_probes.ChirpProbeTests.test_squawk_setup_with_wrong_pin_is_not_present) ... ok
+test_unrelated_pypi_chirp_is_not_reported_as_installed (test_probes.ChirpProbeTests.test_unrelated_pypi_chirp_is_not_reported_as_installed) ... ok
+test_upstream_layout_detected_without_import (test_probes.ChirpProbeTests.test_upstream_layout_detected_without_import) ... ok
+test_ai_probe_only_targets_loopback (test_probes.ProbeSafetyTests.test_ai_probe_only_targets_loopback) ... ok
+test_probe_subprocess_arguments_are_allowlisted (test_probes.ProbeSafetyTests.test_probe_subprocess_arguments_are_allowlisted) ... ok
+test_probes_are_noninvasive_and_json (test_probes.ProbeSafetyTests.test_probes_are_noninvasive_and_json) ... ok
+test_probes_succeed_with_no_tools_installed (test_probes.ProbeSafetyTests.test_probes_succeed_with_no_tools_installed) ... ok
+test_probes_write_nothing_to_home (test_probes.ProbeSafetyTests.test_probes_write_nothing_to_home) ... ok
+test_dmrconf_version_parsed_and_only_version_flag_used (test_probes.StubbedToolTests.test_dmrconf_version_parsed_and_only_version_flag_used) ... ok
+test_hanging_dmrconf_is_bounded_by_timeout (test_probes.StubbedToolTests.test_hanging_dmrconf_is_bounded_by_timeout) ... ok
+test_soapysdr_info_parsed_without_device_enumeration (test_probes.StubbedToolTests.test_soapysdr_info_parsed_without_device_enumeration) ... ok
+test_cancel_stops_a_slow_read (test_sim_worker.SimWorkerTests.test_cancel_stops_a_slow_read) ... ok
+test_dump_image_is_deterministic (test_sim_worker.SimWorkerTests.test_dump_image_is_deterministic) ... ok
+test_fault_modes_behave_as_documented (test_sim_worker.SimWorkerTests.test_fault_modes_behave_as_documented) ... ok
+test_hello_read_decode_round_trip (test_sim_worker.SimWorkerTests.test_hello_read_decode_round_trip) ... ok
+test_source_imports_no_device_or_network_modules (test_sim_worker.SimWorkerTests.test_source_imports_no_device_or_network_modules) ... ok
+test_write_like_methods_are_unsupported (test_sim_worker.SimWorkerTests.test_write_like_methods_are_unsupported) ... ok
+Ran 18 tests in 6.960s
+OK
+
+$ python3 -m unittest discover -s adapters/chirp -p "test_*.py" -v
+test_real_home_chirp_dir_untouched (test_chirp_worker.RuntimeGuardTests.test_real_home_chirp_dir_untouched) ... ok
+test_socket_guard_active_in_worker_process (test_chirp_worker.RuntimeGuardTests.test_socket_guard_active_in_worker_process) ... ok
+test_busy_port (test_chirp_worker.SerialEmulatorTests.test_busy_port) ... ok
+test_cable_pull_mid_transfer_is_disconnected (test_chirp_worker.SerialEmulatorTests.test_cable_pull_mid_transfer_is_disconnected) ... ok
+test_cancel_mid_read (test_chirp_worker.SerialEmulatorTests.test_cancel_mid_read) ... ok
+test_garbage_is_rejected (test_chirp_worker.SerialEmulatorTests.test_garbage_is_rejected) ... ok
+test_missing_port (test_chirp_worker.SerialEmulatorTests.test_missing_port) ... ok
+test_read_over_pty_matches_upstream_image (test_chirp_worker.SerialEmulatorTests.test_read_over_pty_matches_upstream_image) ... ok
+test_silent_radio_is_disconnected (test_chirp_worker.SerialEmulatorTests.test_silent_radio_is_disconnected) ... ok
+test_stall_fails_within_seconds (test_chirp_worker.SerialEmulatorTests.test_stall_fails_within_seconds) ... ok
+test_wrong_ident_is_invalid_image (test_chirp_worker.SerialEmulatorTests.test_wrong_ident_is_invalid_image) ... ok
+test_emulator_refuses_uploads (test_chirp_worker.StaticSafetyTests.test_emulator_refuses_uploads) ... ok
+test_methods_list_is_exactly_contract_v2_without_write (test_chirp_worker.StaticSafetyTests.test_methods_list_is_exactly_contract_v2_without_write) ... ok
+test_no_forbidden_imports_or_calls (test_chirp_worker.StaticSafetyTests.test_no_forbidden_imports_or_calls) ... ok
+test_socket_guard_is_installed_at_module_level_before_any_chirp_import (test_chirp_worker.StaticSafetyTests.test_socket_guard_is_installed_at_module_level_before_any_chirp_import) ... ok
+test_decode_rejects_wrong_model_and_garbage (test_chirp_worker.WorkerTests.test_decode_rejects_wrong_model_and_garbage) ... ok
+test_decode_upstream_images_read_only (test_chirp_worker.WorkerTests.test_decode_upstream_images_read_only) ... ok
+test_discover_lists_without_opening (test_chirp_worker.WorkerTests.test_discover_lists_without_opening) ... ok
+test_encode_input_errors (test_chirp_worker.WorkerTests.test_encode_input_errors) ... ok
+test_encode_without_changes_is_byte_identical (test_chirp_worker.WorkerTests.test_encode_without_changes_is_byte_identical) ... ok
+test_export_image_is_chirp_loadable (test_chirp_worker.WorkerTests.test_export_image_is_chirp_loadable) ... ok
+test_hello_and_probe (test_chirp_worker.WorkerTests.test_hello_and_probe) ... ok
+test_identify_image_with_and_without_metadata (test_chirp_worker.WorkerTests.test_identify_image_with_and_without_metadata) ... ok
+test_list_models_and_capabilities (test_chirp_worker.WorkerTests.test_list_models_and_capabilities) ... ok
+test_new_memory_uses_lowest_power_and_erase_empties (test_chirp_worker.WorkerTests.test_new_memory_uses_lowest_power_and_erase_empties) ... ok
+test_rename_changes_only_that_memory (test_chirp_worker.WorkerTests.test_rename_changes_only_that_memory) ... ok
+test_rx_only_maps_to_duplex_off (test_chirp_worker.WorkerTests.test_rx_only_maps_to_duplex_off) ... ok
+test_rx_only_on_radio_without_off_is_an_error_and_leaves_memory_unchanged (test_chirp_worker.WorkerTests.test_rx_only_on_radio_without_off_is_an_error_and_leaves_memory_unchanged) ... ok
+test_squelch_round_trips_for_every_supported_mapping (test_chirp_worker.WorkerTests.test_squelch_round_trips_for_every_supported_mapping) ... ok
+Ran 29 tests in 33.390s
+OK
+
+$ cargo test --manifest-path src-tauri/Cargo.toml --lib -- --include-ignored
+test adapters::protocol::tests::error_codes_match_shared_catalogue_exactly ... ok
+test adapters::protocol::tests::method_enum_matches_protocol_schema_and_has_no_write ... ok
+test adapters::supervisor_tests::environment_is_scrubbed ... ok
+test adapters::supervisor_tests::missing_backend_is_not_installed ... ok
+test adapters::supervisor_tests::malformed_output_kills_and_poisons_worker ... ok
+test adapters::supervisor_tests::contract_version_mismatch_is_refused ... ok
+test adapters::supervisor_tests::invalid_dmr_ids_in_decoded_data_are_rejected ... ok
+test adapters::supervisor_tests::oversized_lines_are_cut_off_without_buffering_them ... ok
+test adapters::supervisor_tests::mismatched_request_id_and_unknown_fields_are_protocol_errors ... ok
+test adapters::supervisor_tests::worker_advertising_write_method_is_refused ... ok
+test adapters::supervisor_tests::stderr_flood_does_not_deadlock_and_is_bounded ... ok
+test adapters::supervisor_tests::worker_claiming_write_capability_is_a_policy_violation ... ok
+test adapters::supervisor_tests::malformed_events_and_mixed_envelopes_are_protocol_errors ... ok
+test chirp::integration_tests::chirp_integration_status_models_and_capabilities ... ok
+test chirp::tests::channels_without_slots_or_out_of_range_block ... ok
+test chirp::tests::config_resolution_points_at_the_pinned_tree ... ok
+test chirp::tests::diffs_report_fields_and_byte_ranges ... ok
+test chirp::tests::erase_must_empty_the_memory ... ok
+test chirp::tests::name_normalization_is_a_warning_and_clean_encode_has_no_findings ... ok
+test chirp::tests::only_edited_slots_are_sent_and_removed_slots_are_erased ... ok
+test chirp::tests::unchanged_profile_produces_no_changes ... ok
+test chirp::tests::verification_blocks_changes_to_untouched_memories_and_squelch_mismatch ... ok
+test chirp::tests::verification_blocks_lost_receive_only_intent ... ok
+test policy::tests::approval_then_execute_is_still_write_disabled ... ok
+test policy::tests::approvals_expire ... ok
+test policy::tests::blocked_plans_and_wrong_confirmation_are_refused ... ok
+test policy::tests::confirmation_phrase_names_model_and_count ... ok
+test policy::tests::every_binding_field_change_aborts ... ok
+test policy::tests::missing_or_replaced_approvals_are_refused ... ok
+test policy::tests::non_write_operations_are_always_denied_and_writes_stay_disabled ... ok
+test profile::tests::canonical_hash_is_key_order_independent ... ok
+test profile::tests::hertz_conversion_is_exact_for_hz_precise_values ... ok
+test profile::tests::serializes_like_javascript_and_round_trips ... ok
+test profile::tests::shared_conformance_corpus_matches_typescript_expectations ... ok
+test profile::tests::whitespace_rules_match_javascript_trim ... ok
+test store::migrations::tests::failing_migration_rolls_back_completely ... ok
+test store::migrations::tests::fresh_database_reaches_latest_and_reopen_is_idempotent ... ok
+test store::migrations::tests::refuses_database_from_newer_build ... ok
+test store::migrations::tests::refuses_edited_migration ... ok
+test chirp::integration_tests::chirp_integration_wrong_model_import_is_rejected_and_nothing_is_stored ... ok
+test store::migrations::tests::v1_database_upgrades_to_v2_preserving_data ... ok
+test store::tests::audit_chain_is_append_only_and_detects_tampering ... ok
+test store::tests::audit_detail_contains_no_profile_names_or_contact_names ... ok
+test store::tests::backup_is_refused_when_mirror_cannot_be_written ... ok
+test store::tests::backup_tampering_is_detected_on_read ... ok
+test store::tests::backups_are_mirrored_as_read_only_content_addressed_files ... ok
+test store::tests::backup_refuses_checksum_mismatch_empty_and_oversized_images ... ok
+test store::tests::backups_store_exact_bytes_and_cannot_be_modified_or_deleted ... ok
+test store::tests::check_constraint_blocks_unknown_mode ... ok
+test store::tests::database_constraints_block_unsafe_rows_even_if_validation_is_bypassed ... ok
+test store::tests::device_serials_are_never_stored_raw ... ok
+test chirp::integration_tests::chirp_integration_rx_only_on_radio_without_off_blocks_the_plan ... ok
+test store::tests::device_profiles_are_bound_atomically_to_a_verified_backup ... ok
+test store::tests::frequencies_are_stored_as_integer_hertz ... ok
+test store::tests::every_valid_corpus_profile_round_trips_losslessly ... ok
+test store::tests::on_disk_database_persists_across_reopen_and_reports_status ... ok
+test store::tests::revisions_are_immutable_idempotent_and_checksummed ... ok
+test store::tests::optimistic_concurrency_rejects_stale_and_conflicting_saves ... ok
+test store::tests::save_rejects_invalid_profiles_and_writes_nothing ... ok
+test tests::command_allowlist_matches_handler_and_hardware_words_are_justified ... ok
+test util::tests::formats_known_instants ... ok
+test store::tests::v2_squelch_slot_and_skip_round_trip_through_columns ... ok
+test store::tests::write_plans_bind_hashes_and_detect_tampering ... ok
+test adapters::supervisor_tests::read_faults_are_normalized ... ok
+test adapters::supervisor_tests::hung_worker_times_out_and_is_killed ... ok
+test adapters::supervisor_tests::cancellation_stops_a_slow_read_and_keeps_worker_usable ... ok
+test chirp::integration_tests::chirp_integration_import_preview_approve_execute_is_write_disabled ... ok
+test adapters::supervisor_tests::cancelling_a_hung_worker_kills_it_after_the_grace_period ... ok
+test adapters::supervisor_tests::happy_path_read_verify_decode_and_store_immutable_backup ... ok
+test chirp::integration_tests::chirp_integration_read_over_pty_emulator_through_supervisor ... ok
+test result: ok. 70 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.39s
+
+$ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.17s

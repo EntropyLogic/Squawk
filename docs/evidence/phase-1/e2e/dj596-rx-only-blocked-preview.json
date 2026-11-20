@@ -1,0 +1,48 @@
+{
+  "plan": {
+    "id": "wp-14cb69a62993f5be",
+    "createdAt": "2026-11-19T23:53:11.764Z",
+    "profileId": "radio-35289e1efa292d06",
+    "profileRevision": 2,
+    "backupId": "bk-35289e1efa292d06",
+    "baseSha256": "f0e7cd5aeb1cf9b87f5b7449df204e59dfe64f1d5870ca81473b02967ba6c628",
+    "model": "Alinco_DJ596",
+    "adapterId": "chirp",
+    "adapterVersion": "0.2.0",
+    "upstreamVersion": "86e9d31cd34f2caaf2a63e064810e2a9e52b1645",
+    "candidateSha256": "f0e7cd5aeb1cf9b87f5b7449df204e59dfe64f1d5870ca81473b02967ba6c628",
+    "diffSha256": "493499c70d4c0b3d175df72a18177f1300f13632fc8b803854b2b155b4fa1ff9",
+    "blocking": true
+  },
+  "findings": [
+    {
+      "level": "error",
+      "code": "device.validation",
+      "number": 0,
+      "text": "radio cannot store receive-only memories"
+    },
+    {
+      "level": "error",
+      "code": "verify.rx-only-lost",
+      "number": 0,
+      "text": "you set this channel receive-only, but the encoded memory would be able to transmit"
+    }
+  ],
+  "diff": {
+    "bytes": {
+      "baseSize": 4096,
+      "candidateSize": 4096,
+      "changedBytes": 0,
+      "ranges": [],
+      "rangesTotal": 0
+    },
+    "erase": [],
+    "memories": [],
+    "set": [
+      0.0
+    ]
+  },
+  "changedMemories": 0,
+  "confirmationPhrase": null,
+  "writesEnabled": false
+}

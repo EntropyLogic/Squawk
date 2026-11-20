@@ -80,7 +80,9 @@ samples/                  Sample JSON profile without transmit permissions
 | Tauri native container | Builds and launches on macOS arm64 (Phase 0 evidence); Windows/Linux not yet tested |
 | Local SQLite store (native app) | Working: migrations, profile head + immutable revisions, immutable checksummed image backups, hash-chained audit log |
 | Adapter contract v1 + Rust supervisor | Implemented and tested **against a simulator only**; no real backend connected |
-| CHIRP device reads/writes | **Not implemented** |
+| CHIRP image import, immutable backup, decode, edit, write preview + approval | Working against pinned upstream CHIRP (user-provisioned; native app) |
+| CHIRP radio read over serial | **Experimental, unverified on hardware** (tested over an emulated UV-5R link only) |
+| Radio writes | **Disabled** (approval verified, execution refused until a physical test passes) |
 | QDMR DMR hardware reads/writes | **Not implemented** |
 | SDR receiver signal sampling/decoder | **Not implemented** |
 | Ollama local model tool use | **Not implemented** |

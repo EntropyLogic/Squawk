@@ -1,6 +1,13 @@
 # Approval controller (plan)
 
-**Status:** design only. In Phase 0, `src-tauri/src/policy.rs` denies every guarded operation, `HARDWARE_WRITES_ENABLED` is `false`, and `ApprovalToken` has no constructor. This document is the specification Phase 1 must implement and test before the first radio write is reachable.
+**Status (Phase 1):** implemented up to, but not including, execution. `ApprovalController` (src-tauri/src/policy.rs):
+
+- mints in-core approvals only for non-blocking write plans with the exact typed phrase;
+- binds each approval to every `WriteRequest` field;
+- expires approvals after 120 s and allows each to be used once;
+- re-derives the request from the store at execution time.
+
+`write_execute` verifies the binding and then always returns `WRITE_DISABLED`: `HARDWARE_WRITES_ENABLED` is `false` and the adapter contract has no write method. The remaining items below (device re-identification at execution, the write worker, readback, recovery) wait for the operator-supervised physical test (docs/design/PHYSICAL-TEST-PROTOCOL.md).
 
 ## Guarded operations
 
@@ -41,3 +48,15 @@ UI: "Write to radio" (enabled only when a model is squawk-verified for write on 
 - Adversarial: injected text in repeater or channel names cannot alter the review screen or the bound request.
 
 The Phase 0 tests that must keep passing are `policy::tests::every_guarded_operation_is_denied`, `protocol::tests::method_enum_matches_protocol_schema_and_has_no_write`, the command allowlist tests (Rust and `tests/reachability.test.ts`) and the supervisor's capability clamp tests. They are changed only together with this controller's tests.
+
+## Phase 1 test coverage of this spec
+
+| Requirement | Test |
+|---|---|
+| Token cannot be created from TS/model output | `ApprovalToken` has private fields; no command returns it; the UI only names a plan id (`tests/reachability.test.ts`) |
+| Every binding field change aborts | `policy::tests::every_binding_field_change_aborts` (9 fields) |
+| Expired / reused / replaced approvals rejected | `approvals_expire`, `approval_then_execute_is_still_write_disabled`, `missing_or_replaced_approvals_are_refused` |
+| Revision race | `chirp_integration_import_preview_approve_execute_is_write_disabled` (REVISION_CONFLICT after a profile edit) |
+| Blocked plans cannot be approved | `blocked_plans_and_wrong_confirmation_are_refused`; DJ596 end-to-end |
+| Audit records request, approval, refusal | end-to-end test checks `write.preview`, `write.approval-refused`, `write.approved`, `write.blocked`; chain verified intact |
+| Device re-identification before IO; write; readback; crash/disconnect mid-write | **BLOCKED**: needs hardware |

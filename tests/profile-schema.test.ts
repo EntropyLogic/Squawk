@@ -12,7 +12,7 @@ import { conformanceCases } from './helpers/conformance';
 const addFormats = ((addFormatsModule as unknown as { default?: typeof addFormatsModule }).default ?? addFormatsModule);
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, strictNumbers: true, allowUnionTypes: true });
 addFormats(ajv);
-const schema = JSON.parse(readFileSync(join(process.cwd(), 'schemas', 'profile-v1.schema.json'), 'utf8'));
+const schema = JSON.parse(readFileSync(join(process.cwd(), 'schemas', 'profile-v2.schema.json'), 'utf8'));
 const schemaValid = ajv.compile(schema);
 
 /** The contract documented in src/domain/profileCodec.ts. */
@@ -27,14 +27,20 @@ function assertEquivalent(input: unknown) {
   }
 }
 
-describe('profile JSON Schema v1', () => {
+describe('profile JSON Schema v2', () => {
   it('compiles under strict Draft 2020-12', () => expect(typeof schemaValid).toBe('function'));
   it('accepts the demo fixture and the shipped sample', () => {
     expect(schemaValid(DEMO_PROFILE)).toBe(true);
     expect(schemaValid(JSON.parse(readFileSync(join(process.cwd(), 'samples', 'demo-profile.json'), 'utf8')))).toBe(true);
   });
-  it('agrees with the TypeScript parser + validator on every conformance case', () => {
-    for (const c of conformanceCases) assertEquivalent(c.raw !== undefined ? JSON.parse(c.raw) : c.profile);
+  it('agrees with the TypeScript parser + validator on every v2 conformance case', () => {
+    let checked = 0;
+    for (const c of conformanceCases) {
+      const doc = c.raw !== undefined ? JSON.parse(c.raw) : c.profile;
+      if (c.expect.migratedFrom === 1 || (doc as { schemaVersion?: unknown })?.schemaVersion === 1) continue; // v1 is migrated, not schema-checked
+      assertEquivalent(doc); checked++;
+    }
+    expect(checked).toBeGreaterThan(45);
   });
 });
 
@@ -45,16 +51,25 @@ describe('profile JSON Schema v1', () => {
 const mostly = <T, U>(valid: fc.Arbitrary<T>, invalid: fc.Arbitrary<U>) => fc.oneof({ arbitrary: valid, weight: 12 }, { arbitrary: invalid, weight: 1 });
 const idArb = mostly(fc.stringMatching(/^[A-Za-z0-9._:-]{1,12}$/), fc.constantFrom('', 'has space', 'x'.repeat(65), 'ünï'));
 const nameArb = mostly(fc.stringMatching(/^[A-Za-z0-9 ]{0,8}[A-Za-z]$/), fc.oneof(fc.string({ maxLength: 20 }), fc.constantFrom('', ' ', '\t\n', 'x'.repeat(33), 'y'.repeat(71), '📻'.repeat(32))));
+const toneArb = mostly(fc.constantFrom(67, 88.5, 100, 254.1), fc.constantFrom(99, 0, 300));
+const dcsArb = mostly(fc.constantFrom(23, 754, 411), fc.constantFrom(24, 0, 999));
+const squelchArb = fc.oneof(
+  toneArb.map(hz => ({ type: 'ctcss', hz })),
+  fc.tuple(dcsArb, fc.constantFrom('N', 'I')).map(([code, polarity]) => ({ type: 'dcs', code, polarity })),
+);
 const freqArb = mostly(
   fc.integer({ min: 1, max: 6_000_000_000 }).map(hz => hz / 1e6),
   fc.oneof(fc.double({ noNaN: true, min: -10, max: 7000 }), fc.constantFrom(0, 6000.000001, 146.5200001)),
 );
-const modeArb = fc.constantFrom('FM', 'NFM', 'AM', 'DMR', 'M17');
+const modeArb = fc.constantFrom('FM', 'NFM', 'WFM', 'AM', 'NAM', 'USB', 'LSB', 'CW', 'DV', 'DIG', 'DMR', 'M17');
 const channelArb = fc.record({
   id: idArb, name: nameArb, rxMHz: freqArb,
   txMHz: fc.oneof({ arbitrary: fc.constant(null), weight: 3 }, { arbitrary: freqArb, weight: 1 }), mode: modeArb,
   source: fc.constantFrom('manual', 'import', 'agent-draft'),
-  toneHz: mostly(fc.constantFrom(67, 100, 254.1), fc.double({ noNaN: true, min: -1, max: 400 })),
+  txSquelch: squelchArb,
+  rxSquelch: squelchArb,
+  scanSkip: fc.boolean(),
+  slot: mostly(fc.integer({ min: 0, max: 99_999 }), fc.constantFrom(-1, 1.5, 100_000)),
   colorCode: mostly(fc.integer({ min: 0, max: 15 }), fc.constantFrom(-1, 16, 1.5)),
   timeSlot: fc.constantFrom(1, 2),
   contactId: idArb,
@@ -62,7 +77,7 @@ const channelArb = fc.record({
 const contactArb = fc.record({ id: idArb, name: nameArb, dmrId: mostly(fc.integer({ min: 1, max: 16_777_215 }), fc.constantFrom(1.5, 0, -9, 16_777_216)), kind: fc.constantFrom('group', 'private') });
 const zoneArb = fc.record({ id: idArb, name: nameArb, channelIds: fc.array(idArb, { maxLength: 4 }) });
 const profileArb = fc.record({
-  schemaVersion: fc.constant(1), id: idArb, name: nameArb,
+  schemaVersion: fc.constant(2), id: idArb, name: nameArb,
   revision: mostly(fc.integer({ min: 1, max: 50 }), fc.constantFrom(0, -1, 1.5)),
   targetRadioModel: mostly(fc.oneof(fc.constant(null), fc.string({ maxLength: 10 })), fc.constant('m'.repeat(121))),
   channels: fc.array(channelArb, { maxLength: 4 }),
@@ -104,6 +119,6 @@ describe('profile property tests (fast-check)', () => {
   it('rejects oversized and malformed JSON text without throwing', () => {
     expect(parseProfileJson('{', 10).ok).toBe(false);
     expect(parseProfileJson('x'.repeat(11), 10).ok).toBe(false);
-    expect(parseProfileJson('{"schemaVersion":1,"channels":' + '['.repeat(5000) + ']'.repeat(5000) + '}').ok).toBe(false);
+    expect(parseProfileJson('{"schemaVersion":2,"channels":' + '['.repeat(5000) + ']'.repeat(5000) + '}').ok).toBe(false);
   });
 });

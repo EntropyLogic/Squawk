@@ -1,0 +1,25 @@
+{
+  "ipcCalls": [
+    "native_status",
+    "native_status",
+    "profile_load",
+    "profile_save",
+    "profile_load",
+    "profile_save",
+    "storage_status",
+    "profile_revisions",
+    "chirp_status",
+    "chirp_status",
+    "chirp_models",
+    "backups_list",
+    "profiles_list",
+    "plugin:event|listen",
+    "plugin:event|listen",
+    "write_preview",
+    "write_approve",
+    "profile_load",
+    "profile_revisions",
+    "profile_save"
+  ],
+  "offOriginRequests": []
+}

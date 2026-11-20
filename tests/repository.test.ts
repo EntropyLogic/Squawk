@@ -82,6 +82,14 @@ describe('NativeSqliteRepository (Tauri commands)', () => {
     expect(f.calls.map(c => c.command)).toEqual(['profile_load', 'profile_save']);
     expect(f.calls[1].args!.expectedHead).toBeNull();
   });
+  it('two concurrent first loads (StrictMode double effect) both succeed and seed exactly once', async () => {
+    const f = fakeNative();
+    const [a, b] = await Promise.all([new NativeSqliteRepository(f.invoke).load(), new NativeSqliteRepository(f.invoke).load()]);
+    expect([a.profile, b.profile]).toEqual([DEMO_PROFILE, DEMO_PROFILE]);
+    const saves = f.calls.filter(c => c.command === 'profile_save');
+    expect(saves.length).toBe(2); // the second attempt hits REVISION_CONFLICT and falls back to the stored profile
+    expect(f.head()).toEqual(DEMO_PROFILE);
+  });
   it('rejects a malformed profile coming back from the core', async () => {
     const f = fakeNative({ ...DEMO_PROFILE, channels: 'nope' });
     await expect(new NativeSqliteRepository(f.invoke).load()).rejects.toMatchObject({ code: 'INTEGRITY' });

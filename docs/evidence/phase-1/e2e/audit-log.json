@@ -1,0 +1,112 @@
+[
+  {
+    "seq": 8,
+    "at": "2026-11-19T23:53:11.820Z",
+    "actor": "user",
+    "action": "write.blocked",
+    "target": "wp-f9ef5d6b0829b988",
+    "outcome": "rejected",
+    "detail": {
+      "code": "APPROVAL_USED"
+    },
+    "entryHash": "7bfc32d2fd560f8dd6c35bef7b5eb42380c4d53ab1c2e878b8e9ac72dc8e5aa0"
+  },
+  {
+    "seq": 7,
+    "at": "2026-11-19T23:53:11.819Z",
+    "actor": "user",
+    "action": "write.blocked",
+    "target": "wp-f9ef5d6b0829b988",
+    "outcome": "rejected",
+    "detail": {
+      "code": "WRITE_DISABLED"
+    },
+    "entryHash": "9851dc7a0d8228273adf531e1067f6a4b542d05c90fddb20f8d29c51a866f6e7"
+  },
+  {
+    "seq": 6,
+    "at": "2026-11-19T23:53:11.819Z",
+    "actor": "user",
+    "action": "write.approved",
+    "target": "wp-f9ef5d6b0829b988",
+    "outcome": "ok",
+    "detail": {
+      "binding": "be9a4e74d0f1f56a949ba0f9e78d3d0b22910c2c1c48b882ed378f41d26021aa"
+    },
+    "entryHash": "0d53eac6a0ae485756d6db36da81fb5c2b5a7cc692ca69181baa0e4c6aaf514b"
+  },
+  {
+    "seq": 5,
+    "at": "2026-11-19T23:53:11.819Z",
+    "actor": "user",
+    "action": "write.approval-refused",
+    "target": "wp-f9ef5d6b0829b988",
+    "outcome": "rejected",
+    "detail": {
+      "code": "CONFIRMATION_MISMATCH"
+    },
+    "entryHash": "ec26bc201ce4e8f51e5c26c6d271b713d2247c8b3bb7917e6a8d913c8e3f62ff"
+  },
+  {
+    "seq": 4,
+    "at": "2026-11-19T23:53:11.817Z",
+    "actor": "system",
+    "action": "write.preview",
+    "target": "wp-f9ef5d6b0829b988",
+    "outcome": "ok",
+    "detail": {
+      "blocking": false,
+      "candidate": "eea4cfcc70810470ed3f657fb6006701347c0b5c651cb980d46c0ba4aa108952",
+      "diff": "39b780e489ede242acbbf8b573df84acb5a7fd3660722f1fe2818266378dce73",
+      "profile": "radio-883a4e72a2066c60",
+      "revision": 2
+    },
+    "entryHash": "da463b920568097bdb85cbb57705a159247ebd1606ecc3a63493c5eafcd28856"
+  },
+  {
+    "seq": 3,
+    "at": "2026-11-19T23:53:11.715Z",
+    "actor": "system",
+    "action": "profile.import",
+    "target": "radio-883a4e72a2066c60",
+    "outcome": "ok",
+    "detail": {
+      "backup": "bk-883a4e72a2066c60",
+      "channels": 37,
+      "model": "Baofeng_UV-5R",
+      "sha256": "502694c4bb47e394d38c28dfa61bffa1d741404937c27d2367933d9b1c9e501e"
+    },
+    "entryHash": "a788028a90a6c2d65cc906be5becc8863c8e350f5d3e1bd14164634b0986a119"
+  },
+  {
+    "seq": 2,
+    "at": "2026-11-19T23:53:11.714Z",
+    "actor": "system",
+    "action": "profile.create",
+    "target": "radio-883a4e72a2066c60",
+    "outcome": "ok",
+    "detail": {
+      "channels": 37,
+      "contacts": 0,
+      "revision": 1,
+      "zones": 0
+    },
+    "entryHash": "2f695325516e45bd64a1157a41c4fdfe1549799ee795d95b1edbbf8816958f0d"
+  },
+  {
+    "seq": 1,
+    "at": "2026-11-19T23:53:11.712Z",
+    "actor": "adapter",
+    "action": "backup.store",
+    "target": "bk-883a4e72a2066c60",
+    "outcome": "ok",
+    "detail": {
+      "adapter": "chirp",
+      "model": "Baofeng_UV-5R",
+      "sha256": "220d85a949bd3370377d411f34d20482ce1513cc0c6b6a632e3722f0db86431c",
+      "size": 6657,
+      "source": "file-import"
+    },
+    "entryHash": "0b51e66272238636264d4d1dd9da0792af4a2a811f4013efbd3f502756746166"
+  }
+]

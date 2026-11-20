@@ -83,6 +83,8 @@ pub struct Worker {
     next_id: u64,
     poisoned: bool,
     limits: Limits,
+    /// Contract version negotiated at hello (1 or 2).
+    contract: u32,
     pub hello: HelloResult,
 }
 
@@ -114,24 +116,26 @@ impl Worker {
             }
         });
         let placeholder = HelloResult { contract_version: 0, adapter: AdapterInfo { id: String::new(), name: String::new(), version: String::new() }, upstream: UpstreamInfo { name: String::new(), version: None, license: String::new() }, methods: vec![], simulated: false };
-        let mut worker = Worker { child, stdin, stdout, partial: Vec::new(), stderr_tail, next_id: 1, poisoned: false, limits, hello: placeholder };
+        let mut worker = Worker { child, stdin, stdout, partial: Vec::new(), stderr_tail, next_id: 1, poisoned: false, limits, contract: 1, hello: placeholder };
         let timeout = worker.limits.hello_timeout;
         let raw = worker.call(Method::Hello, json!({}), timeout, &CancelToken::new(), &mut |_| {}).await?;
         let hello: HelloResult = worker.typed(raw)?;
-        if hello.contract_version != CONTRACT_VERSION {
+        if !SUPPORTED_CONTRACTS.contains(&hello.contract_version) {
             worker.poison().await;
-            return Err(AdapterError::new(ErrorCode::UnsupportedContract, format!("worker speaks contract v{}, Squawk requires v{CONTRACT_VERSION}", hello.contract_version)));
+            return Err(AdapterError::new(ErrorCode::UnsupportedContract, format!("worker speaks contract v{}, Squawk supports v1 and v{CONTRACT_VERSION}", hello.contract_version)));
         }
-        let allowed: Vec<&str> = Method::ALL.iter().map(|m| m.as_str()).collect();
+        let allowed: Vec<&str> = Method::ALL.iter().filter(|m| m.since() <= hello.contract_version).map(|m| m.as_str()).collect();
         if let Some(bad) = hello.methods.iter().find(|m| !allowed.contains(&m.as_str())) {
             worker.poison().await;
             return Err(AdapterError::new(ErrorCode::PolicyViolation, format!("worker advertises method {bad:?} outside contract v1")));
         }
+        worker.contract = hello.contract_version;
         worker.hello = hello;
         Ok(worker)
     }
 
     pub fn is_poisoned(&self) -> bool { self.poisoned }
+    pub fn contract(&self) -> u32 { self.contract }
 
     /// Last bytes of worker stderr, lossily decoded, for opt-in diagnostics.
     pub fn stderr_tail(&self) -> String { String::from_utf8_lossy(&self.stderr_tail.lock().unwrap()).into_owned() }
@@ -153,7 +157,7 @@ impl Worker {
     }
 
     async fn send(&mut self, id: &str, method: Method, params: &Value) -> Result<(), AdapterError> {
-        let mut line = serde_json::to_vec(&WireRequest { v: CONTRACT_VERSION, id, method, params }).expect("request serializes");
+        let mut line = serde_json::to_vec(&WireRequest { v: ENVELOPE_VERSION, id, method, params }).expect("request serializes");
         line.push(b'\n');
         let io = async { self.stdin.write_all(&line).await?; self.stdin.flush().await };
         match tokio::time::timeout(Duration::from_secs(5), io).await {
@@ -165,9 +169,15 @@ impl Worker {
     /// One request/response exchange with timeout and cancellation.
     pub async fn call(&mut self, method: Method, params: Value, timeout: Duration, cancel: &CancelToken, on_event: &mut (dyn FnMut(AdapterEvent) + Send)) -> Result<Value, AdapterError> {
         if self.poisoned { return Err(AdapterError::new(ErrorCode::WorkerExited, "worker was stopped after an earlier failure; start a new session")); }
+        if method.since() > self.contract {
+            return Err(AdapterError::new(ErrorCode::UnsupportedContract, format!("{} needs contract v{}; this worker speaks v{}", method.as_str(), method.since(), self.contract)));
+        }
         let id = format!("r{}", self.next_id);
         self.next_id += 1;
-        let limit = if method == Method::ReadImage || method == Method::Decode { self.limits.image_line_bytes } else { self.limits.line_bytes };
+        let limit = match method {
+            Method::ReadImage | Method::Decode | Method::Encode | Method::IdentifyImage | Method::ExportImage | Method::ListModels => self.limits.image_line_bytes,
+            _ => self.limits.line_bytes,
+        };
         self.send(&id, method, &params).await?;
         let deadline = Instant::now() + timeout;
         let mut events = 0usize;
@@ -206,7 +216,7 @@ impl Worker {
                 // Never echo worker output into errors: it may contain personal data.
                 Err(e) => return self.fail(AdapterError::new(ErrorCode::ProtocolError, format!("malformed worker message ({:?} error at column {})", e.classify(), e.column()))).await,
             };
-            if msg.v != CONTRACT_VERSION { return self.fail(AdapterError::new(ErrorCode::ProtocolError, "message has wrong protocol version")).await; }
+            if msg.v != ENVELOPE_VERSION { return self.fail(AdapterError::new(ErrorCode::ProtocolError, "message has wrong protocol version")).await; }
             if msg.id != id { return self.fail(AdapterError::new(ErrorCode::ProtocolError, "message answers a request that is not in flight")).await; }
             if let Some(kind) = msg.event {
                 if msg.ok.is_some() || msg.result.is_some() || msg.error.is_some() { return self.fail(AdapterError::new(ErrorCode::ProtocolError, "event mixed with response fields")).await; }
@@ -255,7 +265,7 @@ impl Worker {
             return self.fail(AdapterError::new(ErrorCode::PolicyViolation, "workers may not self-assign squawk-verified; that requires recorded physical evidence")).await;
         }
         if w.model != model { return self.fail(AdapterError::new(ErrorCode::ProtocolError, "capabilities answer a different model")).await; }
-        Ok(Capabilities { model: w.model, image_size: w.image_size, read: w.read, decode: w.decode, encode: w.encode, sdr_receive: w.sdr_receive, write: "disabled", firmware: "disabled", transmit: "disabled", notes: w.notes })
+        Ok(Capabilities { model: w.model, image_size: w.image_size, read: w.read, decode: w.decode, encode: w.encode, sdr_receive: w.sdr_receive, write: "disabled", firmware: "disabled", transmit: "disabled", notes: w.notes, features: w.features })
     }
 
     pub async fn discover(&mut self) -> Result<Vec<Candidate>, AdapterError> {
@@ -297,6 +307,7 @@ impl Worker {
         let v = self.call(Method::Decode, json!({ "model": model, "imageB64": b64 }), t, &CancelToken::new(), &mut |_| {}).await?;
         let w: WireDecode = self.typed(v)?;
         if !w.opaque.is_object() { return self.fail(AdapterError::new(ErrorCode::ProtocolError, "opaque must be an object")).await; }
+        if !memories_well_formed(&w.memories) { return self.fail(AdapterError::new(ErrorCode::ProtocolError, "memories must be objects with unique integer numbers")).await; }
         let profile = crate::profile::parse_profile_value(w.profile)
             .map_err(|e| AdapterError::new(ErrorCode::InvalidProfile, format!("decoded profile rejected: {e}")))?;
         let issues = crate::profile::validate_profile(&profile);
@@ -304,7 +315,58 @@ impl Worker {
             let codes: Vec<&str> = issues.iter().filter(|i| i.level == crate::profile::Level::Error).map(|i| i.code).collect();
             return Err(AdapterError::new(ErrorCode::InvalidProfile, "decoded profile failed validation; not imported").with_details(json!({ "codes": codes })));
         }
-        Ok(Decoded { profile, opaque: w.opaque })
+        Ok(Decoded { profile, opaque: w.opaque, memories: w.memories, unmapped: w.unmapped })
+    }
+
+    // ---- contract v2 -----------------------------------------------------------------------
+    pub async fn list_models(&mut self) -> Result<Vec<ModelInfo>, AdapterError> {
+        let t = self.limits.call_timeout;
+        let v = self.call(Method::ListModels, json!({}), t, &CancelToken::new(), &mut |_| {}).await?;
+        Ok(self.typed::<WireListModels>(v)?.models)
+    }
+
+    /// Model detection is a hint only; the user must confirm the model.
+    pub async fn identify_image(&mut self, image: &[u8]) -> Result<ImageIdentity, AdapterError> {
+        let t = self.limits.call_timeout;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(image);
+        let v = self.call(Method::IdentifyImage, json!({ "imageB64": b64 }), t, &CancelToken::new(), &mut |_| {}).await?;
+        let id: ImageIdentity = self.typed(v)?;
+        if !id.metadata.is_object() { return self.fail(AdapterError::new(ErrorCode::ProtocolError, "metadata must be an object")).await; }
+        Ok(id)
+    }
+
+    /// Builds an in-memory candidate image. The supervisor re-hashes the bytes; the
+    /// caller must still decode the candidate independently before trusting it.
+    pub async fn encode(&mut self, model: &str, base: &[u8], set: &[crate::profile::Channel], erase: &[i64]) -> Result<Encoded, AdapterError> {
+        let t = self.limits.call_timeout;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(base);
+        let v = self.call(Method::Encode, json!({ "model": model, "imageB64": b64, "set": set, "erase": erase }), t, &CancelToken::new(), &mut |_| {}).await?;
+        let w: WireEncode = self.typed(v)?;
+        let image = match base64::engine::general_purpose::STANDARD.decode(w.image_b64.as_bytes()) {
+            Ok(b) if !b.is_empty() && b.len() <= self.limits.max_image_bytes => b,
+            _ => return self.fail(AdapterError::new(ErrorCode::ProtocolError, "candidate image is not valid base64 or has an invalid size")).await,
+        };
+        if image.len() as u64 != w.size { return self.fail(AdapterError::new(ErrorCode::ProtocolError, "declared size does not match bytes")).await; }
+        let sha = crate::util::sha256_hex(&image);
+        if !w.sha256.eq_ignore_ascii_case(&sha) { return Err(AdapterError::new(ErrorCode::ChecksumMismatch, "candidate bytes do not match the worker's SHA-256; discarded")); }
+        if !memories_well_formed(&w.memories) || w.messages.iter().any(|m| !matches!(m.level.as_str(), "error" | "warning") || m.text.chars().count() > 500) {
+            return self.fail(AdapterError::new(ErrorCode::ProtocolError, "encode memories/messages are malformed")).await;
+        }
+        Ok(Encoded { image, sha256: sha, memories: w.memories, messages: w.messages })
+    }
+
+    /// Produces an upstream-loadable file of an image for manual recovery with upstream tools.
+    pub async fn export_image(&mut self, model: &str, image: &[u8]) -> Result<(Vec<u8>, String), AdapterError> {
+        let t = self.limits.call_timeout;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(image);
+        let v = self.call(Method::ExportImage, json!({ "model": model, "imageB64": b64 }), t, &CancelToken::new(), &mut |_| {}).await?;
+        let w: WireExport = self.typed(v)?;
+        let ok_name = !w.file_name.is_empty() && w.file_name.len() <= 120 && w.file_name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')) && !w.file_name.starts_with('.');
+        let bytes = match base64::engine::general_purpose::STANDARD.decode(w.image_b64.as_bytes()) {
+            Ok(b) if ok_name && !b.is_empty() && b.len() <= self.limits.max_image_bytes => b,
+            _ => return self.fail(AdapterError::new(ErrorCode::ProtocolError, "export result is malformed")).await,
+        };
+        Ok((bytes, w.file_name))
     }
 
     /// Graceful shutdown: close stdin and wait briefly, then kill.
@@ -312,6 +374,11 @@ impl Worker {
         let _ = self.stdin.shutdown().await;
         if tokio::time::timeout(Duration::from_secs(2), self.child.wait()).await.is_err() { let _ = self.child.kill().await; }
     }
+}
+
+fn memories_well_formed(memories: &[Value]) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    memories.iter().all(|m| m.as_object().and_then(|o| o.get("number")).and_then(Value::as_i64).is_some_and(|n| seen.insert(n)))
 }
 
 fn parse_event(kind: &str, data: Option<Value>) -> Option<AdapterEvent> {
