@@ -98,6 +98,12 @@ describe('native command surface', () => {
     const radios = read('src', 'radio', 'RadiosPage.tsx');
     expect(radios).toContain('phrase={readConfirmationPhrase(readModel, port)}');
     expect(read('src', 'services', 'radio.ts')).toContain('`READ ${model} FROM ${port}`');
+    // Reads confirm with one click (owner decision 2026-11-22); write approvals still need the typed phrase.
+    for (const page of [radios, read('src', 'dmr', 'DigitalPage.tsx')]) {
+      expect(page.match(/mode="click"/g)?.length, 'only the read dialog is one-click').toBe(1);
+      expect(page).toMatch(/<ConfirmDialog title="Read[^"]*" mode="click" phrase=\{readConfirmationPhrase\(readModel, port\)\}/);
+      expect(page).toMatch(/<ConfirmDialog title="Approve[^"]*" phrase=\{preview\.confirmationPhrase\}/);
+    }
     expect(read('src-tauri', 'src', 'chirp.rs')).toContain('format!("READ {model} FROM {port}")');
   });
 });

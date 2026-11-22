@@ -90,3 +90,7 @@
 .sdr-footer .microcopy{flex:1;min-width:220px}
 @media(max-width:1230px){.sdr-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:630px){.sdr-metrics{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px}.sdr-tune{padding:0 12px 12px}.sdr-display{margin:0 12px}.sdr-start{margin-left:0}}
+.model-picker select{border:1px solid #dce6e9;border-radius:9px;padding:4px;background:#fff;color:#152a34;width:100%;font-size:12px}
+.model-picker select option{padding:5px 8px}
+.read-result{display:flex;gap:9px;align-items:flex-start;font-size:12px;line-height:1.5;margin-top:12px}
+.read-result.ok{color:#2f6b3a;background:#eef8ec;border:1px solid #cfe9cb;border-radius:10px;padding:12px}

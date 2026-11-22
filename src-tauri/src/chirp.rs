@@ -456,6 +456,7 @@ impl ChirpService {
             Ok::<_, ServiceError>((img, w.hello.adapter.version.clone(), w.hello.upstream.version.clone()))
         }.await;
         *self.cancel.lock().unwrap() = None;
+        if let Err(e) = &result { crate::service::audit_failed_read(store, ADAPTER_ID, model, e); }
         let (img, adapter_version, upstream) = result?;
         // Store the original first: it is preserved even if decoding fails afterwards.
         let backup = lock(store)?.insert_backup(&NewBackup { device_id: None, source: "device-read", adapter_id: ADAPTER_ID, adapter_version: &adapter_version,

@@ -11,6 +11,7 @@ import {
   type ZoneSide,
 } from '../domain/dmrEdit';
 import { ConfirmDialog } from '../radio/ConfirmDialog';
+import { ModelPicker } from '../radio/ModelPicker';
 import {
   bytesToBase64, readConfirmationPhrase,
   type ApprovalReceipt, type Candidate, type ChirpStatus, type ConversionPreview, type DeviceBinding, type DmrClient, type EntityRow, type ModelInfo, type Preview, type ProfileSummary, type RadioClient,
@@ -35,13 +36,6 @@ function EditableText({ value, label, onCommit, className = 'table-input name', 
   return <input className={className} type={type} value={draft} aria-label={label} onChange={e => setDraft(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />;
 }
 
-function ModelPicker({ id, models, value, onChange, label = 'Radio model (QDMR)' }: { id: string; models: ModelInfo[]; value: string; onChange: (v: string) => void; label?: string }) {
-  return <div className="model-picker">
-    <label htmlFor={id}>{label}</label>
-    <input id={id} list={`${id}-list`} value={value} onChange={e => onChange(e.target.value)} placeholder="Start typing, e.g. qdmr:gd77" autoComplete="off" spellCheck={false} disabled={models.length === 0} />
-    <datalist id={`${id}-list`}>{models.map(m => <option key={m.id} value={m.id}>{m.vendor} {m.model}</option>)}</datalist>
-  </div>;
-}
 
 export function DigitalPage({ profile, onChange, dmr, radio, notify, onOpenProfile }: {
   profile: RadioProfile; onChange: (next: RadioProfile) => void; dmr: DmrClient | null; radio: RadioClient | null;
@@ -58,6 +52,8 @@ export function DigitalPage({ profile, onChange, dmr, radio, notify, onOpenProfi
   const [ports, setPorts] = useState<Candidate[] | null>(null);
   const [port, setPort] = useState('');
   const [readModel, setReadModel] = useState('');
+  /** Result of the last radio read, shown in the Read panel. */
+  const [readOutcome, setReadOutcome] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmRead, setConfirmRead] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [tab, setTab] = useState<Tab>('channels');
@@ -129,11 +125,20 @@ export function DigitalPage({ profile, onChange, dmr, radio, notify, onOpenProfi
 
   async function doRead(typed: string) {
     setConfirmRead(false);
+    setReadOutcome(null);
     if (!dmr) return;
-    const r = await run('Read radio', () => dmr.readRadio(port, readModel, typed));
-    if (!r) return;
-    notify(`Codeplug read. Original stored as immutable backup ${short(r.backup.sha256)}; editable copy “${r.profile.name}”.`);
-    await refresh(); onOpenProfile(r.profile.id);
+    setBusy('Read radio');
+    try {
+      const r = await dmr.readRadio(port, readModel, typed);
+      const msg = `Codeplug read. Original stored as immutable backup ${short(r.backup.sha256)}; editable copy “${r.profile.name}”.`;
+      setReadOutcome({ ok: true, text: msg });
+      notify(msg);
+      await refresh(); onOpenProfile(r.profile.id);
+    } catch (e) {
+      // Shown next to the Read button (the page-top notice can be out of view) and in the notice bar.
+      setReadOutcome({ ok: false, text: describeError(e) });
+      notify(`Read radio failed: ${describeError(e)}`);
+    } finally { setBusy(null); setProgress(null); }
   }
 
   async function doPreview() {
@@ -188,18 +193,19 @@ export function DigitalPage({ profile, onChange, dmr, radio, notify, onOpenProfi
         <input type="file" accept=".dfu,.bin,.rdt,.yaml,.yml,application/octet-stream" disabled={!status?.ready || !!busy} aria-label="Codeplug file" onChange={e => chooseFile(e.target.files?.[0])} />
         {file && <div className="stack">
           <p className="microcopy">{file.name}: {file.yaml ? 'QDMR YAML. It is checked by encoding it for the model you choose; anything that model cannot hold is not imported.' : 'binary codeplug. Choose the model it was read from; a wrong model is rejected or decodes as nonsense.'}</p>
-          <ModelPicker id="dmr-import-model" models={models} value={importModel} onChange={setImportModel} />
+          <ModelPicker id="dmr-import-model" label="Radio model (QDMR)" example="gd77" models={models} value={importModel} onChange={setImportModel} />
           <button className="primary" disabled={!modelIds.has(importModel) || !!busy} onClick={doImport}><FileUp size={16} /> Import and back up</button>
         </div>}
       </div>
       <div className="panel">
-        <div className="panel-header"><div><div className="eyebrow">EXPERIMENTAL</div><h3>Read from a radio</h3><p>Reads the codeplug with <code>dmrconf read</code>. Read-only. Unverified on hardware.</p></div><Usb className="muted-icon" size={20} /></div>
+        <div className="panel-header"><div><div className="eyebrow">EXPERIMENTAL</div><h3>Read a DMR radio</h3><p>Reads the codeplug with <code>dmrconf read</code>. Read-only. Unverified on hardware.</p><p className="microcopy"><strong>Analog radio</strong> (for example Baofeng UV-5R or BF-F8HP)? Read it on <strong>My radios</strong> instead; this page lists digital DMR radios only.</p></div><Usb className="muted-icon" size={20} /></div>
         <div className="input-action"><button className="secondary" disabled={!status?.ready || !!busy} onClick={async () => { const p = await run('Find ports', () => dmr!.discover()); if (p) { setPorts(p); setPort(''); } }}><RefreshCw size={16} /> Find serial ports</button></div>
         {ports && (ports.length === 0 ? <p className="microcopy">No serial ports found. Connect the programming cable and try again.</p> :
           <div className="radio-list" role="radiogroup" aria-label="Serial port">{ports.map(p => <label key={p.port} className={`port-option ${port === p.port ? 'selected' : ''}`}><input type="radio" name="dmr-port" value={p.port} checked={port === p.port} onChange={() => setPort(p.port)} /><span><strong className="mono">{p.port}</strong><small>{p.description}</small></span>{p.permission === 'denied' ? <Pill tone="red">No permission</Pill> : null}</label>)}</div>)}
-        <ModelPicker id="dmr-read-model" models={models} value={readModel} onChange={setReadModel} />
+        <ModelPicker id="dmr-read-model" label="Radio model (QDMR)" example="gd77" models={models} value={readModel} onChange={setReadModel} />
         <button className="primary" disabled={!canRead} onClick={() => setConfirmRead(true)}><HardDriveDownload size={16} /> Read radio…</button>
         {busy === 'Read radio' && <div className="progress-row"><progress aria-label="Read progress" /><span className="microcopy">{progress ? 'Reading with dmrconf…' : 'Starting…'}</span><button className="subtle-button" onClick={() => dmr?.cancel()}><X size={15} /> Cancel</button></div>}
+        {readOutcome && <div className={readOutcome.ok ? 'read-result ok' : 'inline-warning read-result'} role={readOutcome.ok ? 'status' : 'alert'}>{readOutcome.ok ? <ShieldCheck size={17} /> : <CircleAlert size={17} />}<span><strong>{readOutcome.ok ? 'Read complete.' : 'Read failed.'}</strong> {readOutcome.text}</span></div>}
       </div>
     </div>}
 
@@ -244,7 +250,7 @@ export function DigitalPage({ profile, onChange, dmr, radio, notify, onOpenProfi
 
     {native && boundToQdmr && <div className="panel">
       <div className="panel-header"><div><div className="eyebrow">CROSS-MODEL · NOTHING IS STORED</div><h3>Conversion preview</h3><p>Shows what this codeplug would lose on another radio model. Vendor-specific settings rarely carry over.</p></div><ArrowLeftRight className="muted-icon" size={20} /></div>
-      <ModelPicker id="dmr-convert-model" models={models.filter(m => m.id !== binding?.model)} value={convertTarget} onChange={setConvertTarget} label="Target radio model (QDMR)" />
+      <ModelPicker id="dmr-convert-model" example="gd77" models={models.filter(m => m.id !== binding?.model)} value={convertTarget} onChange={setConvertTarget} label="Target radio model (QDMR)" />
       <button className="secondary" disabled={!modelIds.has(convertTarget) || !!busy || issues.length > 0} onClick={doConvert}><ArrowLeftRight size={16} /> Preview conversion</button>
       {conversion && <div className="stack">
         <p className="microcopy">{conversion.sourceModel} → {conversion.targetModel}: {conversion.dropped.length} entr{conversion.dropped.length === 1 ? 'y' : 'ies'} would be dropped, {conversion.changed.length} would differ, {conversion.added.length} would be added.</p>
@@ -254,7 +260,7 @@ export function DigitalPage({ profile, onChange, dmr, radio, notify, onOpenProfi
       </div>}
     </div>}
 
-    {confirmRead && <ConfirmDialog title="Read codeplug from radio" phrase={readConfirmationPhrase(readModel, port)} confirmLabel="Read radio" onCancel={() => setConfirmRead(false)} onConfirm={doRead}>
+    {confirmRead && <ConfirmDialog title="Read codeplug from radio" mode="click" phrase={readConfirmationPhrase(readModel, port)} confirmLabel="Read radio" onCancel={() => setConfirmRead(false)} onConfirm={doRead}>
       <p>Squawk will run <code>dmrconf read</code> for <strong>{readModel}</strong> on <code className="mono">{port}</code>. This reads the codeplug and does not change the radio. The complete original is stored before anything is decoded.</p>
       <p className="microcopy">Experimental: no DMR radio has been verified with Squawk on physical hardware. Use the cable you would use with QDMR. Do not disconnect during the read.</p>
     </ConfirmDialog>}

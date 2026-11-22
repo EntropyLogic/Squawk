@@ -689,6 +689,7 @@ impl DmrService {
             Ok::<_, ServiceError>((img, w.hello.adapter.version.clone(), w.hello.upstream.version.clone()))
         }.await;
         *self.cancel.lock().unwrap() = None;
+        if let Err(e) = &result { crate::service::audit_failed_read(store, ADAPTER_ID, model, e); }
         let (img, adapter_version, upstream) = result?;
         let backup = lock(store)?.insert_backup(&NewBackup { device_id: None, source: "device-read", adapter_id: ADAPTER_ID, adapter_version: &adapter_version,
             upstream_version: upstream.as_deref(), vendor: &info.vendor, model, firmware_version: img.identity.firmware_version.as_deref(), image: &img.image,

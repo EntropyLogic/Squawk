@@ -25,6 +25,26 @@ pub enum ServiceError {
 
 pub(crate) fn rejected(code: &'static str, message: impl Into<String>) -> ServiceError { ServiceError::Rejected { code, message: message.into() } }
 
+impl ServiceError {
+    /// The error code, as the UI and the audit log show it.
+    pub fn code(&self) -> String {
+        match self {
+            ServiceError::Adapter(a) => a.code.as_str(),
+            ServiceError::Store(s) => s.code().to_string(),
+            ServiceError::Policy(p) => p.code.to_string(),
+            ServiceError::Rejected { code, .. } => code.to_string(),
+        }
+    }
+}
+
+/// Records a failed radio read in the audit log (code only; no port name, which can carry a
+/// cable serial). Successful reads are recorded by `backup.store`.
+pub(crate) fn audit_failed_read(store: &StdMutex<Store>, adapter: &str, model: &str, error: &ServiceError) {
+    if let Ok(mut st) = store.lock() {
+        let _ = st.append_audit(crate::store::AuditActor::User, "device.read", None, crate::store::Outcome::Error, serde_json::json!({ "adapter": adapter, "model": model, "code": error.code() }));
+    }
+}
+
 pub(crate) fn lock(store: &StdMutex<Store>) -> Result<std::sync::MutexGuard<'_, Store>, ServiceError> {
     store.lock().map_err(|_| rejected("STORE_UNAVAILABLE", "store lock poisoned"))
 }
