@@ -12,7 +12,7 @@ Squawk is a local-first desktop app: React/TypeScript UI, a Tauri 2 shell, and a
 | Xcode Command Line Tools | macOS 26.5.2 | `xcode-select --install` |
 | Windows/Linux | — | Tauri v2 prerequisites: https://v2.tauri.app/start/prerequisites/ (Linux needs the WebKitGTK 4.1 dev packages) |
 
-Optional, only for reproducing the integration spikes in `docs/evidence/phase-0/spikes/`: Ollama, SoapySDR (`brew install soapysdr soapyrtlsdr`). Installing `soapysdr` with Homebrew can pull in a newer `python@3.x` and relink `python3`; check `python3 --version` afterwards. **Never `pip install chirp`**: that PyPI name is an unrelated project.
+Optional: Ollama (the Assistant, Phase 3). For the Signal lab with real hardware (Phase 4), install SoapySDR and the driver for your receiver, e.g. `brew install soapysdr soapyrtlsdr` for RTL-SDR dongles. Without SoapySDR the Signal lab still runs its simulated receiver. Installing `soapysdr` with Homebrew can pull in a newer `python@3.x` and relink `python3`; check `python3 --version` afterwards. **Never `pip install chirp`**: that PyPI name is an unrelated project.
 
 ## 2. Run and test
 

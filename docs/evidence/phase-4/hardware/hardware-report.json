@@ -1,0 +1,128 @@
+{
+  "device": {
+    "driver": "rtlsdr",
+    "label": "RTLSDRBlog Blog V4",
+    "tuner": "Rafael Micro R828D",
+    "serial": "not recorded"
+  },
+  "host": "MacBook (Apple Silicon), macOS 26.5.2 arm64; SoapySDR 0.9.0, SoapyRTLSDR 0.3.4, librtlsdr 2.0.3, libusb 1.0.30 (Homebrew)",
+  "gainDb": 40.0,
+  "rates": [
+    {
+      "cpuPct": 2.89917516708374,
+      "dropped": 0,
+      "maxFrameMs": 0.8747919797897339,
+      "meanSps": 958671.807941818,
+      "minWindowSps": 912703.4763430652,
+      "openMs": 1047,
+      "overflows": 0,
+      "rate": 960000,
+      "stopMs": 89,
+      "timeouts": 0,
+      "toleranceFraction": 0.03620676458143939
+    },
+    {
+      "cpuPct": 3.6024749279022217,
+      "dropped": 0,
+      "maxFrameMs": 2.611583948135376,
+      "meanSps": 1171784.066899663,
+      "minWindowSps": 1160349.3300213823,
+      "openMs": 611,
+      "overflows": 0,
+      "rate": 1200000,
+      "stopMs": 113,
+      "timeouts": 0,
+      "toleranceFraction": 0.03003812108759964
+    },
+    {
+      "cpuPct": 5.4762444496154785,
+      "dropped": 0,
+      "maxFrameMs": 0.8113749623298645,
+      "meanSps": 1919982.1719155435,
+      "minWindowSps": 1919566.0160857392,
+      "openMs": 609,
+      "overflows": 0,
+      "rate": 1920000,
+      "stopMs": 122,
+      "timeouts": 0,
+      "toleranceFraction": 0.018333209527191276
+    },
+    {
+      "cpuPct": 6.640525817871094,
+      "dropped": 0,
+      "maxFrameMs": 0.643750011920929,
+      "meanSps": 2400086.274996854,
+      "minWindowSps": 2399706.5894586733,
+      "openMs": 601,
+      "overflows": 0,
+      "rate": 2400000,
+      "stopMs": 152,
+      "timeouts": 0,
+      "toleranceFraction": 0.015526694188582695
+    }
+  ],
+  "fmBroadcast": [
+    {
+      "carrierOffsetHz": -67.15601908320664,
+      "pilotDb": 66.10784912109375,
+      "snrDb": 35.617645263671875,
+      "station": "#1 (frequency withheld)"
+    },
+    {
+      "carrierOffsetHz": -194.3894160371623,
+      "pilotDb": 67.53047180175781,
+      "snrDb": 34.67401885986328,
+      "station": "#2 (frequency withheld)"
+    },
+    {
+      "carrierOffsetHz": -258.7529064442327,
+      "pilotDb": 56.50905227661133,
+      "snrDb": 33.19738006591797,
+      "station": "#3 (frequency withheld)"
+    }
+  ],
+  "reopen": {
+    "openMs": [
+      593,
+      583,
+      601,
+      593,
+      596
+    ],
+    "stopMs": [
+      134,
+      131,
+      139,
+      133,
+      141
+    ]
+  },
+  "unplug": {
+    "event": {
+      "code": "SDR_LOST",
+      "event": "error",
+      "message": "receiver lost: no samples for 2 seconds"
+    },
+    "recordingSaved": true,
+    "reportedAfterLastFrameMs": 2028,
+    "state": "lost",
+    "stopMs": 24
+  },
+  "reopenAfterReplug": {
+    "openMs": [
+      599,
+      589,
+      602,
+      586,
+      589
+    ],
+    "stopMs": [
+      197,
+      134,
+      150,
+      136,
+      137
+    ]
+  },
+  "note": "Station frequencies and the listening frequency are withheld because together they reveal where the receiver is. Unredacted copies stay in docs/evidence/phase-4/local-only/ (git-ignored)."
+}

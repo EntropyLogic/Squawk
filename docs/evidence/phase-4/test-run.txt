@@ -1,0 +1,73 @@
+# Phase 4 test run (2026-11-22T20:54Z, macOS 26.5.2 arm64)
+
+## npm run check
+> squawk@0.1.0 check
+> tsc --noEmit
+
+
+## vitest
+ ✓ tests/assets.test.ts (3 tests) 2ms
+ ✓ tests/validation.test.ts (7 tests) 4ms
+ ✓ tests/sdr-ui.test.ts (13 tests) 9ms
+ ✓ tests/agent-ui.test.ts (4 tests) 5ms
+ ✓ tests/conformance.test.ts (86 tests) 15ms
+ ✓ tests/repository.test.ts (12 tests) 22ms
+ ✓ tests/reachability.test.ts (34 tests) 26ms
+ ✓ tests/agent.test.ts (4 tests) 4ms
+ ✓ tests/dmr-edit.test.ts (7 tests) 217ms
+ ✓ tests/profile-schema.test.ts (8 tests) 646ms
+ Test Files  10 passed (10)
+      Tests  178 passed (178)
+
+## npm run build
+dist/assets/core-BEOw45JP.js      0.20 kB │ gzip:   0.15 kB
+dist/assets/event-lmqrH_TB.js     1.15 kB │ gzip:   0.61 kB
+dist/assets/index-Db5DmEVa.js   400.84 kB │ gzip: 120.48 kB
+✓ built in 1.16s
+
+## cargo clippy --all-targets
+no warnings
+
+## cargo build (the app binary is also the SDR worker)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.28s
+
+## cargo test --lib (unit + supervisor + store + SDR)
+test result: ok. 142 passed; 0 failed; 29 ignored; 0 measured; 0 filtered out; finished in 6.12s
+
+## cargo test --lib -- --ignored (end-to-end with real CHIRP 86e9d31, QDMR dmrconf 0.15.1 and the real SDR worker process; CHIRP coverage sweep, model evaluations and hardware_sdr_* skipped)
+test chirp::integration_tests::chirp_integration_status_models_and_capabilities ... ok
+test chirp::integration_tests::chirp_integration_wrong_model_import_is_rejected_and_nothing_is_stored ... ok
+test chirp::integration_tests::chirp_integration_rx_only_on_radio_without_off_blocks_the_plan ... ok
+test dmr::integration_tests::dmr_integration_export_is_qdmr_yaml_and_adapters_do_not_cross ... ok
+test dmr::integration_tests::dmr_integration_hostile_or_wrong_input_is_rejected_and_nothing_is_stored ... ok
+test dmr::integration_tests::dmr_integration_import_maps_dmr_entities_and_stores_an_immutable_backup ... ok
+test chirp::integration_tests::chirp_integration_import_preview_approve_execute_is_write_disabled ... ok
+test dmr::integration_tests::dmr_integration_reads_need_confirmation_and_a_discovered_port ... ok
+test dmr::integration_tests::dmr_integration_adding_and_removing_entities_is_verified ... ok
+test dmr::integration_tests::dmr_integration_status_models_and_capabilities ... ok
+test dmr::integration_tests::dmr_integration_no_edit_means_no_plan ... ok
+test dmr::integration_tests::dmr_integration_channel_reorder_follows_slots_and_is_verified ... ok
+test dmr::integration_tests::dmr_integration_conversion_preview_reports_non_portable_settings_and_stores_nothing ... ok
+test dmr::integration_tests::dmr_integration_receive_only_edit_is_stored_without_inventing_a_tx_frequency ... ok
+test dmr::integration_tests::dmr_integration_rename_preview_approve_execute_is_write_disabled ... ok
+test sdr::service::tests::integration_sdr_worker_process_runs_with_a_scrubbed_environment ... ok
+test dmr::integration_tests::dmr_integration_drift_on_non_lossless_radios_is_reported_and_blocks ... ok
+test sdr::service::tests::integration_sdr_capture_simulated_session ... ok
+test chirp::integration_tests::chirp_integration_read_over_pty_emulator_through_supervisor ... ok
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 152 filtered out; finished in 8.13s
+
+## QDMR worker tests (real dmrconf 0.15.1)
+----------------------------------------------------------------------
+Ran 74 tests in 30.648s
+
+OK
+
+## Probe + simulator tests
+Ran 18 tests in 7.269s
+
+OK
+
+## CHIRP worker tests (pinned CHIRP 86e9d31)
+Ran 37 tests in 36.848s
+
+OK

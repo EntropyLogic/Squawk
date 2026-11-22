@@ -12,7 +12,7 @@ Tauri Rust core / policy engine
     |-- Device discovery/locks + adapter manager
     |-- CHIRP worker (Python, read/download/write behind gates)
     |-- DMR adapter (QDMR/dmrconf, controlled subprocess)
-    |-- SDR worker (SDR++ command interface / separate native DSP)
+    |-- SDR worker (same executable, --squawk-sdr-worker: run-time SoapySDR, RX only, native DSP; Phase 4)
     |-- Ollama gateway (localhost only, constrained output schemas)
     '-- Future sources: repeater services (explicit consent), APRS, Hamlib
 ```
