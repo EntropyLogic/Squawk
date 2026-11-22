@@ -1,6 +1,6 @@
 # Phase 4 report: Signal lab (receive-only SDR)
 
-- **Branch:** `phase-4-sdr` (from `main` after the Phase 3 merge). **Awaiting your review.**
+- **Branch:** `phase-4-sdr` (from `main` after the Phase 3 merge). **Accepted by you 2026-11-22 (decisions as recommended); merged.** Next, at your choice: the supervised radio test (Phase 1 physical gate), then Phase 5.
 - **Date:** 2026-11-22 · **Machine:** macOS 26.5.2 arm64
 - **Receiver:** RTL-SDR Blog V4 (RTL2832U + Rafael Micro R828D) with its stock antenna
 - **Drivers:** SoapySDR 0.9.0, SoapyRTLSDR 0.3.4, librtlsdr 2.0.3 (Homebrew, installed in Phase 0)
