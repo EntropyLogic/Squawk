@@ -68,9 +68,9 @@ describe('native command surface', () => {
     expect(radios).toContain('Radio writes are disabled.');
     expect(radios).toContain('experimental and not yet verified on any hardware');
     expect(radios).not.toMatch(/execute\(/); // the UI never calls write_execute in Phase 1
-    expect(app).toMatch(/<button className="subtle-button" disabled><Headphones[^>]*\/> Start receiver \(Phase 4\)<\/button>/);
+    expect(app).toMatch(/<button className="subtle-button" disabled><Headphones[^>]*\/> Start receiver \(desktop app only\)<\/button>/);
     expect(app).toContain('Hardware access disabled');
-    expect(app).toContain('Radio writes, live SDR sampling and AI hardware actions are not implemented.');
+    expect(app).toContain('Radio writes and AI hardware actions are not implemented; the Signal lab only receives.');
   });
   it('keeps DMR codeplug writes disabled and reads behind a typed confirmation', () => {
     const digital = read('src', 'dmr', 'DigitalPage.tsx');

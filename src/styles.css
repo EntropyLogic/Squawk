@@ -59,3 +59,34 @@
 .hits{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto;margin-top:10px}.hit{display:flex;gap:8px;align-items:center;border:1px solid #eef2f3;border-radius:8px;padding:8px 10px}.hit>div{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
 .provenance{display:flex;gap:6px;align-items:flex-start;font-size:11px;color:#35505b;background:#f3f9f9;border-radius:6px;padding:6px 8px;margin-top:6px}.provenance svg{flex:none;margin-top:2px}
 .confirm-download p{margin:0 0 6px}.confirm-download>div{flex:1;min-width:0;word-break:break-all}
+
+/* Signal lab (Phase 4) */
+.sdr-toolbar{align-items:flex-start;flex-wrap:wrap}
+.sdr-badges{display:flex;align-items:center;gap:10px;margin-top:4px;flex-wrap:wrap}
+.sdr-badge{font-size:11px;letter-spacing:.08em;padding:6px 11px}
+.sdr-controls{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:flex-end}
+.sdr-controls label,.sdr-tune label{display:flex;flex-direction:column;gap:5px;font-size:11px;color:#8597a2;font-weight:650}
+.sdr-controls select,.sdr-tune select,.sdr-tune input:not([type=range]),.sdr-small{background:#f9fbfb;border:1px solid #dce7e9;border-radius:8px;color:#23434e;padding:9px 10px;font-size:12px;min-width:0}
+.sdr-tune input:not([type=range]){width:130px}
+.sdr-small{width:76px}
+.sdr-inline{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:#4b6470}
+.sdr-tune{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;padding:0 25px 18px}
+.sdr-volume{margin-left:4px}
+.sdr-start{margin-left:auto}
+.sdr-display{position:relative;margin:0 25px;border-radius:9px;overflow:hidden;background:#071522}
+.sdr-display canvas{display:block;width:100%;image-rendering:pixelated}
+.sdr-display canvas.tunable{cursor:crosshair}
+.sdr-overlay{position:absolute;left:12px;top:10px;z-index:1;color:#fbbf24;font:700 11px "IBM Plex Mono",monospace;letter-spacing:.08em;background:#071522cc;padding:4px 8px;border-radius:5px;pointer-events:none}
+.sdr-hint{align-self:center;color:#9b6d1a}
+.sdr-overlay-frozen{color:#fca5a5}
+.sdr-metrics.stale{opacity:.55}
+.sdr-axis{display:flex;justify-content:space-between;background:#0b1f2a;color:#8cb4c4;font:11px "IBM Plex Mono",monospace;padding:4px 8px}
+.sdr-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:16px 25px 0}
+.sdr-metrics>div{background:#f7fafb;border:1px solid #edf2f3;border-radius:9px;padding:11px 12px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.sdr-metrics small{font-size:10px;color:#7b929c;font-weight:700;letter-spacing:.04em}
+.sdr-metrics strong{font-size:14px;color:#152a34}
+.sdr-metrics span{font-size:10px;color:#93a4ad}
+.sdr-footer{gap:12px}
+.sdr-footer .microcopy{flex:1;min-width:220px}
+@media(max-width:1230px){.sdr-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:630px){.sdr-metrics{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px}.sdr-tune{padding:0 12px 12px}.sdr-display{margin:0 12px}.sdr-start{margin-left:0}}

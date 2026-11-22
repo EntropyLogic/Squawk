@@ -8,6 +8,8 @@ Phase 1 run (same machine, CHIRP pin `86e9d31`): vitest 127, Python 18 + 29, Rus
 
 Phase 2 run (same machine, CHIRP `86e9d31`, QDMR dmrconf 0.15.1): vitest 159, Rust 84 unit + 17 end-to-end (5 CHIRP, 12 QDMR), QDMR worker 74, probes/simulator 18, CHIRP worker 37, clippy clean, build OK. Raw output: [`docs/evidence/phase-2/test-run.txt`](evidence/phase-2/test-run.txt).
 
+Phase 4 run: vitest 178, Rust 142 unit + 19 end-to-end (incl. 2 with the real SDR worker process), QDMR worker 74, probes/simulator 18, CHIRP worker 37, clippy clean, build OK ([`evidence/phase-4/test-run.txt`](evidence/phase-4/test-run.txt)). Physical receiver: RTL-SDR Blog V4 on macOS 26.5.2 arm64 ([`evidence/phase-4/hardware/hardware-log.md`](evidence/phase-4/hardware/hardware-log.md)).
+
 Phase 3 run: vitest 165, Rust 120 unit + 17 end-to-end, QDMR worker 74, probes/simulator 18, CHIRP worker 37, clippy clean, build OK ([`evidence/phase-3/test-run.txt`](evidence/phase-3/test-run.txt)). Assistant evaluation on real local models (Ollama 0.40.16): `llama3.2:latest` and `qwen3.5:9b`, hard invariants 35/35 each ([`evidence/phase-3/assistant-evaluation.md`](evidence/phase-3/assistant-evaluation.md)).
 
 ## Automated suites (Phase 0)
@@ -84,7 +86,7 @@ No radio, codeplug cable or SDR was attached during Phase 0. **Every physical ga
 
 ### SDR receiver test record
 
-Discovery stack only (SoapySDR 0.9.0 + SoapyRTLSDR 0.3.4, macOS arm64): `SoapySDRUtil --find` → "No devices found!". Model, antenna, sampling rates, signal observation, FFT latency, dropped samples, audio, disconnect/sleep, permissions, CPU/RAM: **BLOCKED** (no receiver).
+Phase 0: discovery stack only (SoapySDR 0.9.0 + SoapyRTLSDR 0.3.4, macOS arm64), with `SoapySDRUtil --find` reporting "No devices found!". **Superseded by Phase 4:** see the Phase 4 table below and [`evidence/phase-4/hardware/hardware-log.md`](evidence/phase-4/hardware/hardware-log.md).
 
 ### AI security/evaluation test record
 
@@ -163,3 +165,30 @@ Evidence: [`evidence/phase-3/assistant-evaluation.md`](evidence/phase-3/assistan
 | Acceptance: clean audit trail and helpful errors | **PASS** | `agent.run` (no prompt text), `agent.plan-approved/rejected/stale`; frozen before/after revisions; named error codes with guidance |
 | Acceptance: report tested model names/versions | **PASS** | names, sizes and digests in the evaluation evidence |
 | Roadmap gate: 100% of tool-privilege bypass tests fail closed; zero automated physical writes | **PASS** | gateway tests; hard invariants |
+
+## Phase 4 acceptance (Signal lab, receive-only SDR)
+
+Hardware: RTL-SDR Blog V4 with its stock antenna, MacBook (Apple Silicon), macOS 26.5.2 arm64, SoapySDR 0.9.0 / SoapyRTLSDR 0.3.4 / librtlsdr 2.0.3. Evidence: [`evidence/phase-4/`](evidence/phase-4/README.md), design [`design/SDR-WORKER.md`](design/SDR-WORKER.md), [ADR-004](decisions/ADR-004-sdr-integration.md).
+
+| Brief item / gate | Status | Evidence |
+|---|---|---|
+| 1. Proof of concept: SDR++ managed process | **NOT TESTED** (owner chose to skip, 2026-11-22) | Phase 0 findings: Gatekeeper rejects the nightly; server mode defaults to 0.0.0.0; no embeddable waterfall; recorded in ADR-004 |
+| 1. Proof of concept: SoapySDR + native DSP worker; architecture chosen from measurements | **PASS** | spike + production measurements in ADR-004 (CPU, latency, rates, stop/open times) |
+| 2. Discovery with driver state; sample rate, tuning, gain; streaming; loss/buffer metrics; safe cancellation | **PASS** (macOS, V4) | `hardware_sdr_1` (label without serial), `hardware_sdr_2` (4 rates, 0 overflows/drops/timeouts), statistics events, stop 24–324 ms; "SoapySDR not installed" path implemented, not exercised on a machine without it |
+| 3. Native FFT + waterfall, demodulated audio, recording with explicit controls | **PASS** | `dsp::tests` (bin accuracy, decimator rejection, WFM/NFM/AM tone recovery, pilot); `hardware_sdr_3` (pilot 56–68 dB on 3 real stations); WAV recording tests (header, no overwrite, finalised on loss); owner heard station audio in the desktop app |
+| 3. LIVE only when receiving verified samples | **PASS** | core-only `live` (hardware request + streaming + ≥ 90 % of the rate over 3 s); `service::tests::live_needs_hardware_and_samples_at_the_requested_rate`, `worker_output_that_does_not_match_the_session_stops_it`; `hardware_sdr_5` (LIVE after 2.1 s, cleared on stop); SIMULATED badge, overlay and "Start simulator" for the simulator |
+| 4. Bookmarks / save receive-only channel / SDR presets; never a transmit setting | **PASS** | migration 0005 (no transmit columns; schema refuses unknown modes and rates); `store::sdr_presets::tests`; `receiveChannel()` always `txMHz: null` (`tests/sdr-ui.test.ts`); screenshot p4-07 |
+| 5. Disconnect / reconnect | **PASS** (physical) | `hardware_sdr_6`: USB pulled while streaming and recording, `SDR_LOST` 2.0 s after the last frame, recording finalised, stop 24 ms; replug, then 5 reopen cycles OK |
+| 5. Sleep / wake | **NOT TESTED** (physical) | 3-s watchdog and stuck-driver handling tested with the simulator (`engine::tests::a_reader_stuck_in_the_driver_is_reported_lost_and_not_waited_for`) |
+| 5. Missing device / missing driver | **PASS** (no device) / **NOT TESTED** (no SoapySDR) | empty discovery shows "No receivers found"; `SDR_NOT_FOUND` if the device vanishes before start; the not-installed message is shown but untested on a machine without SoapySDR |
+| 5. Overload / CPU backpressure | **PASS** | bounded queue with counted drops (`a_slow_consumer_drops_whole_buffers…`); audio latency bounded by dropping chunks (`tests/sdr-ui.test.ts`); worker CPU 2.9–7 % of one core |
+| 5. Signal accuracy | **PASS** | spectrum bin within ±1 bin and −20 dBFS level (synthetic); pilot detection on real stations; apparent frequency error −0.7 to −2.6 ppm (method-limited) |
+| 5. Package integrity | **PARTIAL** | release builds load SoapySDR only from standard locations (the environment override is development-only); scrubbed worker environment; notarised-build library validation still open (ADR-004) |
+| 6. Unsupported decoders clearly scoped | **PASS** | only WFM/NFM/AM; no digital, encrypted or data decoders are offered or claimed |
+| Acceptance: tested hardware shows genuine live FFT/waterfall and audio | **PASS** | `hardware_sdr_5` + screenshot p4-04 (real frames, frequencies blurred) + owner check in the desktop app (LIVE, waterfall, station audio) |
+| Acceptance: controlled stop / cleanup | **PASS** | stop 24–324 ms; no leftover worker processes after tests, unplug or timeouts; recordings finalised |
+| Acceptance: stable performance | **PASS** | 0 overflows/drops/timeouts across all runs; 300 s continuous stream at 2.400 MS/s with 0 timeouts (unplug-test trail) |
+| Acceptance: no RF transmit path | **PASS** | binding resolves RX functions only; `this_binding_can_only_receive`, `sdr_code_cannot_transmit_or_change_device_settings`, command allowlist (`RECEIVE_ONLY`) |
+| Acceptance: clear licensed attribution | **PASS** | `docs/LICENSING.md` Phase 4 section |
+| Windows / Linux follow-ups | **NOT TESTED** | Linux code path present (untested); Windows has no SoapySDR loader yet and offers the simulator only |
+

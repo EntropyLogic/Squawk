@@ -4,6 +4,7 @@ pub mod chirp;
 pub mod dmr;
 pub mod policy;
 pub mod profile;
+pub mod sdr;
 pub mod service;
 pub mod sources;
 pub mod store;
@@ -26,6 +27,23 @@ pub const COMMANDS: &[&str] = &[
     "write_preview", "write_approve", "write_execute",
     "agent_status", "agent_model_details", "agent_run", "agent_cancel", "agent_apply", "agent_reject", "agent_reset",
     "sources_list", "sources_import_file", "sources_add_web", "sources_refresh", "sources_remove", "repeaters_search",
+    "sdr_status", "sdr_discover", "sdr_start", "sdr_tune", "sdr_gain", "sdr_demod", "sdr_record", "sdr_stop", "sdr_presets_list", "sdr_preset_save", "sdr_preset_delete",
+];
+
+/// Software-defined-radio commands (Phase 4, ADR-004), with why each is receive-only.
+/// A test requires every `sdr_*` command to be listed here.
+pub const RECEIVE_ONLY: &[(&str, &str)] = &[
+    ("sdr_status", "reads the core's copy of the receiver state"),
+    ("sdr_discover", "lists receivers in a short-lived worker process; opens nothing"),
+    ("sdr_start", "starts an RX-only stream in the worker (the SoapySDR binding has no TX stream and no setting writes)"),
+    ("sdr_tune", "changes the receive frequency of a running stream"),
+    ("sdr_gain", "changes receive gain (or automatic gain) of a running stream"),
+    ("sdr_demod", "changes the software demodulator; no device IO"),
+    ("sdr_record", "starts or stops a WAV recording of demodulated audio in the app's recordings folder"),
+    ("sdr_stop", "stops the stream and the worker process"),
+    ("sdr_presets_list", "reads saved listening presets"),
+    ("sdr_preset_save", "stores a listening preset (no transmit fields exist)"),
+    ("sdr_preset_delete", "deletes a listening preset"),
 ];
 
 /// Commands that can use the network beyond 127.0.0.1, with the reason each is acceptable.
@@ -93,6 +111,7 @@ pub struct AppState {
     chirp: chirp::ChirpService,
     dmr: dmr::DmrService,
     agent: agent::AgentService,
+    sdr: std::sync::Arc<sdr::service::SdrService>,
 }
 
 /// Which adapter service owns a stored backup, binding or plan. Unknown adapters are refused.
@@ -304,6 +323,60 @@ fn repeaters_search(state: State<'_, AppState>, query: Option<String>, band: Opt
     Ok(sources::search(state.store_mutex()?, query.as_deref(), band.as_deref(), mode.as_deref(), limit.unwrap_or(50).clamp(1, 200) as usize)?)
 }
 
+// ---- SDR receiver (Phase 4, ADR-004): receive only ----
+
+#[tauri::command]
+fn sdr_status(state: State<'_, AppState>) -> Result<sdr::service::SdrStatus, CommandError> { Ok(state.sdr.status()?) }
+
+/// Lists receivers in a short-lived worker process (the core never loads SoapySDR).
+#[tauri::command]
+async fn sdr_discover(state: State<'_, AppState>) -> Result<sdr::service::Discovery, CommandError> {
+    let svc = state.sdr.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || svc.discover()).await.map_err(|_| CommandError::new("SDR_INTERNAL", "receiver search failed"))??)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn sdr_start(app: tauri::AppHandle, state: State<'_, AppState>, source: String, index: Option<usize>, rate_hz: u32, center_hz: f64, gain_db: Option<f64>, ppm: Option<f64>) -> Result<sdr::service::SdrStatus, CommandError> {
+    let source = match (source.as_str(), index) {
+        ("device", Some(index)) => sdr::engine::SourceSpec::Device { index },
+        ("sim", None) => sdr::engine::SourceSpec::Sim { faults: Default::default() },
+        _ => return Err(CommandError::new("SDR_INVALID", "source must be a discovered device or the simulator")),
+    };
+    let params = sdr::engine::StartParams { source, rate_hz, center_hz, gain_db, ppm: ppm.unwrap_or(0.0), fps: 20 };
+    let sink: sdr::service::Sink = std::sync::Arc::new(move |e: sdr::service::UiEvent| { let _ = app.emit("sdr-event", &e); });
+    let svc = state.sdr.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || svc.start(params, sink)).await.map_err(|_| CommandError::new("SDR_INTERNAL", "receiver start failed"))??)
+}
+
+#[tauri::command]
+async fn sdr_tune(state: State<'_, AppState>, center_hz: f64) -> Result<(), CommandError> { Ok(state.sdr.tune(center_hz)?) }
+
+#[tauri::command]
+async fn sdr_gain(state: State<'_, AppState>, gain_db: Option<f64>) -> Result<(), CommandError> { Ok(state.sdr.gain(gain_db)?) }
+
+#[tauri::command]
+async fn sdr_demod(state: State<'_, AppState>, mode: sdr::dsp::Mode, offset_hz: f64, deemphasis_us: f32) -> Result<(), CommandError> { Ok(state.sdr.demod(mode, offset_hz, deemphasis_us)?) }
+
+/// Starts (`on`) or stops a WAV recording; returns the new file name.
+#[tauri::command]
+async fn sdr_record(state: State<'_, AppState>, on: bool) -> Result<Option<String>, CommandError> { Ok(state.sdr.record(on)?) }
+
+#[tauri::command]
+async fn sdr_stop(state: State<'_, AppState>) -> Result<sdr::service::SdrStatus, CommandError> {
+    let svc = state.sdr.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || svc.stop()).await.map_err(|_| CommandError::new("SDR_INTERNAL", "receiver stop failed"))??)
+}
+
+#[tauri::command]
+fn sdr_presets_list(state: State<'_, AppState>) -> Result<Vec<store::sdr_presets::Preset>, CommandError> { Ok(state.store()?.list_sdr_presets()?) }
+
+#[tauri::command]
+fn sdr_preset_save(state: State<'_, AppState>, preset: store::sdr_presets::PresetInput) -> Result<store::sdr_presets::Preset, CommandError> { Ok(state.store()?.save_sdr_preset(&preset)?) }
+
+#[tauri::command]
+fn sdr_preset_delete(state: State<'_, AppState>, id: String) -> Result<(), CommandError> { Ok(state.store()?.delete_sdr_preset(&id)?) }
+
 /// Write plans are dispatched by the adapter recorded in the store, never by the UI.
 #[tauri::command]
 async fn write_preview(state: State<'_, AppState>, profile_id: String) -> Result<service::Preview, CommandError> {
@@ -352,8 +425,10 @@ pub fn run() {
         .setup(|app| {
             let store = open_store(app);
             if let Err(reason) = &store { eprintln!("squawk: local store unavailable: {reason}"); }
+            let recordings = app.path().app_data_dir().ok().map(|d| d.join("recordings"));
+            let sdr = std::sync::Arc::new(sdr::service::SdrService::new(sdr::service::Launcher::current_exe(), recordings));
             app.manage(AppState { store: store.map(Mutex::new), chirp: chirp::ChirpService::new(chirp::ChirpConfig::resolve()), dmr: dmr::DmrService::new(dmr::QdmrConfig::resolve()),
-                agent: agent::AgentService::new(agent::ollama::Ollama::from_env(), agent::AgentConfig::default()) });
+                agent: agent::AgentService::new(agent::ollama::Ollama::from_env(), agent::AgentConfig::default()), sdr });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -363,7 +438,8 @@ pub fn run() {
             dmr_status, dmr_models, dmr_capabilities, dmr_discover, dmr_identify_codeplug, dmr_import_codeplug, dmr_read_radio, dmr_cancel, dmr_convert_preview,
             write_preview, write_approve, write_execute,
             agent_status, agent_model_details, agent_run, agent_cancel, agent_apply, agent_reject, agent_reset,
-            sources_list, sources_import_file, sources_add_web, sources_refresh, sources_remove, repeaters_search
+            sources_list, sources_import_file, sources_add_web, sources_refresh, sources_remove, repeaters_search,
+            sdr_status, sdr_discover, sdr_start, sdr_tune, sdr_gain, sdr_demod, sdr_record, sdr_stop, sdr_presets_list, sdr_preset_save, sdr_preset_delete
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Squawk desktop application");
@@ -389,6 +465,26 @@ mod tests {
         }
         for forbidden in ["flash", "transmit", "upload", "shell", "spawn", "firmware"] {
             assert!(!super::COMMANDS.iter().any(|c| c.contains(forbidden)), "no command may mention {forbidden}");
+        }
+        let receive_only: Vec<&str> = super::RECEIVE_ONLY.iter().map(|(c, _)| *c).collect();
+        let sdr: Vec<&str> = super::COMMANDS.iter().copied().filter(|c| c.starts_with("sdr_")).collect();
+        assert_eq!(sdr, receive_only, "every SDR command is listed (in order) with its receive-only reason");
+        for c in &sdr { for bad in ["tx", "bias", "eeprom", "write", "setting", "register"] { assert!(!c.contains(bad), "{c} mentions {bad}"); } }
+    }
+
+    /// The SDR code never runs the rtl-sdr utilities (EEPROM, bias-tee) or anything else,
+    /// and never resolves a SoapySDR function that changes device settings or transmits.
+    #[test]
+    fn sdr_code_cannot_transmit_or_change_device_settings() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/src/sdr");
+        for e in std::fs::read_dir(root).unwrap() {
+            let p = e.unwrap().path();
+            let full = std::fs::read_to_string(&p).unwrap();
+            let code: String = full.split("#[cfg(test)]").next().unwrap().lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
+            for banned in ["rtl_eeprom", "rtl_biast", "biastee", "SOAPY_SDR_TX", "writeSetting", "writeStream", "writeRegister", "Command::new(\"rtl"] {
+                assert!(!code.contains(banned), "{}: {banned}", p.display());
+            }
+            if code.contains("Command::new(") { assert!(p.ends_with("service.rs"), "{} starts processes", p.display()); }
         }
     }
 

@@ -1,0 +1,1 @@
+{"soapy": true, "devices": [{"index": 0, "driver": "rtlsdr", "label": "RTLSDRBlog Blog V4", "manufacturer": "RTLSDRBlog", "product": "Blog V4", "tuner": "Rafael Micro R828D"}], "error": null}

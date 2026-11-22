@@ -2,6 +2,51 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: Phase 4, Signal lab (branch `phase-4-sdr`)
+
+A receive-only SDR workspace, tested with an RTL-SDR Blog V4 on macOS. Nothing in it can transmit or change receiver settings beyond frequency, sample rate and gain.
+
+### Added
+- **SDR worker:** the Squawk executable started as `--squawk-sdr-worker`, supervised by the core over JSON lines. SoapySDR is loaded at run time in that process only, by a small binding that resolves receive functions only. There is no transmit stream, no device-setting writes, and the bias-tee and EEPROM are never touched.
+- **DSP:**
+  - spectrum (2048-point FFT, about 20 fps) and waterfall;
+  - WFM (50/75 µs de-emphasis), NFM and AM demodulation to 48 kHz audio;
+  - a stereo-pilot detector as an objective check of FM demodulation;
+  - sample rates 0.96 / 1.2 / 1.92 / 2.4 MS/s.
+- **Core validation of everything the worker says.** The core alone decides **LIVE**: a hardware session with samples at ≥ 90 % of the requested rate. The simulator is always labelled **SIMULATED**.
+- **Failure handling:**
+  - the receiver is reported lost after 2 s of read timeouts, or by a 3-s watchdog if a driver stops returning;
+  - a driver thread that never returns is never waited on;
+  - buffer drops under load are counted, not queued;
+  - stop is idempotent, and the core kills a worker that doesn't exit within 2 s;
+  - no automatic restart.
+- **Signal lab page:**
+  - receivers found automatically (hardware selected by default);
+  - rate, gain (auto or manual) and frequency correction;
+  - listening frequency with click-to-tune and step buttons;
+  - demodulator, de-emphasis and volume;
+  - statistics (delivered rate, overflows, drops, worker CPU, frame time, stereo pilot, level);
+  - recording;
+  - presets;
+  - "Save as receive-only channel" (always `txMHz: null`).
+- **Recording:** WAV recordings of the demodulated audio, started and stopped by the user, in `<app data>/recordings` (0700). Files are never overwritten, are capped at 2 hours, and are finalised when a session ends or the receiver is lost.
+- **Receiver presets:** migration 0005, `sdr_presets`, with no transmit columns.
+- **Receiver simulator** (`sdr/sim.rs`): synthetic WFM/NFM/AM stations with fault injection (disconnect, overflows, slow DSP, stuck driver), so the pipeline is tested without hardware.
+- **Tests:**
+  - Rust: 24 SDR tests (22 unit, 2 with the real worker process), plus 6 hardware tests run with the V4 (discovery, stability at 4 rates, FM band scan and pilot, reopen, LIVE through the worker process, physical unplug);
+  - frontend: 13 vitest tests;
+  - allowlist and static checks that the SDR code cannot transmit.
+
+### Changed
+- The browser preview's Signal lab no longer shows an illustrative spectrum; it says the receiver needs the desktop app.
+- The developer banner and the sidebar now say the Signal lab only receives.
+- Dev builds compile the `squawk` crate and `rustfft` with `opt-level = 3`, so the worker keeps up in development too.
+
+### Fixed during hardware testing
+- **Early "streaming":** controls sent while the device was opening reported "streaming". They now report "starting".
+- **Delivered-rate noise:** the rate was measured over 1-s windows, which USB buffering makes noisy at low rates. It is now measured over 3 s from device open, so LIVE does not flicker.
+- **Simulator default:** the receiver picker defaulted to the simulator, which made the owner's first check in the app hear the simulator's test tone. Hardware is now the default.
+
 ## Unreleased: Phase 3, local assistant (branch `phase-3-local-agent`)
 
 The assistant runs only on local Ollama models and can only propose drafts. Radio writes remain disabled.

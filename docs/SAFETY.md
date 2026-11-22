@@ -1,6 +1,6 @@
 # Hardware, RF, and AI Safety Policy
 
-**Current invariant:** There are NO physical radio write, firmware flash, TX, or live SDR data commands in this starter. `canWriteToPhysicalRadio()` is deliberately `false`; no UI bypass exists.
+**Current invariant:** There are NO physical radio write, firmware flash or TX commands. `canWriteToPhysicalRadio()` is deliberately `false`; no UI bypass exists. Since Phase 4 the Signal lab **receives** from SDRs. Its SoapySDR binding resolves receive functions only: no TX stream, no device-setting writes, no bias-tee or EEPROM access, and the rtl-sdr utilities are never run (`docs/design/SDR-WORKER.md`; enforced by tests).
 
 ## Required write transaction in future adapter
 1. **Identify** device (vendor/model/hardware/firmware/interface), corroborate identity via supported protocol; assert compatibility evidence and local user selection.
