@@ -202,13 +202,13 @@ export default function App() {
           {group.items.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-link ${page === item.id ? 'active' : ''}`} onClick={() => setPage(item.id)}><Icon size={18} /><span>{item.label}</span>{item.id === 'Assistant' && <span className="nav-spark">✦</span>}</button>; })}
         </div>)}
       </nav>
-      <div className="sidebar-footer"><div className="sidebar-device"><div className="device-dot" /><div><strong>{native ? 'Native shell · local data' : 'Local demo mode'}</strong><small>{native ? 'Radio writes disabled · SDR receive-only' : 'Hardware access disabled'}</small></div></div><div className="sidebar-version">Squawk 0.1.0 · GPLv3 · Open source</div></div>
+      <div className="sidebar-footer"><div className="sidebar-device"><div className="device-dot" /><div><strong>{native ? 'Native shell · local data' : 'Local demo mode'}</strong><small>{native ? 'Writes: tested models only · SDR receive-only' : 'Hardware access disabled'}</small></div></div><div className="sidebar-version">Squawk 0.1.0 · GPLv3 · Open source</div></div>
     </aside>
 
     <main className="main-column">
       <header className="topbar"><div className="breadcrumbs"><span>Squawk</span><span className="slash">/</span><strong>{page}</strong></div><div className="topbar-right"><Pill tone="amber"><LockKeyhole size={13} /> SAFE DEMO</Pill><span className="topbar-avatar">SQ</span></div></header>
       <div className="content">
-        <div className="dev-banner"><ShieldCheck size={18} /><span><strong>Developer preview.</strong> Radio writes and AI hardware actions are not implemented; the Signal lab only receives. Edits stay in the local database.</span><button aria-label="Open setup details" onClick={() => setPage('Settings')}>Details <ArrowRight size={14} /></button></div>
+        <div className="dev-banner"><ShieldCheck size={18} /><span><strong>Developer preview.</strong> Radio writes are limited to models that pass a supervised test (Baofeng BF-F8HP so far); AI hardware actions are not implemented; the Signal lab only receives. Edits stay in the local database.</span><button aria-label="Open setup details" onClick={() => setPage('Settings')}>Details <ArrowRight size={14} /></button></div>
         {notice && <div className="notice" role="status"><CircleAlert size={16} /><span>{notice}</span><button onClick={() => setNotice('')} aria-label="Dismiss message"><X size={15} /></button></div>}
         {page === 'Overview' && <>
           <div className="hero"><div><div className="eyebrow hero-eyebrow">WELCOME TO SQUAWK</div><h1>Everything radio.<br /><em>One workspace.</em></h1><p>Manage channel profiles, explore digital workflows, and build toward one local-first radio platform.</p><div className="hero-actions"><button className="primary" onClick={() => setPage('Library')}>Open channel library <ArrowRight size={16} /></button><button className="ghost-on-dark" onClick={() => setPage('Assistant')}><Sparkles size={16} /> Try assistant demo</button></div></div><img src="/brand/squawk-parrot-full-color.svg" alt="Squawk parrot" /></div>

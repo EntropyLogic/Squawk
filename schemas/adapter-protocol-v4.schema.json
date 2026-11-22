@@ -1,0 +1,797 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://squawk.local/schemas/adapter-protocol-v4.schema.json",
+  "title": "Squawk adapter worker protocol v4",
+  "description": "Line-delimited JSON over the worker's stdin/stdout. One request in flight per worker (the worker owns one device session); 'cancel' is the only out-of-band request. The Rust supervisor is authoritative: it enforces per-method size limits, timeouts, request-id matching, unknown-field rejection and capability policy, and kills the worker on any violation. Contract v2 (Phase 1) adds list_models, identify_image, encode (in-memory candidate only) and export_image. There is still deliberately NO write, upload, firmware or transmit method. Contract v3 (Phase 2, QDMR) adds encode_profile: a lossless merge of a profile v3 into a base codeplug, returning an in-memory candidate. Contract v3 memories are entity views identified by a unique string 'key' instead of an integer 'number'. There is still no write, upload, firmware or transmit method. The supervisor allows each worker only the methods introduced at or before the contract version it declares. Contract v4 adds write_image (clone-mode upload; sent by the core only after policy allowlist, human approval and a fresh read matching the original backup), the WRONG_MODEL worker error, identity.modelConflict and decodeResult.modelConflict.",
+  "$comment": "Binary images travel as base64 in read_image/decode for contract v1 (bounded by the supervisor's per-method line limit, 32 MiB). A later contract version may move large images to file descriptors. Error codes: schemas/adapter-error-codes-v1.json. The message envelope stays v=1; hello.contractVersion is 2. Workers speaking v1 remain supported and are limited to v1 methods. Mapping and semantics: docs/design/CHIRP-WORKER.md.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/response"
+    },
+    {
+      "$ref": "#/$defs/event"
+    }
+  ],
+  "$defs": {
+    "requestId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{1,40}$"
+    },
+    "method": {
+      "enum": [
+        "hello",
+        "probe",
+        "capabilities",
+        "discover",
+        "read_image",
+        "decode",
+        "cancel",
+        "list_models",
+        "identify_image",
+        "encode",
+        "export_image",
+        "encode_profile",
+        "write_image"
+      ]
+    },
+    "supportLevel": {
+      "description": "Per-device claim. 'squawk-verified' requires physical evidence in docs/TEST-MATRIX.md; workers may not self-assign it.",
+      "enum": [
+        "unsupported",
+        "unverified",
+        "upstream-reference",
+        "experimental",
+        "squawk-verified"
+      ]
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "id",
+        "method",
+        "params"
+      ],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/requestId"
+        },
+        "method": {
+          "$ref": "#/$defs/method"
+        },
+        "params": {
+          "type": "object"
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "id",
+        "ok"
+      ],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/requestId"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "result": {
+          "type": "object"
+        },
+        "error": {
+          "$ref": "#/$defs/error"
+        }
+      },
+      "if": {
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "result"
+        ],
+        "not": {
+          "required": [
+            "error"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "error"
+        ],
+        "not": {
+          "required": [
+            "result"
+          ]
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "NOT_INSTALLED",
+            "PERMISSION_DENIED",
+            "DEVICE_NOT_FOUND",
+            "BUSY",
+            "DISCONNECTED",
+            "PARTIAL_READ",
+            "INVALID_IMAGE",
+            "UNSUPPORTED",
+            "CANCELLED",
+            "INTERNAL"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "id",
+        "event",
+        "data"
+      ],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/requestId"
+        },
+        "event": {
+          "enum": [
+            "progress",
+            "log"
+          ]
+        },
+        "data": {
+          "type": "object"
+        }
+      }
+    },
+    "helloResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contractVersion",
+        "adapter",
+        "upstream",
+        "methods"
+      ],
+      "properties": {
+        "contractVersion": {
+          "enum": [
+            1,
+            2,
+            3
+          ]
+        },
+        "adapter": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "name",
+            "version"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          }
+        },
+        "upstream": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "version",
+            "license"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "license": {
+              "type": "string"
+            }
+          }
+        },
+        "methods": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/method"
+          }
+        },
+        "simulated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "capabilitiesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "read",
+        "decode",
+        "encode",
+        "write",
+        "firmware",
+        "transmit",
+        "sdrReceive"
+      ],
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "imageSize": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "read": {
+          "$ref": "#/$defs/supportLevel"
+        },
+        "decode": {
+          "$ref": "#/$defs/supportLevel"
+        },
+        "encode": {
+          "$ref": "#/$defs/supportLevel"
+        },
+        "write": {
+          "const": "disabled"
+        },
+        "firmware": {
+          "const": "disabled"
+        },
+        "transmit": {
+          "const": "disabled"
+        },
+        "sdrReceive": {
+          "$ref": "#/$defs/supportLevel"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "features": {
+          "$ref": "#/$defs/features"
+        }
+      }
+    },
+    "readImageResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "identity",
+        "imageB64",
+        "size",
+        "sha256"
+      ],
+      "properties": {
+        "identity": {
+          "$ref": "#/$defs/identity"
+        },
+        "imageB64": {
+          "type": "string",
+          "contentEncoding": "base64"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vendor",
+        "model",
+        "firmwareVersion"
+      ],
+      "properties": {
+        "vendor": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "firmwareVersion": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 80
+        },
+        "hardwareRevision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 80
+        },
+        "modelConflict": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "features": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "memoryBounds",
+        "validModes",
+        "validTmodes",
+        "validDuplexes",
+        "validCrossModes",
+        "validNameLength",
+        "validCharacters",
+        "validBands",
+        "validSkips",
+        "hasSettings",
+        "rxOnlyRepresentable"
+      ],
+      "properties": {
+        "memoryBounds": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "validModes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "validTmodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "validDuplexes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "validCrossModes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "validNameLength": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "validCharacters": {
+          "type": "string"
+        },
+        "validBands": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "validSkips": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "hasSettings": {
+          "type": "boolean"
+        },
+        "rxOnlyRepresentable": {
+          "type": "boolean"
+        }
+      }
+    },
+    "listModelsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "models"
+      ],
+      "properties": {
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "vendor",
+              "model",
+              "variant",
+              "cloneMode"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "vendor": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "variant": {
+                "type": "string"
+              },
+              "cloneMode": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "identifyImageResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "vendor",
+        "modelName",
+        "variant",
+        "hasMetadata",
+        "metadata",
+        "rawSize"
+      ],
+      "properties": {
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "vendor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "modelName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "variant": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hasMetadata": {
+          "type": "boolean"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "rawSize": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "memory": {
+      "description": "Contract v1/v2: a device memory identified by an integer 'number'. Contract v3: an entity view identified by a unique string 'key' ('<kind>:<id>'). Contract v4: either form (numbered for clone-mode radios, entity views for codeplugs), never mixed in one list. Compared field-by-field by the supervisor; identities are unique per list.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "number"
+          ],
+          "not": {
+            "required": [
+              "key"
+            ]
+          },
+          "properties": {
+            "number": {
+              "type": "integer"
+            },
+            "empty": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "kind",
+            "id",
+            "data"
+          ],
+          "properties": {
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "kind": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "data": {}
+          }
+        }
+      ]
+    },
+    "decodeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "opaque"
+      ],
+      "properties": {
+        "profile": {
+          "type": "object"
+        },
+        "opaque": {
+          "type": "object"
+        },
+        "memories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/memory"
+          }
+        },
+        "unmapped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "number",
+              "reason"
+            ],
+            "properties": {
+              "number": {
+                "type": "integer"
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "modelConflict": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "encodeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "imageB64",
+        "size",
+        "sha256",
+        "memories",
+        "messages"
+      ],
+      "properties": {
+        "imageB64": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "memories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/memory"
+          }
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "number",
+              "level",
+              "text"
+            ],
+            "properties": {
+              "number": {
+                "type": "integer"
+              },
+              "level": {
+                "enum": [
+                  "error",
+                  "warning"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 500
+              }
+            }
+          }
+        }
+      }
+    },
+    "exportImageResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "imageB64",
+        "fileName"
+      ],
+      "properties": {
+        "imageB64": {
+          "type": "string"
+        },
+        "fileName": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,120}$"
+        }
+      }
+    },
+    "encodeProfileResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "imageB64",
+        "size",
+        "sha256",
+        "memories",
+        "messages"
+      ],
+      "properties": {
+        "imageB64": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "memories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/memory"
+          }
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "number",
+              "level",
+              "text"
+            ],
+            "properties": {
+              "number": {
+                "type": "integer"
+              },
+              "level": {
+                "enum": [
+                  "error",
+                  "warning"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 500
+              }
+            }
+          }
+        }
+      },
+      "description": "Same shape as encodeResult. 'number' on messages is -1 for codeplug-wide messages."
+    },
+    "writeImageResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "written"
+      ],
+      "properties": {
+        "written": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "progressEvents": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

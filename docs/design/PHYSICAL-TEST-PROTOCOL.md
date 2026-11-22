@@ -10,7 +10,29 @@ The Phase 1 acceptance gate needs, for **one** radio model:
 
 None of this can be done without the hardware in hand. This protocol is what the operator (the project owner) and the developer run together.
 
-**Writes stay disabled in the code until steps A–C pass and the results are reviewed.** Enabling them is a separate, reviewed change: add a contract-v3 `write_image` method, flip `HARDWARE_WRITES_ENABLED` for the verified model only, and add the tests listed in APPROVAL-CONTROLLER.md.
+**Writes are enabled per model, never globally.** The write path is contract v4 `write_image` plus `policy::WRITE_ALLOWLIST` (APPROVAL-CONTROLLER.md). A model goes on the allowlist only to run step C under supervision, and stays only if C passes.
+
+## Run 1: Baofeng BF-F8HP (2026-11-22, in progress)
+
+| Item | Value |
+|---|---|
+| Radio | Baofeng BF-F8HP, firmware `N5R340BF8HP-1` (as reported by the read), CHIRP model `Baofeng_BF-F8HP`, 85 memories in use |
+| Cable | Prolific PL2303, USB `067b:2303`, `/dev/cu.usbserial-10`. macOS required "Allow accessory to connect" the first time. |
+| Computer | macOS 26.5.2 arm64; Squawk `radio-test-baofeng` branch; CHIRP `86e9d31` |
+| A.4–A.5 three reads | **PASS**: identical SHA-256 `d475abec6822080be18045cad4336e07f701e73ef956277d409a2405758c8b60` (6,472 bytes) |
+| A.6 upstream CHIRP decode | **PASS**: 85 of 85 memories identical (name, receive, transmit, mode) |
+| A.7 upstream CHIRP download | **PASS**: byte-identical to Squawk's backup |
+| A.8 faults | **PASS** after fixes: radio off → `DISCONNECTED`; cable pulled mid-read → `DISCONNECTED`; port held by another program → `BUSY`. Each time: nothing stored, app usable. Wrong but similar model (UV-5R): first **FAILED** (accepted and stored). The wrong-model check was then added (MODEL-CHECK.md); the re-test with the radio is pending. |
+| B plan review | **PASS** (computed by Squawk's core on a copy of the store): 3 memories changed (name; receive tone; made receive-only), 7 bytes in 3 ranges, no findings |
+| C write / read-back / recovery | pending (owner present; antenna attached; CHIRP restore drill) |
+
+Problems the owner hit during run 1, all fixed on the branch:
+- the model list was invisible in the macOS app;
+- read errors were out of view;
+- reads needed a typed phrase;
+- analog radios looked readable on Digital studio;
+- failed reads were not audited;
+- the preview button was on another page from the edits.
 
 ## Equipment record (fill in before starting)
 
@@ -30,7 +52,7 @@ None of this can be done without the hardware in hand. This protocol is what the
 1. Charge the battery fully; disable power saving and any sleep on the computer.
 2. Connect the cable, power the radio on, and set it to the state CHIRP documents for cloning.
 3. Squawk → My radios → **Find serial ports**. Record the port name and VID:PID shown. **Never guess a port.**
-4. Choose the exact model; **Read radio…**; type the confirmation. Record: duration, progress behaviour, backup SHA-256.
+4. Choose the exact model; **Read radio…**; confirm in the dialog (one click since 2026-11-22: the dialog names the exact model and port, and the core still checks them). Record: duration, progress behaviour, backup SHA-256.
 5. Repeat the read **twice more** without changing anything on the radio. **Pass:** all three SHA-256 values are identical. If they differ, record which byte ranges differ (some radios include volatile fields); this must be explained before continuing.
 6. **Export .img** and open it in upstream CHIRP (same pin if possible). **Pass:** CHIRP shows the same memories as Squawk's decoded profile.
 7. Cross-check with upstream: download with upstream CHIRP directly and compare the raw bytes. **Pass:** identical memory region.

@@ -2,6 +2,35 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: supervised radio test, Baofeng BF-F8HP (branch `radio-test-baofeng`)
+
+First real radio connected to Squawk: the owner's Baofeng BF-F8HP over a Prolific PL2303 cable. Stage A (read and backup) and stage B (plan review) passed. The write itself (stage C) is built and tested against the simulated radio, waiting for the supervised run.
+
+### Added
+- **Radio writes for allowlisted models only.** Adapter contract v4 adds `write_image` (CHIRP's own upload). `policy::WRITE_ALLOWLIST` holds only the Baofeng BF-F8HP and is pinned by a test. A write needs, in order:
+  1. a typed approval bound to every hash of the plan (120 s, single use);
+  2. a port from the latest discovery;
+  3. a fresh read that matches the plan's original backup byte for byte;
+  4. one upload with no retry;
+  5. a read-back stored as a new backup and profile, then compared: **verified**, **mismatch** or **inconclusive**, always with restore instructions.
+
+  Every step is audited.
+- **Wrong-model check** (docs/compatibility/MODEL-CHECK.md): an image that CHIRP's detectors attribute to another model is refused on read and import (with a deliberate, audited "read it anyway") and can never be written. The rule was chosen from a survey of CHIRP's 378 test images.
+- **Cable identity:** every radio read records the radio model, firmware and the cable's USB vendor/product IDs (never a serial number).
+- **Failed reads are audited** (`device.read`, error code only).
+- **Simulated radio:** the UV-5R-family emulator accepts uploads when a test enables it, and can simulate a cable pulled mid-write.
+- **Tests:**
+  - 6 new CHIRP-helper tests and 4 new end-to-end tests (verified write, changed radio refused, cable pulled mid-write, wrong model);
+  - policy tests for the allowlist;
+  - UI gate tests.
+
+### Changed (from the owner's first session)
+- The radio model picker is a search box with a visible list: the old datalist showed nothing in the macOS app.
+- Reads confirm with one click in a dialog naming the exact model and port. Approving a write still needs the typed phrase.
+- Read and write results appear next to their buttons, and the notice bar stays in view.
+- "Preview write…" on the Channel library header for radio profiles.
+- Digital studio points analog radios to My radios.
+
 ## Unreleased: Phase 4, Signal lab (branch `phase-4-sdr`)
 
 A receive-only SDR workspace, tested with an RTL-SDR Blog V4 on macOS. Nothing in it can transmit or change receiver settings beyond frequency, sample rate and gain.

@@ -63,14 +63,19 @@ describe('native command surface', () => {
   it('keeps writes, receiver and browser-mode hardware controls disabled and labelled', () => {
     const app = read('src', 'App.tsx');
     const radios = read('src', 'radio', 'RadiosPage.tsx');
-    expect(radios).toMatch(/<button className="primary" disabled title="Radio writes are disabled in this build"><HardDriveDownload[^>]*\/> Write to radio \(disabled in this build\)<\/button>/);
+    // Writes: the core decides (policy::WRITE_ALLOWLIST); the UI offers the button only when the
+    // preview says writes are enabled for that model, and calls execute from one place only.
+    expect(radios).toMatch(/<button className="primary" disabled title="Writing is not enabled for this model"><HardDriveDownload[^>]*\/> Write to radio \(not enabled for this model\)<\/button>/);
+    expect(radios).toMatch(/\{preview\.writesEnabled\s*\?\s*<button className="primary" disabled=\{!receipt \|\| !port/);
+    expect(radios.match(/client\.execute\(/g)?.length).toBe(1);
+    expect(radios).toMatch(/async function doWrite\(\) \{[\s\S]*?client\.execute\(preview\.plan\.id, port\)/);
+    expect(radios).toMatch(/<ConfirmDialog title="Write to radio" mode="click"/);
     expect(radios).toMatch(/<button className="secondary" disabled><HardDriveDownload[^>]*\/> Read device \(native app only\)<\/button>/);
-    expect(radios).toContain('Radio writes are disabled.');
-    expect(radios).toContain('experimental and not yet verified on any hardware');
-    expect(radios).not.toMatch(/execute\(/); // the UI never calls write_execute in Phase 1
+    expect(radios).toContain('Radio writes are limited.');
+    expect(radios).toContain('experimental and not verified on hardware');
     expect(app).toMatch(/<button className="subtle-button" disabled><Headphones[^>]*\/> Start receiver \(desktop app only\)<\/button>/);
     expect(app).toContain('Hardware access disabled');
-    expect(app).toContain('Radio writes and AI hardware actions are not implemented; the Signal lab only receives.');
+    expect(app).toContain('Radio writes are limited to models that pass a supervised test (Baofeng BF-F8HP so far); AI hardware actions are not implemented; the Signal lab only receives.');
   });
   it('keeps DMR codeplug writes disabled and reads behind a typed confirmation', () => {
     const digital = read('src', 'dmr', 'DigitalPage.tsx');
@@ -99,9 +104,12 @@ describe('native command surface', () => {
     expect(radios).toContain('phrase={readConfirmationPhrase(readModel, port)}');
     expect(read('src', 'services', 'radio.ts')).toContain('`READ ${model} FROM ${port}`');
     // Reads confirm with one click (owner decision 2026-11-22); write approvals still need the typed phrase.
+    // One-click dialogs: reads, and (My radios only) the final write confirmation, which opens only
+    // after the typed approval. Approving a write plan always needs the typed phrase.
+    expect(radios.match(/mode="click"/g)?.length).toBe(2);
+    expect(read('src', 'dmr', 'DigitalPage.tsx').match(/mode="click"/g)?.length).toBe(1);
     for (const page of [radios, read('src', 'dmr', 'DigitalPage.tsx')]) {
-      expect(page.match(/mode="click"/g)?.length, 'only the read dialog is one-click').toBe(1);
-      expect(page).toMatch(/<ConfirmDialog title="Read[^"]*" mode="click" phrase=\{readConfirmationPhrase\(readModel, port\)\}/);
+      expect(page).toMatch(/<ConfirmDialog title=(?:"Read[^"]*"|\{readOverride \? 'Read anyway\?' : 'Read from radio'\}) mode="click" phrase=\{readConfirmationPhrase\(readModel, port\)\}/);
       expect(page).toMatch(/<ConfirmDialog title="Approve[^"]*" phrase=\{preview\.confirmationPhrase\}/);
     }
     expect(read('src-tauri', 'src', 'chirp.rs')).toContain('format!("READ {model} FROM {port}")');

@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CircleAlert, Download, FileUp, HardDriveDownload, LockKeyhole, Radio, RefreshCw, ShieldCheck, Usb, X } from 'lucide-react';
 import { ModelPicker } from './ModelPicker';
-import { describeError } from '../domain/adapterErrors';
+import { describeError, normalizeError } from '../domain/adapterErrors';
 import { RADIO_REFERENCES } from '../domain/fixtures';
 import { ConfirmDialog } from './ConfirmDialog';
 import {
-  bytesToBase64, downloadBase64, readConfirmationPhrase,
-  type ApprovalReceipt, type BackupMeta, type Candidate, type ChirpStatus, type ExportResult, type ImageIdentity, type ModelInfo, type Preview, type ProfileSummary, type RadioClient,
+  bytesToBase64, downloadBase64, readConfirmationPhrase, WRITE_STAGES,
+  type ApprovalReceipt, type WriteOutcome, type BackupMeta, type Candidate, type ChirpStatus, type ExportResult, type ImageIdentity, type ModelInfo, type Preview, type ProfileSummary, type RadioClient,
 } from '../services/radio';
 
 type Tone = 'muted' | 'teal' | 'green' | 'amber' | 'red';
@@ -37,9 +37,14 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
   const [file, setFile] = useState<{ name: string; b64: string; identity: ImageIdentity | null } | null>(null);
   const [importModel, setImportModel] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number; stage?: string } | null>(null);
+  /** Read refused because the radio looks like another model: offer a deliberate override. */
+  const [readOverride, setReadOverride] = useState(false);
+  const [confirmWrite, setConfirmWrite] = useState(false);
+  const [approvedAt, setApprovedAt] = useState<number | null>(null);
+  const [writeOutcome, setWriteOutcome] = useState<WriteOutcome | null>(null);
   /** Result of the last radio read, shown in the Read panel. */
-  const [readOutcome, setReadOutcome] = useState<{ ok: boolean; text: string } | null>(null);
+  const [readOutcome, setReadOutcome] = useState<{ ok: boolean; text: string; wrongModel?: boolean } | null>(null);
   const [confirmRead, setConfirmRead] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [confirmApprove, setConfirmApprove] = useState(false);
@@ -63,7 +68,7 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
       await refresh();
     })().catch(e => notify(describeError(e)));
     let unlisten: (() => void) | undefined;
-    import('@tauri-apps/api/event').then(({ listen }) => listen<{ done: number; total: number }>('chirp-progress', e => setProgress(e.payload)).then(u => { unlisten = u; })).catch(() => undefined);
+    import('@tauri-apps/api/event').then(({ listen }) => listen<{ done: number; total: number; stage?: string }>('chirp-progress', e => setProgress(e.payload)).then(u => { unlisten = u; })).catch(() => undefined);
     return () => { live = false; unlisten?.(); };
   }, [client, refresh, notify]);
 
@@ -91,19 +96,21 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
   }
 
   async function doRead(typed: string) {
+    const override = readOverride;
     setConfirmRead(false);
     setReadOutcome(null);
+    setReadOverride(false);
     if (!client) return;
     setBusy('Read radio');
     try {
-      const r = await client.readRadio(port, readModel, typed);
+      const r = await client.readRadio(port, readModel, typed, override);
       const msg = `Radio read complete. Original stored as immutable backup ${short(r.backup.sha256)}; editable copy “${r.profile.name}”.`;
       setReadOutcome({ ok: true, text: msg });
       notify(msg);
       await refresh();
     } catch (e) {
       // Shown next to the Read button (the page-top notice can be out of view) and in the notice bar.
-      setReadOutcome({ ok: false, text: describeError(e) });
+      setReadOutcome({ ok: false, text: describeError(e), wrongModel: normalizeError(e).code === 'WRONG_MODEL' });
       notify(`Read radio failed: ${describeError(e)}`);
     } finally { setBusy(null); setProgress(null); }
   }
@@ -128,7 +135,28 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
     setConfirmApprove(false);
     if (!client || !preview?.plan) return;
     const r = await run('Approve plan', () => client.approve(preview.plan!.id, typed));
-    if (r) { setReceipt(r); notify('Plan approved and recorded in the audit log. Writing to the radio is still disabled in this build.'); }
+    if (r) {
+      setReceipt(r); setApprovedAt(Date.now()); setWriteOutcome(null);
+      notify(preview.writesEnabled ? 'Plan approved. You have two minutes to start the write.' : 'Plan approved and recorded in the audit log. Writing is not enabled for this model.');
+    }
+  }
+
+  /** The only place the UI asks for a radio write. The core re-checks everything. */
+  async function doWrite() {
+    setConfirmWrite(false);
+    if (!client || !preview?.plan) return;
+    setWriteOutcome(null);
+    setBusy('Write radio');
+    try {
+      const outcome = await client.execute(preview.plan.id, port);
+      setWriteOutcome(outcome);
+      notify(outcome.message);
+      await refresh();
+    } catch (e) {
+      notify(`Write refused: ${describeError(e)}`);
+      setWriteOutcome({ planId: preview.plan.id, result: 'inconclusive', message: `Nothing was written: ${describeError(e)}`, candidateSha256: preview.plan.candidateSha256,
+        readbackSha256: null, readback: null, differing: null, recovery: '' });
+    } finally { setBusy(null); setProgress(null); setReceipt(null); setApprovedAt(null); }
   }
 
   async function doExport(b: BackupMeta) {
@@ -141,7 +169,7 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
   const canRead = native && status?.ready && port && modelIds.has(readModel) && !busy;
 
   return <>
-    <div className="dev-banner warn-banner"><ShieldCheck size={18} /><span><strong>Radio writes are disabled.</strong> Squawk can back up and inspect radio images and prepare a write plan, but it will not write to a radio until an operator-supervised physical test has passed. Reading from a radio is <strong>experimental and not yet verified on any hardware</strong>.</span></div>
+    <div className="dev-banner warn-banner"><ShieldCheck size={18} /><span><strong>Radio writes are limited.</strong> Squawk writes only to radio models on its allowlist (currently the Baofeng BF-F8HP, under supervised test), after your approval and a fresh check that the radio still matches your backup, and it always reads back to verify. Every other model: back up, inspect and plan only. Reading from other radios is <strong>experimental and not verified on hardware</strong>.</span></div>
     {!native && <div className="panel"><h3>Native app required</h3><p>Importing, reading and backing up radio images run in the Squawk desktop app, which supervises the CHIRP worker. This browser preview cannot access radios or files.</p><button className="secondary" disabled><HardDriveDownload size={16} /> Read device (native app only)</button></div>}
     {native && status && !status.ready && <div className="inline-warning"><CircleAlert size={17} /> CHIRP is not set up: {status.missing.join('; ') || status.error?.message || 'worker unavailable'}. Run <code>scripts/chirp-dev-setup.sh</code>, then reopen this page.</div>}
     {native && status?.ready && <p className="microcopy">Using {status.upstream?.name} {status.upstream?.version?.slice(0, 7)} ({status.upstream?.license}) via the supervised worker, contract v{status.contract}. {models.length} radio models known to CHIRP; support in CHIRP is not Squawk verification.</p>}
@@ -164,7 +192,7 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
         <ModelPicker id="read-model" label="Radio model (CHIRP driver)" example="UV-5R" models={models} value={readModel} onChange={setReadModel} />
         <button className="primary" disabled={!canRead} onClick={() => setConfirmRead(true)}><HardDriveDownload size={16} /> Read radio…</button>
         {busy === 'Read radio' && <div className="progress-row"><progress max={progress?.total ?? 1} value={progress?.done ?? 0} aria-label="Read progress" /><button className="subtle-button" onClick={() => client?.cancel()}><X size={15} /> Cancel</button></div>}
-        {readOutcome && <div className={readOutcome.ok ? 'read-result ok' : 'inline-warning read-result'} role={readOutcome.ok ? 'status' : 'alert'}>{readOutcome.ok ? <ShieldCheck size={17} /> : <CircleAlert size={17} />}<span><strong>{readOutcome.ok ? 'Read complete.' : 'Read failed.'}</strong> {readOutcome.text}</span></div>}
+        {readOutcome && <div className={readOutcome.ok ? 'read-result ok' : 'inline-warning read-result'} role={readOutcome.ok ? 'status' : 'alert'}>{readOutcome.ok ? <ShieldCheck size={17} /> : <CircleAlert size={17} />}<span><strong>{readOutcome.ok ? 'Read complete.' : 'Read failed.'}</strong> {readOutcome.text}{readOutcome.wrongModel && <> <button className="link-button" onClick={() => { setReadOverride(true); setConfirmRead(true); }}>Read it anyway as {readModel}…</button></>}</span></div>}
       </div>
     </div>
 
@@ -192,20 +220,37 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
       {preview.diff.entities && <p className="microcopy">This is a DMR codeplug: open it in the Digital studio to review each changed entity. Every entity you did not edit was verified identical after an independent decode of the candidate.</p>}
       {preview.plan && <div className="review-actions">
         <button className="secondary" disabled={!preview.confirmationPhrase || !!receipt} onClick={() => setConfirmApprove(true)}><LockKeyhole size={16} /> {receipt ? 'Approved' : 'Approve plan…'}</button>
-        <button className="primary" disabled title="Radio writes are disabled in this build"><HardDriveDownload size={16} /> Write to radio (disabled in this build)</button>
+        {preview.writesEnabled
+          ? <button className="primary" disabled={!receipt || !port || !!busy || !approvedAt || Date.now() - approvedAt > 115_000} onClick={() => setConfirmWrite(true)}><HardDriveDownload size={16} /> Write to radio…</button>
+          : <button className="primary" disabled title="Writing is not enabled for this model"><HardDriveDownload size={16} /> Write to radio (not enabled for this model)</button>}
       </div>}
-      {receipt && <p className="microcopy">Approval recorded (binding {short(receipt.bindingSha256)}, expires in {receipt.expiresInSeconds} s). Radio writes stay disabled until Squawk passes an operator-supervised write and readback test on a physical radio. To change a radio today, use the exported original and upstream CHIRP.</p>}
+      {receipt && (preview.writesEnabled
+        ? <p className="microcopy">Approved (binding {short(receipt.bindingSha256)}). Start the write within two minutes{port ? <> on <code className="mono">{port}</code></> : <>: first choose the radio's port under “Read from a radio” (Find serial ports)</>}. If it runs out, approve again.</p>
+        : <p className="microcopy">Approval recorded (binding {short(receipt.bindingSha256)}). Writing is enabled only for radio models that passed Squawk's supervised write and read-back test. To change this radio, use the exported original and upstream CHIRP.</p>)}
+      {busy === 'Write radio' && <div className="progress-row"><progress max={progress?.total ?? 1} value={progress?.done ?? 0} aria-label="Write progress" /><span className="microcopy">{WRITE_STAGES[progress?.stage ?? 'checking'] ?? 'Working'}… Do not unplug the cable or touch the radio.</span></div>}
+      {writeOutcome && <div className={writeOutcome.result === 'verified' ? 'read-result ok' : 'inline-warning read-result'} role={writeOutcome.result === 'verified' ? 'status' : 'alert'}>
+        {writeOutcome.result === 'verified' ? <ShieldCheck size={17} /> : <CircleAlert size={17} />}
+        <span><strong>{writeOutcome.result === 'verified' ? 'Write verified.' : writeOutcome.result === 'mismatch' ? 'Read-back mismatch.' : 'Write not confirmed.'}</strong> {writeOutcome.message}
+          {writeOutcome.readback && <> <button className="link-button" onClick={() => onOpenProfile(writeOutcome.readback!.profile.id)}>Open the radio's new profile</button></>}
+          {writeOutcome.recovery && <details open={writeOutcome.result !== 'verified'}><summary>How to put the original back with CHIRP</summary><pre className="restore">{writeOutcome.recovery}</pre></details>}
+        </span></div>}
     </div>}
 
     <div className="panel"><div className="panel-header"><div><h3>Reference devices</h3><p>Upstream support is not Squawk verification.</p></div></div><div className="radio-card-grid">{RADIO_REFERENCES.map(r => <div key={r.id} className="radio-card"><div className="radio-icon"><Radio size={25} /></div><strong>{r.vendor} {r.model}</strong><span>{r.kind.toUpperCase()} · {r.upstream}</span><Pill tone="amber">Unverified</Pill></div>)}</div></div>
 
-    {confirmRead && <ConfirmDialog title="Read from radio" mode="click" phrase={readConfirmationPhrase(readModel, port)} confirmLabel="Read radio" onCancel={() => setConfirmRead(false)} onConfirm={doRead}>
+    {confirmRead && <ConfirmDialog title={readOverride ? 'Read anyway?' : 'Read from radio'} mode="click" phrase={readConfirmationPhrase(readModel, port)} confirmLabel={readOverride ? 'Read anyway' : 'Read radio'} onCancel={() => { setConfirmRead(false); setReadOverride(false); }} onConfirm={doRead}>
+      {readOverride && <p className="inline-warning">The radio's memory looks like a different model. Reading it as <strong>{readModel}</strong> stores it for viewing only: Squawk will never write a backup that looks like another model.</p>}
       <p>Squawk will send CHIRP's <strong>{readModel}</strong> clone-download commands to <code className="mono">{port}</code>. This reads the radio's memory and does not change it. The complete original is stored before anything is decoded.</p>
       <p className="microcopy">Experimental: this model has not been verified with Squawk on physical hardware. Use the cable and settings you would use with CHIRP. Do not disconnect during the read.</p>
     </ConfirmDialog>}
     {confirmApprove && preview?.plan && preview.confirmationPhrase && <ConfirmDialog title="Approve write plan" phrase={preview.confirmationPhrase} confirmLabel="Approve plan" onCancel={() => setConfirmApprove(false)} onConfirm={doApprove}>
       <p>You are approving plan <code className="mono">{preview.plan.id}</code> for <strong>{preview.plan.model}</strong>, bound to original {short(preview.plan.baseSha256)}, candidate {short(preview.plan.candidateSha256)} and profile revision {preview.plan.profileRevision}. Any change to these invalidates the approval. It expires after two minutes.</p>
-      <p className="microcopy">This build cannot write to radios; approving records your review in the audit log.</p>
+      <p className="microcopy">{preview.writesEnabled ? 'Approving allows one write of exactly this plan, within two minutes. You will confirm once more before anything is sent to the radio.' : 'Writing is not enabled for this model; approving records your review in the audit log.'}</p>
+    </ConfirmDialog>}
+    {confirmWrite && preview?.plan && <ConfirmDialog title="Write to radio" mode="click" phrase={preview.plan.id} confirmLabel="Write to radio" onCancel={() => setConfirmWrite(false)} onConfirm={doWrite}>
+      <p>Squawk will write plan <code className="mono">{preview.plan.id}</code> ({preview.changedMemories} memories) to the <strong>{preview.plan.model}</strong> on <code className="mono">{port}</code>. It takes about a minute:</p>
+      <ol className="write-steps"><li>Read the radio and check it still matches your backup {short(preview.plan.baseSha256)}. If not, nothing is written.</li><li>Write the approved image once (no automatic retry).</li><li>Read it back and compare with what you approved.</li></ol>
+      <p className="microcopy"><strong>Before you click:</strong> antenna or dummy load attached, radio on, cable pushed fully in. Don't press PTT or unplug anything until Squawk says it's done. Your original backup stays stored; restore instructions are shown if anything goes wrong.</p>
     </ConfirmDialog>}
   </>;
 }

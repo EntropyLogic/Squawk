@@ -1,39 +1,41 @@
-//! Adapter contracts v1–v3: wire types, typed results, normalized errors.
-//! Spec: schemas/adapter-protocol-v{1,2,3}.schema.json and schemas/adapter-error-codes-v1.json.
+//! Adapter contracts v1–v4: wire types, typed results, normalized errors.
+//! Spec: schemas/adapter-protocol-v{1,2,3,4}.schema.json and schemas/adapter-error-codes-v1.json.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Highest contract version this build speaks. Workers may speak 1, 2 or 3.
-pub const CONTRACT_VERSION: u32 = 3;
-pub const SUPPORTED_CONTRACTS: [u32; 3] = [1, 2, 3];
+/// Highest contract version this build speaks. Workers may speak 1, 2, 3 or 4.
+pub const CONTRACT_VERSION: u32 = 4;
+pub const SUPPORTED_CONTRACTS: [u32; 4] = [1, 2, 3, 4];
 /// Wire envelope version (`v` in every message). Independent of the method-set contract.
 pub const ENVELOPE_VERSION: u32 = 1;
 
-/// The complete set of methods a worker can be asked to run. There is
-/// deliberately no write/upload/firmware/transmit variant in contracts v1–v3,
-/// so no code path can serialize such a request. `Encode` and `EncodeProfile`
-/// build an in-memory candidate image only.
+/// The complete set of methods a worker can be asked to run. Contracts v1–v3 have no
+/// write. Contract v4 adds exactly one, `WriteImage` (a clone-mode upload), which the core
+/// sends only from the approval-controlled execute path, for models on the policy
+/// allowlist, after a fresh read matches the plan's original backup
+/// (docs/design/APPROVAL-CONTROLLER.md). There is no firmware, transmit or shell method.
+/// `Encode` and `EncodeProfile` build an in-memory candidate image only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Method { Hello, Probe, Capabilities, Discover, ReadImage, Decode, Cancel, ListModels, IdentifyImage, Encode, ExportImage, EncodeProfile }
+pub enum Method { Hello, Probe, Capabilities, Discover, ReadImage, Decode, Cancel, ListModels, IdentifyImage, Encode, ExportImage, EncodeProfile, WriteImage }
 
 impl Method {
-    pub const ALL: [Method; 12] = [
+    pub const ALL: [Method; 13] = [
         Method::Hello, Method::Probe, Method::Capabilities, Method::Discover, Method::ReadImage, Method::Decode, Method::Cancel,
-        Method::ListModels, Method::IdentifyImage, Method::Encode, Method::ExportImage, Method::EncodeProfile,
+        Method::ListModels, Method::IdentifyImage, Method::Encode, Method::ExportImage, Method::EncodeProfile, Method::WriteImage,
     ];
     pub fn as_str(self) -> &'static str {
         match self {
             Method::Hello => "hello", Method::Probe => "probe", Method::Capabilities => "capabilities", Method::Discover => "discover",
             Method::ReadImage => "read_image", Method::Decode => "decode", Method::Cancel => "cancel", Method::ListModels => "list_models",
             Method::IdentifyImage => "identify_image", Method::Encode => "encode", Method::ExportImage => "export_image",
-            Method::EncodeProfile => "encode_profile",
+            Method::EncodeProfile => "encode_profile", Method::WriteImage => "write_image",
         }
     }
     /// Contract version that introduced the method.
     pub fn since(self) -> u32 {
-        match self { Method::EncodeProfile => 3, Method::ListModels | Method::IdentifyImage | Method::Encode | Method::ExportImage => 2, _ => 1 }
+        match self { Method::WriteImage => 4, Method::EncodeProfile => 3, Method::ListModels | Method::IdentifyImage | Method::Encode | Method::ExportImage => 2, _ => 1 }
     }
 }
 
@@ -54,7 +56,8 @@ impl ErrorCode {
     /// Codes a worker is allowed to put on the wire. Anything else is a protocol violation.
     pub fn worker_may_send(self) -> bool {
         matches!(self, ErrorCode::NotInstalled | ErrorCode::PermissionDenied | ErrorCode::DeviceNotFound | ErrorCode::Busy | ErrorCode::Disconnected
-            | ErrorCode::PartialRead | ErrorCode::InvalidImage | ErrorCode::Unsupported | ErrorCode::Cancelled | ErrorCode::Internal)
+            | ErrorCode::PartialRead | ErrorCode::InvalidImage | ErrorCode::Unsupported | ErrorCode::Cancelled | ErrorCode::Internal
+            | ErrorCode::WrongModel)
     }
     pub fn as_str(self) -> String { serde_json::to_value(self).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default() }
 }
@@ -208,6 +211,9 @@ pub struct Identity {
     pub model: String,
     pub firmware_version: Option<String>,
     #[serde(default)] pub hardware_revision: Option<String>,
+    /// Contract v4: other models whose detector claims the downloaded image (only present
+    /// when the user deliberately read despite the mismatch).
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub model_conflict: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -225,11 +231,17 @@ pub struct WireDecode {
     pub opaque: Value,
     #[serde(default)] pub memories: Vec<Value>,
     #[serde(default)] pub unmapped: Vec<Unmapped>,
+    #[serde(default, rename = "modelConflict")] pub model_conflict: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Unmapped { pub number: i64, pub reason: String }
+
+/// Contract v4 `write_image` result.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct WireWrite { pub written: u64, #[serde(default)] pub progress_events: u64 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -240,6 +252,8 @@ pub struct Decoded {
     /// `number` (contracts v1/v2) or entity views with a unique string `key` (contract v3).
     pub memories: Vec<Value>,
     pub unmapped: Vec<Unmapped>,
+    /// Contract v4: models whose detector claims this image when the chosen model does not.
+    pub model_conflict: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -307,6 +321,7 @@ mod tests {
             (1, include_str!("../../../schemas/adapter-protocol-v1.schema.json")),
             (2, include_str!("../../../schemas/adapter-protocol-v2.schema.json")),
             (3, include_str!("../../../schemas/adapter-protocol-v3.schema.json")),
+            (4, include_str!("../../../schemas/adapter-protocol-v4.schema.json")),
         ];
         for (version, text) in schemas {
             let schema: Value = serde_json::from_str(text).unwrap();
@@ -314,8 +329,12 @@ mod tests {
             assert_eq!(methods, Method::ALL.iter().filter(|m| m.since() <= version).map(|m| m.as_str()).collect::<Vec<_>>(), "contract v{version}");
         }
         assert_eq!(SUPPORTED_CONTRACTS.last(), Some(&CONTRACT_VERSION));
-        for forbidden in ["write", "upload", "flash", "flash_firmware", "transmit", "tx", "exec", "shell"] {
+        for forbidden in ["write", "upload", "flash", "flash_firmware", "transmit", "tx", "exec", "shell", "write_codeplug", "write_firmware"] {
             assert!(serde_json::from_value::<Method>(Value::String(forbidden.into())).is_err(), "{forbidden} must not deserialize");
         }
+        // Exactly one write method, and only from contract v4.
+        let writes: Vec<Method> = Method::ALL.iter().copied().filter(|m| m.as_str().contains("write")).collect();
+        assert_eq!(writes, [Method::WriteImage]);
+        assert_eq!(Method::WriteImage.since(), 4);
     }
 }

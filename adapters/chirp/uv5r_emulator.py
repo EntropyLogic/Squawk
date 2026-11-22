@@ -9,14 +9,16 @@ and is never imported by adapters/chirp/chirp_worker.py.
 
 Protocol (radio side): 7-byte magic -> 0x06; 0x02 -> 8-byte ident; 0x06 -> 0x06;
 then 'S'+addr(2)+size(1) -> [0x06 unless first block] + 'X'+addr+size+data,
-and the driver acks each block with 0x06. Upload ('X' from the PC) is not
-implemented: the emulator never accepts writes.
+and the driver acks each block with 0x06. Upload: the PC sends 'X'+addr(2)+size(1)+data
+and the radio acks 0x06. Uploads are refused (never acked) unless the emulator is
+created with accept_writes=True, so read-only tests stay read-only.
 
 Address space from the image: image[8:0x1808] -> mem[0:0x1800],
 image[0x1808:0x1948] -> mem[0x1EC0:0x2000]; ident = image[0:8].
 
 Faults: none, silent, pull (close the master fd after N blocks), garbage,
-stall (stop answering after N blocks), wrong-ident (behave as a BTECH UV-5X3).
+stall (stop answering after N blocks), wrong-ident (behave as a BTECH UV-5X3),
+pull-write (close the master fd after N uploaded blocks).
 
 CLI: python3 uv5r_emulator.py --image Baofeng_UV-5R.img [--fault F] [--after N]
 prints the slave device path and serves until interrupted.
@@ -31,12 +33,12 @@ import threading
 UV5R_MODEL_291 = b"\x50\xBB\xFF\x20\x12\x07\x25"
 UV5R_MODEL_ORIG = b"\x50\xBB\xFF\x01\x25\x98\x4D"
 BTECH_UV5X3 = b"\x50\x0D\x0C\x20\x16\x03\x28"
-FAULTS = ("none", "silent", "pull", "garbage", "stall", "wrong-ident")
+FAULTS = ("none", "silent", "pull", "garbage", "stall", "wrong-ident", "pull-write")
 MAGIC_FIRST = 0x50
 
 
 class UV5REmulator:
-    def __init__(self, image_path, fault="none", after=10):
+    def __init__(self, image_path, fault="none", after=10, accept_writes=False):
         if fault not in FAULTS:
             raise ValueError("unknown fault %r" % fault)
         with open(image_path, "rb") as fh:
@@ -54,6 +56,8 @@ class UV5REmulator:
         self.master, self.slave = os.openpty()
         self.path = os.ttyname(self.slave)
         self.blocks_served = 0
+        self.accept_writes = accept_writes
+        self.blocks_written = 0
         self.stop_flag = threading.Event()
         self.thread = None
         self.master_closed = False
@@ -77,6 +81,10 @@ class UV5REmulator:
             except OSError:
                 pass
         self.master_closed = True
+
+    def image(self):
+        """The radio's current memory as a CHIRP UV-5R-family image (ident + main + aux)."""
+        return bytes(self.ident) + bytes(self.mem[0:0x1800]) + bytes(self.mem[0x1EC0:0x2000])
 
     def __enter__(self):
         return self.start()
@@ -152,6 +160,21 @@ class UV5REmulator:
                     if buf[0] == MAGIC_FIRST:  # a new session
                         state = "magic"
                         continue
+                    if buf[0] == ord("X") and self.accept_writes:  # upload block from the PC
+                        if len(buf) < 4:
+                            break
+                        _cmd, addr, size = struct.unpack(">BHB", buf[:4])
+                        if len(buf) < 4 + size:
+                            break
+                        data, buf = buf[4:4 + size], buf[4 + size:]
+                        if self.fault == "pull-write" and self.blocks_written >= self.after:
+                            self._pull_cable()
+                            return
+                        if addr + size <= len(self.mem):
+                            self.mem[addr:addr + size] = data
+                            self.blocks_written += 1
+                            self._write(b"\x06")
+                        continue
                     if buf[0] != ord("S"):
                         buf = buf[1:]
                         continue
@@ -180,8 +203,9 @@ def main(argv=None):
     parser.add_argument("--image", required=True)
     parser.add_argument("--fault", choices=FAULTS, default="none")
     parser.add_argument("--after", type=int, default=10)
+    parser.add_argument("--accept-writes", action="store_true", help="acknowledge uploads (write tests only)")
     args = parser.parse_args(argv)
-    emu = UV5REmulator(args.image, args.fault, args.after).start()
+    emu = UV5REmulator(args.image, args.fault, args.after, args.accept_writes).start()
     print(emu.path, flush=True)
     try:
         while emu.thread.is_alive():

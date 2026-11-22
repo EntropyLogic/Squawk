@@ -8,7 +8,12 @@
 //! - The candidate image is decoded independently and compared with what the user
 //!   asked for. Receive-only intent, frequencies, modes and squelch must match
 //!   exactly; every memory the user did not touch must be identical. Any mismatch
-//!   blocks the plan. Writes themselves remain disabled (policy.rs).
+//!   blocks the plan.
+//! - A write (contract v4) happens only for an approved plan whose model is on the policy
+//!   allowlist, after a fresh read of the radio matches the plan's original backup byte
+//!   for byte; it is never retried and always ends with a read-back comparison.
+//! - An image that looks like a different model is refused on read and import (unless
+//!   the user deliberately overrides) and always blocks a write plan.
 
 use crate::adapters::protocol::{AdapterError, ErrorCode};
 use crate::profile::{Channel, RadioProfile};
@@ -167,6 +172,24 @@ pub fn memory_diff(base_mem: &[Value], cand_mem: &[Value]) -> Vec<Value> {
 }
 
 /// Byte-level summary between the original raw image and the candidate.
+/// What happened to an approved write (docs/design/APPROVAL-CONTROLLER.md, principle 6).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WriteOutcome {
+    pub plan_id: String,
+    /// "verified": the read-back equals the approved image; "mismatch": it differs;
+    /// "inconclusive": the write or the read-back did not complete.
+    pub result: &'static str,
+    pub message: String,
+    pub candidate_sha256: String,
+    pub readback_sha256: Option<String>,
+    /// The read-back, stored as a new backup with its own editable profile.
+    pub readback: Option<ImportResult>,
+    pub differing: Option<Value>,
+    /// How to put the original back with upstream CHIRP.
+    pub recovery: String,
+}
+
 pub fn byte_diff(base: &[u8], cand: &[u8]) -> Value {
     let n = base.len().max(cand.len());
     let mut ranges: Vec<[usize; 2]> = vec![];
@@ -332,7 +355,7 @@ pub type ChirpStatus = crate::service::AdapterStatus;
 
 
 #[derive(Default)]
-struct Session { worker: Option<Worker>, home: Option<PathBuf>, ports: Vec<String>, models: Option<Vec<ModelInfo>> }
+struct Session { worker: Option<Worker>, home: Option<PathBuf>, ports: Vec<String>, candidates: Vec<crate::adapters::protocol::Candidate>, models: Option<Vec<ModelInfo>> }
 
 /// The worker is killed on drop (`kill_on_drop`); its private HOME goes with the session.
 impl Drop for Session {
@@ -364,7 +387,7 @@ impl ChirpService {
             s.home = Some(home.clone());
             let limits = Limits { hello_timeout: std::time::Duration::from_secs(30), ..Limits::default() };
             let w = Worker::spawn(&self.config.spec(&home), limits).await?;
-            if w.contract() != 2 { return Err(rejected("UNSUPPORTED_CONTRACT", "the CHIRP worker must speak contract v2")); }
+            if w.contract() != 4 { return Err(rejected("UNSUPPORTED_CONTRACT", "the CHIRP worker must speak contract v4")); }
             s.worker = Some(w);
         }
         Ok(s.worker.as_mut().unwrap())
@@ -410,6 +433,7 @@ impl ChirpService {
         let mut s = self.session.lock().await;
         let c = self.ensure_worker(&mut s).await?.discover().await?;
         s.ports = c.iter().map(|x| x.port.clone()).collect();
+        s.candidates = c.clone();
         Ok(c)
     }
 
@@ -423,6 +447,12 @@ impl ChirpService {
     /// read-only first (model check), then stored verbatim as an immutable backup,
     /// then the editable profile is created and bound to it.
     pub async fn import_image(&self, store: &StdMutex<Store>, bytes: &[u8], model: &str) -> Result<ImportResult, ServiceError> {
+        self.import_image_with(store, bytes, model, false).await
+    }
+
+    /// `allow_model_mismatch`: the user chose to import even though the image looks like
+    /// another model. Such an image can be viewed and edited but never written.
+    pub async fn import_image_with(&self, store: &StdMutex<Store>, bytes: &[u8], model: &str, allow_model_mismatch: bool) -> Result<ImportResult, ServiceError> {
         if bytes.is_empty() || bytes.len() > MAX_IMPORT_BYTES { return Err(rejected("BACKUP_SIZE", "image file is empty or too large")); }
         let info = self.model_info(model).await?;
         let (decoded, adapter_version, upstream) = {
@@ -431,6 +461,13 @@ impl ChirpService {
             let d = w.decode(model, bytes).await?;
             (d, w.hello.adapter.version.clone(), w.hello.upstream.version.clone())
         };
+        if let Some(conflict) = &decoded.model_conflict {
+            if !allow_model_mismatch {
+                return Err(ServiceError::Adapter(AdapterError::new(ErrorCode::WrongModel, format!("this image looks like {}, not {model}; choose that model and import again", conflict.join(" or ")))
+                    .with_details(json!({ "identifiedAs": conflict }))));
+            }
+            lock(store)?.append_audit(crate::store::AuditActor::User, "image.model-override", None, crate::store::Outcome::Ok, json!({ "model": model, "identifiedAs": conflict, "source": "file-import" }))?;
+        }
         let mut st = lock(store)?;
         let backup = st.insert_backup(&NewBackup { device_id: None, source: "file-import", adapter_id: ADAPTER_ID, adapter_version: &adapter_version,
             upstream_version: upstream.as_deref(), vendor: &info.vendor, model, firmware_version: None, image: bytes, expected_sha256: None })?;
@@ -441,9 +478,19 @@ impl ChirpService {
 
     pub fn read_confirmation_phrase(model: &str, port: &str) -> String { format!("READ {model} FROM {port}") }
 
+    /// Tests only: pseudo-terminal emulators are not listed by serial discovery.
+    #[cfg(test)]
+    pub async fn allow_test_port(&self, port: &str) { self.session.lock().await.ports.push(port.to_string()); }
+
     /// Experimental: downloads a radio over serial with CHIRP's driver. Requires the
     /// exact typed confirmation and a port from the latest discovery. Read-only.
     pub async fn read_radio(&self, store: &StdMutex<Store>, port: &str, model: &str, typed: &str, on_progress: &mut (dyn FnMut(AdapterEvent) + Send)) -> Result<ImportResult, ServiceError> {
+        self.read_radio_with(store, port, model, typed, false, on_progress).await
+    }
+
+    /// As `read_radio`; `allow_model_mismatch` is the user's deliberate "read it anyway"
+    /// after a WRONG_MODEL refusal (audited; the backup can never be written).
+    pub async fn read_radio_with(&self, store: &StdMutex<Store>, port: &str, model: &str, typed: &str, allow_model_mismatch: bool, on_progress: &mut (dyn FnMut(AdapterEvent) + Send)) -> Result<ImportResult, ServiceError> {
         if typed != Self::read_confirmation_phrase(model, port) { return Err(rejected("CONFIRMATION_MISMATCH", "the typed confirmation does not match")); }
         let info = self.model_info(model).await?;
         let token = CancelToken::new();
@@ -451,15 +498,28 @@ impl ChirpService {
         let result = async {
             let mut s = self.session.lock().await;
             if !s.ports.iter().any(|p| p == port) { return Err(rejected("DEVICE_NOT_FOUND", "choose a port from the latest discovery; Squawk never guesses a port")); }
+            let cable = s.candidates.iter().find(|c| c.port == port).map(|c| (c.vid, c.pid));
             let w = self.ensure_worker(&mut s).await?;
-            let img = w.read_image(port, model, None, &token, on_progress).await?;
-            Ok::<_, ServiceError>((img, w.hello.adapter.version.clone(), w.hello.upstream.version.clone()))
+            let img = w.read_image_with(port, model, None, allow_model_mismatch, &token, on_progress).await?;
+            Ok::<_, ServiceError>((img, w.hello.adapter.version.clone(), w.hello.upstream.version.clone(), cable))
         }.await;
         *self.cancel.lock().unwrap() = None;
         if let Err(e) = &result { crate::service::audit_failed_read(store, ADAPTER_ID, model, e); }
-        let (img, adapter_version, upstream) = result?;
+        let (img, adapter_version, upstream, cable) = result?;
+        if let Some(conflict) = &img.identity.model_conflict {
+            lock(store)?.append_audit(crate::store::AuditActor::User, "image.model-override", None, crate::store::Outcome::Ok, json!({ "model": model, "identifiedAs": conflict, "source": "device-read" }))?;
+        }
+        // Which radio, firmware and cable (USB vendor/product only; never a serial number).
+        let device_id = {
+            let (vid, pid) = cable.unwrap_or((None, None));
+            let key = format!("{model}|{}|{vid:?}|{pid:?}", img.identity.firmware_version.as_deref().unwrap_or(""));
+            let id = format!("chirp-{}", &crate::util::sha256_hex(key.as_bytes())[..16]);
+            lock(store)?.upsert_device(&crate::store::DeviceInput { id: &id, vendor: &info.vendor, model, hardware_revision: None, firmware_version: img.identity.firmware_version.as_deref(),
+                interface_kind: "serial", usb_vid: vid, usb_pid: pid, raw_serial: None, adapter_id: ADAPTER_ID, support_level: "experimental" })?;
+            id
+        };
         // Store the original first: it is preserved even if decoding fails afterwards.
-        let backup = lock(store)?.insert_backup(&NewBackup { device_id: None, source: "device-read", adapter_id: ADAPTER_ID, adapter_version: &adapter_version,
+        let backup = lock(store)?.insert_backup(&NewBackup { device_id: Some(&device_id), source: "device-read", adapter_id: ADAPTER_ID, adapter_version: &adapter_version,
             upstream_version: upstream.as_deref(), vendor: &info.vendor, model, firmware_version: img.identity.firmware_version.as_deref(), image: &img.image,
             expected_sha256: Some(&img.sha256) })?;
         let decoded = { let mut s = self.session.lock().await; self.ensure_worker(&mut s).await?.decode(model, &img.image).await };
@@ -503,6 +563,11 @@ impl ChirpService {
         let mut s = self.session.lock().await;
         let w = self.ensure_worker(&mut s).await?;
         let base_dec = w.decode(&model, &base).await?;
+        if let Some(conflict) = &base_dec.model_conflict {
+            drop(s);
+            let text = format!("the original image looks like {}, not {model}; Squawk will not write it. Read the radio again and choose the model it names", conflict.join(" or "));
+            return Ok(Preview { plan: None, findings: vec![finding("error", "model.mismatch", None, text)], diff: json!({}), changed_memories: 0, confirmation_phrase: None, writes_enabled: false });
+        }
         let changes = match compute_changes(&base_dec.profile, &current, bounds) {
             Ok(c) => c,
             Err(findings) => return Ok(Preview { plan: None, findings, diff: json!({}), changed_memories: 0, confirmation_phrase: None, writes_enabled: false }),
@@ -524,7 +589,7 @@ impl ChirpService {
         let plan = lock(store)?.insert_write_plan(&NewWritePlan { profile_id, profile_revision: current.revision as i64, backup_id: &binding.backup_id, model: &model,
             adapter_id: ADAPTER_ID, adapter_version: &adapter_version, upstream_version: upstream.as_deref(), candidate_image: &enc.image, diff: &diff, blocking })?;
         let phrase = (!blocking).then(|| ApprovalController::confirmation_phrase(&model, changed.len()));
-        Ok(Preview { plan: Some(plan), findings, diff, changed_memories: changed.len(), confirmation_phrase: phrase, writes_enabled: crate::policy::HARDWARE_WRITES_ENABLED })
+        Ok(Preview { plan: Some(plan), findings, diff, changed_memories: changed.len(), confirmation_phrase: phrase, writes_enabled: crate::policy::writes_enabled_for(ADAPTER_ID, &model) })
     }
 
     /// Re-derives the binding from the store *now* (not from what the UI says).
@@ -562,17 +627,111 @@ impl ChirpService {
         }
     }
 
-    /// Always refused in Phase 1, after verifying the approval binding.
-    pub fn execute(&self, store: &StdMutex<Store>, plan_id: &str) -> Result<(), ServiceError> {
-        let mut st = lock(store)?;
-        let (req, _plan, _) = Self::current_request(&st, plan_id)?;
-        let outcome = match self.approvals.token_for(plan_id) {
-            None => Err(PolicyDenied { operation: crate::policy::GuardedOperation::RadioWrite, code: "NO_APPROVAL", reason: "approve the plan first".into() }),
-            Some(token) => self.approvals.execute(&token, &req, Instant::now()),
+    /// Writes an approved plan to the radio on `port` (contract v4). Order of checks:
+    /// 1. the approval (bound to every hash, single-use, 120 s) and the model allowlist;
+    /// 2. the port comes from the latest discovery and the candidate image still hashes right;
+    /// 3. a fresh read of the radio must equal the plan's original backup byte for byte
+    ///    (otherwise nothing is written: a different radio, or changes made on the radio);
+    /// 4. one upload with CHIRP's driver, never retried;
+    /// 5. a read-back, stored as a new backup + profile, compared with the approved image.
+    ///
+    /// Every step is audited. The worker is held for the whole transaction.
+    pub async fn execute(&self, store: &StdMutex<Store>, plan_id: &str, port: &str, on_progress: &mut (dyn FnMut(AdapterEvent) + Send)) -> Result<WriteOutcome, ServiceError> {
+        use crate::store::{AuditActor, Outcome};
+        let audit = |action: &str, outcome: Outcome, detail: Value| -> Result<(), ServiceError> {
+            lock(store)?.append_audit(AuditActor::User, action, Some(plan_id), outcome, detail)?;
+            Ok(())
         };
-        let denied = outcome.expect_err("Phase 1 never executes a radio write");
-        st.append_audit(crate::store::AuditActor::User, "write.blocked", Some(plan_id), crate::store::Outcome::Rejected, json!({ "code": denied.code }))?;
-        Err(denied.into())
+        let (req, plan, candidate, base_backup) = {
+            let st = lock(store)?;
+            let (req, plan, _) = Self::current_request(&st, plan_id)?;
+            let (_, image, _) = st.load_write_plan(plan_id)?;
+            let base = st.backup_meta(&plan.backup_id)?;
+            (req, plan, image, base)
+        };
+        let authorized = match self.approvals.token_for(plan_id) {
+            None => Err(PolicyDenied { operation: crate::policy::GuardedOperation::RadioWrite, code: "NO_APPROVAL", reason: "approve the plan first".into() }),
+            Some(token) => self.approvals.authorize(&token, &req, Instant::now(), ADAPTER_ID, &plan.model),
+        };
+        if let Err(d) = authorized {
+            audit("write.blocked", Outcome::Rejected, json!({ "code": d.code }))?;
+            return Err(d.into());
+        }
+        let mut s = self.session.lock().await;
+        if !s.ports.iter().any(|p| p == port) {
+            audit("write.blocked", Outcome::Rejected, json!({ "code": "DEVICE_NOT_FOUND" }))?;
+            return Err(rejected("DEVICE_NOT_FOUND", "choose a port from the latest discovery; Squawk never guesses a port"));
+        }
+        if crate::util::sha256_hex(&candidate) != plan.candidate_sha256 {
+            audit("write.blocked", Outcome::Rejected, json!({ "code": "CHECKSUM_MISMATCH" }))?;
+            return Err(rejected("CHECKSUM_MISMATCH", "the stored candidate image no longer matches its hash; nothing was written"));
+        }
+        audit("write.started", Outcome::Ok, json!({ "candidate": plan.candidate_sha256, "original": base_backup.sha256, "model": plan.model }))?;
+        let recovery = restore_instructions(&plan.model, &format!("{}.img", base_backup.id), &base_backup.sha256);
+        let none = CancelToken::new();
+        let w = self.ensure_worker(&mut s).await?;
+        // 3. Fresh read: the radio must still hold exactly the original this plan was built from.
+        let fresh = { let mut f = |e: AdapterEvent| if let AdapterEvent::Progress { done, total, .. } = e { on_progress(AdapterEvent::Progress { done, total, stage: "checking".into() }) };
+            w.read_image(port, &plan.model, None, &none, &mut f).await };
+        let fresh = match fresh {
+            Ok(img) => img,
+            Err(e) => {
+                audit("write.aborted", Outcome::Error, json!({ "stage": "pre-read", "code": e.code.as_str() }))?;
+                return Err(ServiceError::Adapter(e.with_details(json!({ "note": "the radio was only read; nothing was written" }))));
+            }
+        };
+        if fresh.sha256 != base_backup.sha256 {
+            audit("write.aborted", Outcome::Rejected, json!({ "stage": "pre-read", "code": "RADIO_CHANGED", "radio": fresh.sha256 }))?;
+            return Err(rejected("RADIO_CHANGED", "the radio's memory no longer matches the backup this plan was built from (a different radio, or changes made on the radio). Nothing was written. Read the radio again and make a new plan."));
+        }
+        // 4. Write once.
+        let written = { let mut f = |e: AdapterEvent| if let AdapterEvent::Progress { done, total, .. } = e { on_progress(AdapterEvent::Progress { done, total, stage: "writing".into() }) };
+            w.write_image(port, &plan.model, &candidate, &none, &mut f).await };
+        if let Err(e) = written {
+            audit("write.result", Outcome::Error, json!({ "result": "inconclusive", "stage": "write", "code": e.code.as_str() }))?;
+            return Ok(WriteOutcome { plan_id: plan_id.into(), result: "inconclusive", message: format!("The write did not complete: {}. Squawk does not retry. Check the radio, then restore the original if needed.", e.message),
+                candidate_sha256: plan.candidate_sha256.clone(), readback_sha256: None, readback: None, differing: None, recovery });
+        }
+        // 5. Read back and compare.
+        let back = { let mut f = |e: AdapterEvent| if let AdapterEvent::Progress { done, total, .. } = e { on_progress(AdapterEvent::Progress { done, total, stage: "verifying".into() }) };
+            w.read_image(port, &plan.model, None, &none, &mut f).await };
+        let (adapter_version, upstream) = (w.hello.adapter.version.clone(), w.hello.upstream.version.clone());
+        let back = match back {
+            Ok(img) => img,
+            Err(e) => {
+                audit("write.result", Outcome::Error, json!({ "result": "inconclusive", "stage": "read-back", "code": e.code.as_str() }))?;
+                return Ok(WriteOutcome { plan_id: plan_id.into(), result: "inconclusive", message: format!("The write finished but the read-back failed ({}), so Squawk cannot confirm what the radio holds. Read the radio again to check.", e.message),
+                    candidate_sha256: plan.candidate_sha256.clone(), readback_sha256: None, readback: None, differing: None, recovery });
+            }
+        };
+        let decoded = w.decode(&plan.model, &back.image).await;
+        drop(s);
+        let info = self.model_info(&plan.model).await?;
+        let stored = {
+            let mut st = lock(store)?;
+            let backup = st.insert_backup(&NewBackup { device_id: base_backup.device_id.as_deref(), source: "device-read", adapter_id: ADAPTER_ID, adapter_version: &adapter_version,
+                upstream_version: upstream.as_deref(), vendor: &info.vendor, model: &plan.model, firmware_version: back.identity.firmware_version.as_deref(), image: &back.image,
+                expected_sha256: Some(&back.sha256) })?;
+            match decoded {
+                Ok(d) => {
+                    let mut profile = crate::service::profile_from_decode(d.profile, &backup, &info);
+                    profile.name = format!("{} after write {}", info.model, &crate::util::now_rfc3339()[..10]).chars().take(70).collect();
+                    let binding = st.import_device_profile(&profile, &backup.id, &plan.model, ADAPTER_ID)?;
+                    Some(ImportResult { backup, binding, profile, unmapped: d.unmapped })
+                }
+                Err(_) => None,
+            }
+        };
+        let verified = back.sha256 == plan.candidate_sha256;
+        let differing = (!verified).then(|| byte_diff(&candidate, &back.image));
+        let result = if verified { "verified" } else { "mismatch" };
+        audit("write.result", if verified { Outcome::Ok } else { Outcome::Error }, json!({ "result": result, "candidate": plan.candidate_sha256, "readback": back.sha256 }))?;
+        let message = if verified {
+            "Verified: the radio now holds exactly the approved image (read back and compared byte for byte).".to_string()
+        } else {
+            "Mismatch: the read-back differs from the approved image. Check the radio; restore the original if anything looks wrong.".to_string()
+        };
+        Ok(WriteOutcome { plan_id: plan_id.into(), result, message, candidate_sha256: plan.candidate_sha256.clone(), readback_sha256: Some(back.sha256), readback: stored, differing, recovery })
     }
 }
 

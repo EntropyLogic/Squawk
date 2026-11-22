@@ -84,6 +84,20 @@ No radio, codeplug cable or SDR was attached during Phase 0. **Every physical ga
 | Recovery drill | BLOCKED |
 | Operator approval | N/A in Phase 0 |
 
+### Radio physical test, run 1: Baofeng BF-F8HP (2026-11-22)
+
+Owner-supervised, per [`design/PHYSICAL-TEST-PROTOCOL.md`](design/PHYSICAL-TEST-PROTOCOL.md) (results table there):
+
+| Stage | Status |
+|---|---|
+| A: three identical reads, upstream CHIRP decode and byte-identical download | **PASS** |
+| A: faults (radio off, cable pulled mid-read, busy port) | **PASS** |
+| A: fault "wrong but similar model" (UV-5R) | **FAILED, then fixed** (wrong-model check, docs/compatibility/MODEL-CHECK.md); hardware re-test pending |
+| B: plan review (3 memories, 7 bytes, no findings) | **PASS** |
+| C: write, read-back, on-radio check, CHIRP restore drill | **PENDING** (write path tested on the emulator: verified write, changed radio refused, cable pull mid-write inconclusive) |
+
+The Phase 1 physical gate for this model stays open until stage C passes.
+
 ### SDR receiver test record
 
 Phase 0: discovery stack only (SoapySDR 0.9.0 + SoapyRTLSDR 0.3.4, macOS arm64), with `SoapySDRUtil --find` reporting "No devices found!". **Superseded by Phase 4:** see the Phase 4 table below and [`evidence/phase-4/hardware/hardware-log.md`](evidence/phase-4/hardware/hardware-log.md).

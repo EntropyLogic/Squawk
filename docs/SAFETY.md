@@ -1,6 +1,12 @@
 # Hardware, RF, and AI Safety Policy
 
-**Current invariant:** There are NO physical radio write, firmware flash or TX commands. `canWriteToPhysicalRadio()` is deliberately `false`; no UI bypass exists. Since Phase 4 the Signal lab **receives** from SDRs. Its SoapySDR binding resolves receive functions only: no TX stream, no device-setting writes, no bias-tee or EEPROM access, and the rtl-sdr utilities are never run (`docs/design/SDR-WORKER.md`; enforced by tests).
+**Current invariant:** There are NO firmware flash or TX commands. Radio writes exist for **allowlisted models only** (`policy::WRITE_ALLOWLIST`, pinned by a test; today only the Baofeng BF-F8HP via CHIRP, added for its supervised physical test). Each write requires all of the following:
+- a typed human approval bound to every hash of the plan;
+- a fresh read that matches the original backup byte for byte;
+- one upload with no retry;
+- a read-back comparison.
+
+The browser preview cannot write (`canWriteToPhysicalRadio()` stays `false`), and DMR codeplugs cannot be written. Since Phase 4 the Signal lab **receives** from SDRs. Its SoapySDR binding resolves receive functions only: no TX stream, no device-setting writes, no bias-tee or EEPROM access, and the rtl-sdr utilities are never run (`docs/design/SDR-WORKER.md`; enforced by tests).
 
 ## Required write transaction in future adapter
 1. **Identify** device (vendor/model/hardware/firmware/interface), corroborate identity via supported protocol; assert compatibility evidence and local user selection.

@@ -59,7 +59,7 @@ pub const HARDWARE_ADJACENT: &[(&str, &str)] = &[
     ("dmr_read_radio", "read-only dmrconf codeplug read (experimental, unverified on hardware); exact typed confirmation; port must come from the latest discovery"),
     ("write_preview", "builds an in-memory candidate image and stores the plan; no device IO"),
     ("write_approve", "records an in-core, single-use, expiring approval; no device IO"),
-    ("write_execute", "always refused with WRITE_DISABLED in Phases 1-2 (policy::tests, chirp and dmr services)"),
+    ("write_execute", "writes an approved plan only for models on policy::WRITE_ALLOWLIST (Baofeng BF-F8HP via CHIRP), after a fresh read matches the original backup; never retried; read-back verified; DMR always refused"),
 ];
 
 #[derive(Serialize)]
@@ -143,7 +143,7 @@ fn native_status(state: State<'_, AppState>) -> NativeStatus {
     NativeStatus {
         app: "Squawk",
         version: env!("CARGO_PKG_VERSION"),
-        hardware_writes_enabled: policy::HARDWARE_WRITES_ENABLED,
+        hardware_writes_enabled: policy::any_writes_enabled(),
         driver_backends_connected: false,
         storage: if state.store.is_ok() { "sqlite" } else { "unavailable" },
         message: "Native shell initialized. Radio writes are disabled; CHIRP and QDMR reads are experimental and unverified on hardware. The assistant runs only on local Ollama models and can only propose drafts.",
@@ -208,9 +208,9 @@ async fn chirp_identify_image(state: State<'_, AppState>, image_b64: String) -> 
 }
 
 #[tauri::command]
-async fn chirp_import_image(state: State<'_, AppState>, image_b64: String, model: String) -> Result<chirp::ImportResult, CommandError> {
+async fn chirp_import_image(state: State<'_, AppState>, image_b64: String, model: String, allow_model_mismatch: Option<bool>) -> Result<chirp::ImportResult, CommandError> {
     let bytes = decode_b64(&image_b64)?;
-    Ok(state.chirp.import_image(state.store_mutex()?, &bytes, &model).await?)
+    Ok(state.chirp.import_image_with(state.store_mutex()?, &bytes, &model, allow_model_mismatch == Some(true)).await?)
 }
 
 #[derive(Clone, Serialize)]
@@ -218,11 +218,11 @@ async fn chirp_import_image(state: State<'_, AppState>, image_b64: String, model
 struct ProgressPayload { done: u64, total: u64, stage: String }
 
 #[tauri::command]
-async fn chirp_read_radio(app: tauri::AppHandle, state: State<'_, AppState>, port: String, model: String, confirmation: String) -> Result<chirp::ImportResult, CommandError> {
+async fn chirp_read_radio(app: tauri::AppHandle, state: State<'_, AppState>, port: String, model: String, confirmation: String, allow_model_mismatch: Option<bool>) -> Result<chirp::ImportResult, CommandError> {
     let mut on_progress = |e: adapters::protocol::AdapterEvent| {
         if let adapters::protocol::AdapterEvent::Progress { done, total, stage } = e { let _ = app.emit("chirp-progress", ProgressPayload { done, total, stage }); }
     };
-    Ok(state.chirp.read_radio(state.store_mutex()?, &port, &model, &confirmation, &mut on_progress).await?)
+    Ok(state.chirp.read_radio_with(state.store_mutex()?, &port, &model, &confirmation, allow_model_mismatch == Some(true), &mut on_progress).await?)
 }
 
 #[tauri::command]
@@ -400,13 +400,21 @@ fn write_approve(state: State<'_, AppState>, plan_id: String, confirmation: Stri
     })
 }
 
+/// Writes an approved plan (allowlisted models only; see policy.rs and chirp.rs `execute`).
 #[tauri::command]
-fn write_execute(state: State<'_, AppState>, plan_id: String) -> Result<(), CommandError> {
+async fn write_execute(app: tauri::AppHandle, state: State<'_, AppState>, plan_id: String, port: String) -> Result<chirp::WriteOutcome, CommandError> {
     match plan_owner(&state, &plan_id)? {
-        Owner::Chirp => state.chirp.execute(state.store_mutex()?, &plan_id)?,
-        Owner::Dmr => state.dmr.execute(state.store_mutex()?, &plan_id)?,
+        Owner::Chirp => {
+            let mut on_progress = |e: adapters::protocol::AdapterEvent| {
+                if let adapters::protocol::AdapterEvent::Progress { done, total, stage } = e { let _ = app.emit("chirp-progress", ProgressPayload { done, total, stage }); }
+            };
+            Ok(state.chirp.execute(state.store_mutex()?, &plan_id, &port, &mut on_progress).await?)
+        }
+        Owner::Dmr => {
+            state.dmr.execute(state.store_mutex()?, &plan_id)?;
+            Err(CommandError::new("WRITE_DISABLED", "DMR codeplug writes are not available"))
+        }
     }
-    Ok(())
 }
 
 fn open_store(app: &tauri::App) -> Result<store::Store, String> {

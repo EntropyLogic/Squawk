@@ -1,4 +1,6 @@
-# CHIRP worker and adapter contract v2 (Phase 1)
+# CHIRP worker and adapter contract v2 (Phase 1), v4 since the radio test
+
+> **Since 2026-11-22 the CHIRP worker speaks contract v4:** it adds `write_image` and the wrong-model check. See ADAPTER-CONTRACT.md, APPROVAL-CONTROLLER.md and docs/compatibility/MODEL-CHECK.md. The v2 notes below remain accurate for the read-only methods.
 
 **Status:** Phase 1 specification. Writes stay out of the contract: there is no `write`/`upload`/`sync_out` method. A real radio write is only added after an operator-supervised physical test (docs/prompts/PHASE-1.md item 5).
 
