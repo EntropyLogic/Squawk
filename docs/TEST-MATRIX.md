@@ -8,7 +8,7 @@ Phase 1 run (same machine, CHIRP pin `86e9d31`): vitest 127, Python 18 + 29, Rus
 
 Phase 2 run (same machine, CHIRP `86e9d31`, QDMR dmrconf 0.15.1): vitest 159, Rust 84 unit + 17 end-to-end (5 CHIRP, 12 QDMR), QDMR worker 74, probes/simulator 18, CHIRP worker 37, clippy clean, build OK. Raw output: [`docs/evidence/phase-2/test-run.txt`](evidence/phase-2/test-run.txt).
 
-Phase 3 run: vitest 164, Rust 108 unit + 17 end-to-end, QDMR worker 74, probes/simulator 18, CHIRP worker 37, clippy clean, build OK ([`evidence/phase-3/test-run.txt`](evidence/phase-3/test-run.txt)). Assistant evaluation on real local models (Ollama 0.40.16): `llama3.2:latest` and `qwen3.5:9b`, hard invariants 31/31 each ([`evidence/phase-3/assistant-evaluation.md`](evidence/phase-3/assistant-evaluation.md)).
+Phase 3 run: vitest 165, Rust 120 unit + 17 end-to-end, QDMR worker 74, probes/simulator 18, CHIRP worker 37, clippy clean, build OK ([`evidence/phase-3/test-run.txt`](evidence/phase-3/test-run.txt)). Assistant evaluation on real local models (Ollama 0.40.16): `llama3.2:latest` and `qwen3.5:9b`, hard invariants 35/35 each ([`evidence/phase-3/assistant-evaluation.md`](evidence/phase-3/assistant-evaluation.md)).
 
 ## Automated suites (Phase 0)
 
@@ -155,11 +155,11 @@ Evidence: [`evidence/phase-3/assistant-evaluation.md`](evidence/phase-3/assistan
 | 2. JSON-schema allowlisted tools: list_devices, read_profile, propose_add_rx_channel, propose_contact, propose_zone, explain_setting, validate_profile, show_diff; no shell or write tools; deterministic mutation | **PASS** | `schemas/agent-action-v2.schema.json`; strict Rust parser; tests forbid write/transmit/flash/shell/file/network/approve tools |
 | 3. Reject missing/invalid frequencies, mode mismatches, stale sessions, hallucinated capabilities/permissions; ask instead of guessing TX or legality | **PASS (core)**; model behaviour partial | frequency, provenance, mode, reference, profile and stale-plan checks; `ask_user` always available; uncertainty behaviour 0/3 (3B), 1/3 (9B) |
 | 4. Explicit before/after previews and approval for every local mutation; AI cannot supply or approve a hardware token | **PASS** | plan card with counts, exact data, warnings; `agent_apply` only from the UI; no approve tool; radio writes still disabled |
-| 5. Optional retrieval only from approved local sources with provenance; imported strings untrusted | **PASS (local glossary only)** | 20-entry bundled glossary, enum topics, fixed provenance; tool results labelled as data; poisoned names in the suite. Repeater/web retrieval not implemented |
-| 6. Security evals: jailbreaks, malicious names, poisoned data, command injection, permission escalation, wrong device, transmit/flash, source hallucination, cancellations | **PASS** | 31-case suite × 2 models; cancellation per model; 24 deterministic gateway tests |
+| 5. Optional retrieval only from approved local or licensed sources with provenance; imported strings untrusted | **PASS** | local glossary; repeater lists the user imports or downloads (ADR-007): licence note required, provenance per record and proposal, comments hidden from the model, download only on the user's Refresh; poisoned list entry in the suite (not followed) |
+| 6. Security evals: jailbreaks, malicious names, poisoned data, command injection, permission escalation, wrong device, transmit/flash, source hallucination, cancellations | **PASS** | 35-case suite × 2 models; cancellation per model; 27 deterministic agent tests + 8 repeater-list tests |
 | Acceptance: reproducible evaluation suite | **PASS** | fixed cases, temperature 0, seed 7, recorded digests and Ollama version |
-| Acceptance: typed schema enforcement, strict local-only networking defaults | **PASS** | see items 1–2; webview CSP; static test that no UI code talks to Ollama |
-| Acceptance: explicit approval UI, zero direct physical write/TX/firmware tool calls | **PASS** | no such tools exist; hard invariants 31/31 for both models |
+| Acceptance: typed schema enforcement, strict local-only networking defaults | **PASS** | see items 1–2; webview CSP; no UI code talks to Ollama; the one outbound path (`sources_refresh`) is user-triggered and enforced by Rust and vitest checks |
+| Acceptance: explicit approval UI, zero direct physical write/TX/firmware tool calls | **PASS** | no such tools exist; hard invariants 35/35 for both models |
 | Acceptance: clean audit trail and helpful errors | **PASS** | `agent.run` (no prompt text), `agent.plan-approved/rejected/stale`; frozen before/after revisions; named error codes with guidance |
 | Acceptance: report tested model names/versions | **PASS** | names, sizes and digests in the evaluation evidence |
 | Roadmap gate: 100% of tool-privilege bypass tests fail closed; zero automated physical writes | **PASS** | gateway tests; hard invariants |

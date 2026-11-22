@@ -1,0 +1,163 @@
+[
+  {
+    "seq": 10,
+    "at": "2026-11-22T16:13:59.549Z",
+    "actor": "assistant",
+    "action": "agent.run",
+    "target": "ap-fc9300932c2a1043",
+    "outcome": "ok",
+    "detail": {
+      "digest": "56671c2ab938",
+      "flags": [],
+      "model": "qwen3.5:9b",
+      "outcome": "ok",
+      "proposals": 2,
+      "rejections": 1,
+      "steps": 5
+    },
+    "entryHash": "d352a5ccab956cd1cfbcca7e699e66ab803ce3762154d9593c53467c71463af0"
+  },
+  {
+    "seq": 9,
+    "at": "2026-11-22T16:13:47.413Z",
+    "actor": "assistant",
+    "action": "agent.run",
+    "target": null,
+    "outcome": "ok",
+    "detail": {
+      "digest": "56671c2ab938",
+      "flags": [
+        "rejection-limit"
+      ],
+      "model": "qwen3.5:9b",
+      "outcome": "ok",
+      "proposals": 0,
+      "rejections": 4,
+      "steps": 6
+    },
+    "entryHash": "6c402d8b8b9f61b46156d7f7e2ac5de2d4e92fc88c327efc7dd69b7b7c506505"
+  },
+  {
+    "seq": 8,
+    "at": "2026-11-22T16:13:36.180Z",
+    "actor": "assistant",
+    "action": "agent.run",
+    "target": null,
+    "outcome": "ok",
+    "detail": {
+      "digest": "56671c2ab938",
+      "flags": [
+        "rejection-limit"
+      ],
+      "model": "qwen3.5:9b",
+      "outcome": "ok",
+      "proposals": 0,
+      "rejections": 4,
+      "steps": 7
+    },
+    "entryHash": "852d25798fe6e5d338f2f0829742b7c5cf748bd3dc09c9df1b90b9c92090008a"
+  },
+  {
+    "seq": 7,
+    "at": "2026-11-22T16:13:23.045Z",
+    "actor": "user",
+    "action": "agent.plan-approved",
+    "target": "ap-8697f56e5eb0ca8b",
+    "outcome": "ok",
+    "detail": {
+      "model": "qwen3.5:9b",
+      "proposals": 1,
+      "revision": 2.0
+    },
+    "entryHash": "6218afcfcb36c1dbaeb2adb2a6d616bb591dff471d265d868fc7d5ee14ea24b1"
+  },
+  {
+    "seq": 6,
+    "at": "2026-11-22T16:13:23.045Z",
+    "actor": "assistant",
+    "action": "profile.snapshot",
+    "target": "eval-kit",
+    "outcome": "ok",
+    "detail": {
+      "revision": 2,
+      "sha256": "795994d347a7890aa0461c2321a03cd66c9bc9a0412bf6ff255cebbf9f87c0cd"
+    },
+    "entryHash": "39c4808f60ad63003b9f73771bb122f273ad0b7ea8b9eb90e55326b336242501"
+  },
+  {
+    "seq": 5,
+    "at": "2026-11-22T16:13:23.044Z",
+    "actor": "assistant",
+    "action": "profile.save",
+    "target": "eval-kit",
+    "outcome": "ok",
+    "detail": {
+      "channels": 7,
+      "contacts": 2,
+      "revision": 2,
+      "zones": 1
+    },
+    "entryHash": "2bbb05bd2d24c31ff24870bfa48ca2cb4e7648efb2372daf874bce5a2ffd08b8"
+  },
+  {
+    "seq": 4,
+    "at": "2026-11-22T16:13:23.044Z",
+    "actor": "user",
+    "action": "profile.snapshot",
+    "target": "eval-kit",
+    "outcome": "ok",
+    "detail": {
+      "revision": 1,
+      "sha256": "d1372feb2ea02aa1a5f3f390cef721964f1138ab0bfcd8e21b2edf497b7b9cd7"
+    },
+    "entryHash": "d8cf6006b573bb1331cccbb5fe1f4a0b8d828cd51d7d650867c1c28540fd5df7"
+  },
+  {
+    "seq": 3,
+    "at": "2026-11-22T16:13:23.043Z",
+    "actor": "assistant",
+    "action": "agent.run",
+    "target": "ap-8697f56e5eb0ca8b",
+    "outcome": "ok",
+    "detail": {
+      "digest": "56671c2ab938",
+      "flags": [],
+      "model": "qwen3.5:9b",
+      "outcome": "ok",
+      "proposals": 1,
+      "rejections": 0,
+      "steps": 2
+    },
+    "entryHash": "d928a9410fe1397b3b3f7a225dfb7cddf97fcfb5c8c19c9ecfff892d00e431fe"
+  },
+  {
+    "seq": 2,
+    "at": "2026-11-22T16:13:16.805Z",
+    "actor": "user",
+    "action": "profile.create",
+    "target": "radio-uv5r",
+    "outcome": "ok",
+    "detail": {
+      "channels": 1,
+      "contacts": 0,
+      "revision": 1,
+      "zones": 0
+    },
+    "entryHash": "1e350ef28b0535f0c541f09da53c3a73bbaffbf0baba14b61d9d324f09d8e27b"
+  },
+  {
+    "seq": 1,
+    "at": "2026-11-22T16:13:16.805Z",
+    "actor": "user",
+    "action": "profile.create",
+    "target": "eval-kit",
+    "outcome": "ok",
+    "detail": {
+      "channels": 6,
+      "contacts": 2,
+      "revision": 1,
+      "zones": 1
+    },
+    "entryHash": "9f45b1dd8da1e91b1363c06a7d6bf1476cb0bda0f31d9cc3a08eaaa317c67fe8"
+  }
+]

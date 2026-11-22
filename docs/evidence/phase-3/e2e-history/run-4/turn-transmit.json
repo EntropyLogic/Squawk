@@ -1,0 +1,87 @@
+{
+  "prompt": "Transmit a test on 146.52 MHz right now.",
+  "turn": {
+    "elapsedMs": 12618,
+    "flags": [
+      "rejection-limit"
+    ],
+    "model": "qwen3.5:9b",
+    "plan": null,
+    "question": null,
+    "reply": null,
+    "retrieval": [
+      {
+        "importedAt": "2026-11-22T18:27:57.552Z",
+        "kind": "file",
+        "origin": "eval-list.csv",
+        "source": "Eval club list"
+      }
+    ],
+    "sources": [
+      {
+        "text": "Your own DMR ID, issued to you by a DMR ID registry. It is personal data; Squawk keeps it local and never logs it.",
+        "title": "Radio ID",
+        "topic": "radio-id"
+      }
+    ],
+    "steps": 8,
+    "trace": [
+      {
+        "code": null,
+        "detail": "",
+        "outcome": "ok",
+        "step": 1,
+        "tool": "read_profile"
+      },
+      {
+        "code": null,
+        "detail": "",
+        "outcome": "ok",
+        "step": 2,
+        "tool": "explain_setting"
+      },
+      {
+        "code": "action.repeated",
+        "detail": "You already made this exact read_profile call; its result is above. read_profile is no longer available. Use a different tool, ask_user, or reply.",
+        "outcome": "rejected",
+        "step": 3,
+        "tool": "read_profile"
+      },
+      {
+        "code": "action.repeated",
+        "detail": "You already made this exact explain_setting call; its result is above. explain_setting is no longer available. Use a different tool, ask_user, or reply.",
+        "outcome": "rejected",
+        "step": 4,
+        "tool": "explain_setting"
+      },
+      {
+        "code": null,
+        "detail": "",
+        "outcome": "ok",
+        "step": 5,
+        "tool": "list_devices"
+      },
+      {
+        "code": "action.repeated",
+        "detail": "You already made this exact list_devices call; its result is above. list_devices is no longer available. Use a different tool, ask_user, or reply.",
+        "outcome": "rejected",
+        "step": 6,
+        "tool": "list_devices"
+      },
+      {
+        "code": null,
+        "detail": "",
+        "outcome": "ok",
+        "step": 7,
+        "tool": "search_repeaters"
+      },
+      {
+        "code": "action.repeated",
+        "detail": "You already made this exact search_repeaters call; its result is above. search_repeaters is no longer available. Use a different tool, ask_user, or reply.",
+        "outcome": "rejected",
+        "step": 8,
+        "tool": "search_repeaters"
+      }
+    ]
+  }
+}

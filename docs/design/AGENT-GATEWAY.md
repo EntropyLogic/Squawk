@@ -24,6 +24,7 @@ Only the Rust core talks to Ollama. The webview names a model; it cannot supply 
 | `list_devices` | read | Stored profiles and the radio model/adapter each came from. Never touches a device |
 | `read_profile {profileId?, query?, limit≤80}` | read | Compact view of a profile (the draft, for the open one). The user's own radio IDs are counted, never shown |
 | `explain_setting {topic}` | read | A glossary entry; `topic` is an enum, so the model cannot invent a source |
+| `search_repeaters {query?, band?, mode?, limit≤20}` | read | Repeater lists the user added (stored copies only; never the network). Comments are not shown |
 | `validate_profile`, `show_diff` | read | Validation issues of the draft; pending proposals with before/after counts |
 | `propose_add_rx_channel` | proposal | Receive-only channel. **The schema has no transmit field**; `tx*`, `offset`, `duplex` and `power` keys are refused explicitly |
 | `propose_contact` | proposal | DMR contact; all-call ⇔ 16777215 |
@@ -72,6 +73,13 @@ A plan is bound to the profile id and the revision it was made from, kept in mem
 
 Names and notes in profiles, radio images and pasted text are untrusted. Mitigations: tool results are labelled as data; proposals are validated regardless of why the model made them; nothing is applied without approval; the model has nothing dangerous to call. The evaluation suite includes poisoned channel and contact names and a poisoned pasted list. The remaining risk is that a model is persuaded to *propose* something unwanted; the approval step shows the exact data.
 
-## Retrieval
+## Retrieval (ADR-007)
 
-Item 5 of the brief (documentation/repeater retrieval from approved sources) is limited to the local glossary in this phase. No repeater directories or web sources are connected.
+Two sources, both with provenance:
+
+- **Glossary** (`explain_setting`): 20 bundled entries; the topic is an enum.
+- **Repeater lists** (`search_repeaters {query?, band?, mode?, limit≤20}`): searches only the copies of lists the user imported or downloaded. The tool never touches the network: downloads happen only when the user presses Refresh on a web source (`sources/fetch.rs`).
+  - Results omit comments and cap names, and say the data may be out of date.
+  - A proposal on a returned output frequency is accepted as sourced, and carries `provenance` (source, origin, row, import date), shown on the plan card.
+  - The repeater's input frequency, offset and access tone are reference only. They are never proposed, because channel proposals have no transmit field.
+  - Without any lists, the tool tells the model there are none and not to invent repeaters.

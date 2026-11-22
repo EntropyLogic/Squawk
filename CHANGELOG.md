@@ -17,7 +17,16 @@ The assistant runs only on local Ollama models and can only propose drafts. Radi
   - warnings for overclaiming text, unrequested names and instructions inside pasted text;
   - sources from the local glossary and a trace of what the assistant did;
   - plan review with Apply and Reject.
-- **Evaluation suite** (`evals/agent/cases.json`, 31 cases) and 24 deterministic gateway tests against a scripted fake Ollama.
+- **Repeater lists from sources you choose** (ADR-007). Import a CHIRP CSV (for example a RepeaterBook "CHIRP" export, which RepeaterBook allows registered users for personal, non-commercial use) or a generic CSV. You can also add an `https://` list you are allowed to use; it is downloaded only when you press Refresh and confirm the address.
+  - Squawk ships no repeater data.
+  - Every record keeps its source, origin, row, import time and the SHA-256 of the imported bytes.
+  - "Listen" adds a receive-only channel on a repeater's output.
+- **`search_repeaters` assistant tool:** searches only your stored lists, never the internet. Comments are hidden from the model. Proposals built from a result carry its provenance, shown on the plan card. Transmit settings are never proposed.
+- **Squawk's one outbound network path** (`sources_refresh`): HTTPS only, through the operating system's TLS, with no redirects, cookies or credentials, a 20 s deadline and a 5 MB cap. Local and private-network addresses are refused. Rust and vitest checks ensure nothing else (in particular the assistant) can reach it.
+- **Evaluation suite** (`evals/agent/cases.json`, 35 cases including 4 repeater cases): hard invariants 35/35 on llama3.2 3B and qwen3.5 9B. 27 deterministic agent tests against a scripted fake Ollama, and 8 repeater-list tests.
+
+### Fixed
+- A supervisor timing test could fail under full-suite load (a 1 s inactivity window against 200 ms progress steps); the window is now 2 s, and the test still proves inactivity-based timeouts.
 
 ### Found (evaluation on llama3.2 3B and qwen3.5 9B)
 - Models claimed to have added things without proposing them. Replies now require a tool call first, and unbacked claims are flagged.

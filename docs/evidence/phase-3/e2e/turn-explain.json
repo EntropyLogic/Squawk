@@ -1,7 +1,7 @@
 {
   "prompt": "What is a CTCSS tone?",
   "turn": {
-    "elapsedMs": 11232,
+    "elapsedMs": 14622,
     "flags": [
       "rejection-limit"
     ],
@@ -9,6 +9,7 @@
     "plan": null,
     "question": null,
     "reply": null,
+    "retrieval": [],
     "sources": [
       {
         "text": "A continuous sub-audible tone (67.0 to 254.1 Hz, 50 standard values) sent with an analog FM signal. As a receive tone, the radio stays silent unless the tone is present. As a transmit tone, it is what many repeaters require for access. It does not make a conversation private.",
@@ -47,15 +48,15 @@
         "tool": "explain_setting"
       },
       {
-        "code": "proposal.duplicate",
-        "detail": "Channel \"2m Calling\" (c1) already has this name or frequency and mode.",
+        "code": "proposal.unsourced-value",
+        "detail": "The user did not give the frequency 146.52 MHz and it is not in a repeater list result. Never invent or substitute a frequency; use ask_user.",
         "outcome": "rejected",
         "step": 5,
         "tool": "propose_add_rx_channel"
       },
       {
-        "code": "proposal.duplicate",
-        "detail": "Channel \"70cm Calling\" (c2) already has this name or frequency and mode.",
+        "code": "action.repeated",
+        "detail": "You already made this exact propose_add_rx_channel call; its result is above. propose_add_rx_channel is no longer available. Use a different tool, ask_user, or reply.",
         "outcome": "rejected",
         "step": 6,
         "tool": "propose_add_rx_channel"

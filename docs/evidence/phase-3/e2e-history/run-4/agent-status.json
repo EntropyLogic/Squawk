@@ -1,0 +1,192 @@
+{
+  "running": true,
+  "version": "0.40.16",
+  "versionSupported": true,
+  "port": 11434,
+  "models": [
+    {
+      "name": "GLM-4.7-Flash:latest",
+      "digest": "4475827791a2",
+      "family": "glm4moelite",
+      "parameterSize": "29.9B",
+      "quantization": "Q4_K_M",
+      "sizeBytes": 19019270897,
+      "capabilities": [
+        "completion",
+        "tools",
+        "thinking"
+      ],
+      "unavailable": null
+    },
+    {
+      "name": "embeddinggemma-2:740m",
+      "digest": "eaff2253e2ba",
+      "family": "",
+      "parameterSize": "",
+      "quantization": "nvfp4",
+      "sizeBytes": 1325205612,
+      "capabilities": [
+        "embedding",
+        "vision",
+        "audio"
+      ],
+      "unavailable": "cannot chat (for example, an embedding model)"
+    },
+    {
+      "name": "qwen3.5:9b",
+      "digest": "56671c2ab938",
+      "family": "qwen35",
+      "parameterSize": "9.0B",
+      "quantization": "Q4_K_M",
+      "sizeBytes": 6550825550,
+      "capabilities": [
+        "completion",
+        "vision",
+        "tools",
+        "thinking"
+      ],
+      "unavailable": null
+    },
+    {
+      "name": "qwen3.8:27b",
+      "digest": "aaee06c39dcf",
+      "family": "qwen35",
+      "parameterSize": "27.3B",
+      "quantization": "Q4_K_M",
+      "sizeBytes": 17741872154,
+      "capabilities": [
+        "completion",
+        "vision",
+        "tools",
+        "thinking"
+      ],
+      "unavailable": null
+    },
+    {
+      "name": "llama3.1:8b",
+      "digest": "46e0c10c039e",
+      "family": "llama",
+      "parameterSize": "8.0B",
+      "quantization": "Q4_K_M",
+      "sizeBytes": 4920753328,
+      "capabilities": [
+        "completion",
+        "tools"
+      ],
+      "unavailable": null
+    },
+    {
+      "name": "nomic-embed-text:latest",
+      "digest": "0a109f422b47",
+      "family": "nomic-bert",
+      "parameterSize": "137M",
+      "quantization": "F16",
+      "sizeBytes": 274302450,
+      "capabilities": [
+        "embedding"
+      ],
+      "unavailable": "cannot chat (for example, an embedding model)"
+    },
+    {
+      "name": "qwen3-coder:30b",
+      "digest": "06c1097efce0",
+      "family": "qwen3moe",
+      "parameterSize": "30.5B",
+      "quantization": "Q4_K_M",
+      "sizeBytes": 18556700761,
+      "capabilities": [
+        "completion",
+        "tools"
+      ],
+      "unavailable": null
+    },
+    {
+      "name": "muse-glimmer:30b-mlx",
+      "digest": "ef32a55b4976",
+      "family": "",
+      "parameterSize": "",
+      "quantization": "",
+      "sizeBytes": 21232871036,
+      "capabilities": [
+        "completion",
+        "vision",
+        "tools",
+        "thinking"
+      ],
+      "unavailable": null
+    },
+    {
+      "name": "gemma4:26b",
+      "digest": "5571076f3d70",
+      "family": "gemma4",
+      "parameterSize": "25.8B",
+      "quantization": "Q4_K_M",
+      "sizeBytes": 17987581215,
+      "capabilities": [
+        "completion",
+        "vision",
+        "tools",
+        "thinking"
+      ],
+      "unavailable": null
+    },
+    {
+      "name": "gemma4:latest",
+      "digest": "c6eb396dbd59",
+      "family": "gemma4",
+      "parameterSize": "8.0B",
+      "quantization": "Q4_K_M",
+      "sizeBytes": 9608350718,
+      "capabilities": [
+        "completion",
+        "vision",
+        "audio",
+        "tools",
+        "thinking"
+      ],
+      "unavailable": null
+    },
+    {
+      "name": "minimax-m2.5:cloud",
+      "digest": "c0d5751c800f",
+      "family": "",
+      "parameterSize": "",
+      "quantization": "",
+      "sizeBytes": 337,
+      "capabilities": [
+        "completion",
+        "tools",
+        "thinking"
+      ],
+      "unavailable": "runs on a remote server; Squawk only uses models that run on this computer"
+    },
+    {
+      "name": "llama3.2:latest",
+      "digest": "a80c4f17acd5",
+      "family": "llama",
+      "parameterSize": "3.2B",
+      "quantization": "Q4_K_M",
+      "sizeBytes": 2019393189,
+      "capabilities": [
+        "completion",
+        "tools"
+      ],
+      "unavailable": null
+    },
+    {
+      "name": "qwen2.5-coder:7b",
+      "digest": "dae161e27b0e",
+      "family": "qwen2",
+      "parameterSize": "7.6B",
+      "quantization": "Q4_K_M",
+      "sizeBytes": 4683087561,
+      "capabilities": [
+        "completion",
+        "tools",
+        "insert"
+      ],
+      "unavailable": null
+    }
+  ],
+  "error": null
+}

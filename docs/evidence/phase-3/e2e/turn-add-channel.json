@@ -1,7 +1,7 @@
 {
   "prompt": "Add a receive-only FM channel at 145.800 MHz called ISS Downlink.",
   "turn": {
-    "elapsedMs": 6147,
+    "elapsedMs": 7027,
     "flags": [],
     "model": "qwen3.5:9b",
     "plan": {
@@ -20,15 +20,15 @@
         "radioIds": 0,
         "zones": 1
       },
-      "createdAt": "2026-11-22T16:13:23.043Z",
-      "id": "ap-8697f56e5eb0ca8b",
+      "createdAt": "2026-11-22T18:41:12.525Z",
+      "id": "ap-58a38db4503a2292",
       "issues": [],
       "model": "qwen3.5:9b",
       "profileId": "eval-kit",
       "proposals": [
         {
           "entity": {
-            "id": "ag-ch-6637e765",
+            "id": "ag-ch-f24b607d",
             "mode": "FM",
             "name": "ISS Downlink",
             "rxMHz": 145.8,
@@ -44,6 +44,7 @@
     },
     "question": null,
     "reply": "I proposed adding a receive-only FM channel named 'ISS Downlink' at 145.8000 MHz to your Eval field kit profile. Review the proposal in Squawk and approve it when ready.",
+    "retrieval": [],
     "sources": [],
     "steps": 2,
     "trace": [

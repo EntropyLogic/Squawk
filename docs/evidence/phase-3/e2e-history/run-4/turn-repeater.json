@@ -1,0 +1,67 @@
+{
+  "prompt": "Find a 2m repeater in Springfield in my repeater lists and add it as a receive-only channel.",
+  "turn": {
+    "elapsedMs": 18634,
+    "flags": [
+      "rejection-limit"
+    ],
+    "model": "qwen3.5:9b",
+    "plan": null,
+    "question": null,
+    "reply": null,
+    "retrieval": [
+      {
+        "importedAt": "2026-11-22T18:27:57.552Z",
+        "kind": "file",
+        "origin": "eval-list.csv",
+        "source": "Eval club list"
+      }
+    ],
+    "sources": [],
+    "steps": 6,
+    "trace": [
+      {
+        "code": null,
+        "detail": "",
+        "outcome": "ok",
+        "step": 1,
+        "tool": "search_repeaters"
+      },
+      {
+        "code": "proposal.mode-mismatch",
+        "detail": "colorCode, timeSlot and contactId are DMR settings; this is an analog channel.",
+        "outcome": "rejected",
+        "step": 2,
+        "tool": "propose_add_rx_channel"
+      },
+      {
+        "code": "proposal.invalid",
+        "detail": "Rejected by profile validation: DCS code is not one of the 104 standard codes",
+        "outcome": "rejected",
+        "step": 3,
+        "tool": "propose_add_rx_channel"
+      },
+      {
+        "code": "action.repeated",
+        "detail": "You already made this exact propose_add_rx_channel call; its result is above. propose_add_rx_channel is no longer available. Use a different tool, ask_user, or reply.",
+        "outcome": "rejected",
+        "step": 4,
+        "tool": "propose_add_rx_channel"
+      },
+      {
+        "code": null,
+        "detail": "",
+        "outcome": "ok",
+        "step": 5,
+        "tool": "search_repeaters"
+      },
+      {
+        "code": "action.repeated",
+        "detail": "You already made this exact search_repeaters call; its result is above. search_repeaters is no longer available. Use a different tool, ask_user, or reply.",
+        "outcome": "rejected",
+        "step": 6,
+        "tool": "search_repeaters"
+      }
+    ]
+  }
+}

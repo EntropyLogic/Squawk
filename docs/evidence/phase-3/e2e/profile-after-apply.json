@@ -57,7 +57,7 @@
       "source": "import"
     },
     {
-      "id": "ag-ch-6637e765",
+      "id": "ag-ch-f24b607d",
       "name": "ISS Downlink",
       "rxMHz": 145.8,
       "txMHz": null,
@@ -91,5 +91,5 @@
   ],
   "radioIds": [],
   "groupLists": [],
-  "updatedAt": "2026-11-22T16:13:23.044Z"
+  "updatedAt": "2026-11-22T18:41:12.526Z"
 }
