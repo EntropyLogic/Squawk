@@ -94,3 +94,5 @@
 .model-picker select option{padding:5px 8px}
 .read-result{display:flex;gap:9px;align-items:flex-start;font-size:12px;line-height:1.5;margin-top:12px}
 .read-result.ok{color:#2f6b3a;background:#eef8ec;border:1px solid #cfe9cb;border-radius:10px;padding:12px}
+/* Notices stay in view while scrolled (errors were missed during the first radio test) */
+.notice{position:sticky;top:10px;z-index:30;box-shadow:0 6px 18px #16364222}

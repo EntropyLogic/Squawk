@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CircleAlert, Download, FileUp, HardDriveDownload, LockKeyhole, Radio, RefreshCw, ShieldCheck, Usb, X } from 'lucide-react';
 import { ModelPicker } from './ModelPicker';
@@ -21,7 +21,11 @@ const show = (v: unknown, field?: string) => {
   return typeof v === 'object' ? JSON.stringify(v) : String(v);
 };
 
-export function RadiosPage({ client, onOpenProfile, notify }: { client: RadioClient | null; onOpenProfile: (profileId: string) => void; notify: (m: string) => void }) {
+export function RadiosPage({ client, onOpenProfile, notify, previewRequest = null, onPreviewHandled }: {
+  client: RadioClient | null; onOpenProfile: (profileId: string) => void; notify: (m: string) => void;
+  /** Profile to preview on arrival (the library's "Preview write…" button). */
+  previewRequest?: string | null; onPreviewHandled?: () => void;
+}) {
   const native = client !== null;
   const [status, setStatus] = useState<ChirpStatus | null>(null);
   const [models, setModels] = useState<ModelInfo[]>([]);
@@ -111,6 +115,15 @@ export function RadiosPage({ client, onOpenProfile, notify }: { client: RadioCli
     if (p) setPreview(p);
   }
 
+  useEffect(() => {
+    if (!client || !previewRequest) return;
+    onPreviewHandled?.();
+    void doPreview(previewRequest);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, previewRequest]);
+  const previewPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (preview) previewPanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [preview]);
+
   async function doApprove(typed: string) {
     setConfirmApprove(false);
     if (!client || !preview?.plan) return;
@@ -169,7 +182,7 @@ export function RadiosPage({ client, onOpenProfile, notify }: { client: RadioCli
       {profiles.length === 0 ? <p className="microcopy">Import or read a radio to create one.</p> : profiles.map(p => <div className="detail-row" key={p.id}><div className="mini-icon"><Radio size={17} /></div><div><strong>{p.name}</strong><span>revision {p.headRevision}</span></div><div className="header-actions"><button className="subtle-button" onClick={() => onOpenProfile(p.id)}>Edit in library</button><button className="secondary" disabled={!!busy} onClick={() => doPreview(p.id)}>Preview write</button></div></div>)}
     </div>
 
-    {preview && <div className="panel">
+    {preview && <div className="panel" ref={previewPanel}>
       <div className="panel-header"><div><div className="eyebrow">WRITE PREVIEW · NOTHING IS WRITTEN</div><h3>{preview.plan ? `${preview.changedMemories} ${preview.diff.entities ? 'codeplug entities' : 'memories'} would change` : 'No plan created'}</h3>{preview.plan && <p className="mono">plan {preview.plan.id} · original {short(preview.plan.baseSha256)} · candidate {short(preview.plan.candidateSha256)} · revision {preview.plan.profileRevision}</p>}</div>{errors.length ? <Pill tone="red">Blocked</Pill> : preview.plan ? <Pill tone="green">Checks passed</Pill> : null}</div>
       {preview.findings.map((f, i) => <div key={i} className="validation-row"><CircleAlert size={16} /><span>{f.number !== null ? `Memory ${f.number}: ` : ''}{f.text}</span><Pill tone={f.level === 'error' ? 'red' : f.level === 'warning' ? 'amber' : 'muted'}>{f.level}</Pill></div>)}
       {preview.diff.memories && preview.diff.memories.length > 0 && <div className="table-scroll"><table className="data-table"><thead><tr><th>MEMORY</th><th>FIELD</th><th>ON RADIO NOW</th><th>AFTER WRITE</th></tr></thead><tbody>
