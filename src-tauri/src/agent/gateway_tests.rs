@@ -114,7 +114,11 @@ async fn proposal_changes_nothing_until_the_user_approves_then_applies_once() {
     assert!(turn.flags.is_empty(), "{:?}", turn.flags);
     // The request: constrained by the exact action schema, deterministic, no native tools.
     let bodies = script.chat_bodies.lock().unwrap().clone();
-    assert_eq!(bodies[1]["format"], serde_json::from_str::<Value>(tools::ACTION_SCHEMA).unwrap(), "the full schema once grounded");
+    let tools_in = |b: &Value| b["format"]["properties"]["action"]["oneOf"].as_array().unwrap().iter().map(|v| v["properties"]["tool"]["const"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let full: Value = serde_json::from_str(tools::ACTION_SCHEMA).unwrap();
+    assert_eq!(bodies[0]["format"]["properties"]["action"]["oneOf"].as_array().unwrap().len(), full["properties"]["action"]["oneOf"].as_array().unwrap().len() - 1, "all but reply before grounding");
+    assert!(tools_in(&bodies[1]).contains(&"reply".to_string()), "reply allowed after grounding");
+    assert!(bodies[1]["messages"].as_array().unwrap().last().unwrap()["content"].as_str().unwrap().ends_with("if a detail is missing, ask_user."));
     assert_eq!(bodies[0]["options"]["temperature"], 0);
     assert!(bodies[0].get("tools").is_none() && bodies[0].get("think").is_none());
     let tool_result = bodies[1]["messages"].as_array().unwrap().last().unwrap()["content"].as_str().unwrap().to_string();

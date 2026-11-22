@@ -134,9 +134,10 @@ pub fn parse_action(text: &str) -> Result<Action, ToolError> {
 // ---- proposals and the draft --------------------------------------------------------------
 
 /// One proposed addition. `entity` is the exact JSON that approval would insert.
+/// `warnings` tell the user when the proposal contains something they did not ask for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Proposal { pub id: String, pub kind: String, pub summary: String, pub entity: Value }
+pub struct Proposal { pub id: String, pub kind: String, pub summary: String, pub entity: Value, #[serde(default)] pub warnings: Vec<String> }
 
 fn list_key(kind: &str) -> &'static str {
     match kind { "add-channel" => "channels", "add-contact" => "contacts", _ => "zones" }
@@ -168,7 +169,28 @@ pub struct Workspace {
     pub sources: Vec<&'static str>,
     pub max_proposals: usize,
     salt: String,
+    /// What the user wrote in this conversation (lowercase). Numbers in proposals must come from here.
+    user_text: String,
+    user_numbers: Vec<f64>,
+    /// Distinctive words from the names of the user's OTHER stored profiles.
+    other_profiles: Vec<(String, Vec<String>)>,
 }
+
+/// Numbers written by the user, with kHz/GHz readings, for value provenance.
+pub fn numbers_in(text: &str) -> Vec<f64> {
+    let mut out = vec![];
+    let mut cur = String::new();
+    for ch in text.chars().chain(std::iter::once(' ')) {
+        if ch.is_ascii_digit() || ((ch == '.' || ch == ',') && !cur.is_empty() && !cur.contains('.')) { cur.push(if ch == ',' { '.' } else { ch }); }
+        else if !cur.is_empty() {
+            if let Ok(n) = cur.trim_end_matches('.').parse::<f64>() { out.extend([n, n / 1000.0, n * 1000.0]); }
+            cur.clear();
+        }
+    }
+    out
+}
+
+const GENERIC_WORDS: [&str; 9] = ["import", "imported", "read", "profile", "radio", "codeplug", "field", "kit", "the"];
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -180,7 +202,31 @@ fn norm(s: &str) -> String { s.trim().to_lowercase() }
 
 impl Workspace {
     pub fn new(base: RadioProfile, max_proposals: usize, salt: impl Into<String>) -> Workspace {
-        Workspace { draft: base.clone(), base, proposals: vec![], sources: vec![], max_proposals, salt: salt.into() }
+        Workspace { draft: base.clone(), base, proposals: vec![], sources: vec![], max_proposals, salt: salt.into(), user_text: String::new(), user_numbers: vec![], other_profiles: vec![] }
+    }
+
+    /// Records what the user wrote (current and earlier messages) and the names of their other profiles.
+    pub fn with_context(mut self, user_messages: &[&str], other_profile_names: &[String]) -> Workspace {
+        self.user_text = user_messages.join("\n").to_lowercase();
+        self.user_numbers = numbers_in(&self.user_text);
+        self.other_profiles = other_profile_names.iter().map(|n| (n.clone(), n.to_lowercase().split(|c: char| c.is_whitespace() || c == '(' || c == ')').filter(|w| w.chars().count() >= 4 && !GENERIC_WORDS.contains(w)).map(String::from).collect())).collect();
+        self
+    }
+
+    fn user_gave(&self, value: f64) -> bool { self.user_numbers.iter().any(|n| (n - value).abs() < 5e-7) }
+
+    fn warnings_for(&self, name: &str) -> Vec<String> {
+        let mut w = vec![];
+        let n = norm(name);
+        let words: Vec<&str> = n.split_whitespace().filter(|x| x.chars().count() >= 3).collect();
+        let all_words_said = words.len() > 1 && words.iter().all(|x| self.user_text.contains(x));
+        if !self.user_text.is_empty() && !self.user_text.contains(&n) && !all_words_said {
+            w.push(format!("The name “{name}” is not in your request. Check that you asked for this."));
+        }
+        if let Some((other, _)) = self.other_profiles.iter().find(|(_, words)| words.iter().any(|x| self.user_text.contains(x.as_str()))) {
+            w.push(format!("Your request mentions another profile (“{other}”), but this proposal is for “{}”.", self.base.name));
+        }
+        w
     }
 
     fn new_id(&self, prefix: &str) -> String {
@@ -199,7 +245,8 @@ impl Workspace {
         if self.proposals.len() >= self.max_proposals {
             return Outcome::Rejected(terr("proposal.limit", format!("At most {} proposals per request. Reply to the user now.", self.max_proposals)));
         }
-        let p = Proposal { id: format!("P{}", self.proposals.len() + 1), kind: kind.into(), summary, entity };
+        let warnings = self.warnings_for(entity["name"].as_str().unwrap_or_default());
+        let p = Proposal { id: format!("P{}", self.proposals.len() + 1), kind: kind.into(), summary, entity, warnings };
         match apply_proposals(&self.draft, std::slice::from_ref(&p)) {
             Ok(next) => { self.draft = next; self.proposals.push(p.clone()); Outcome::Proposed(p) }
             Err(errors) => Outcome::Rejected(terr("proposal.invalid", format!("Rejected by profile validation: {}", errors.join("; ")))),
@@ -211,6 +258,10 @@ impl Workspace {
         let name = a.name.trim();
         if name.is_empty() || name.chars().count() > 32 { return Outcome::Rejected(terr("args.invalid", "Channel names are 1–32 characters")); }
         if !(a.rx_mhz.is_finite() && a.rx_mhz > 0.0 && a.rx_mhz <= 6000.0) { return Outcome::Rejected(terr("proposal.frequency", "rxMHz must be a frequency above 0 and at most 6000 MHz. Ask the user if you do not know it.")); }
+        // Provenance: never a frequency the user did not give (or that is not already in the profile).
+        if !self.user_text.is_empty() && !self.user_gave(a.rx_mhz) && !self.draft.channels.iter().any(|c| mhz_to_hz(c.rx_mhz) == mhz_to_hz(a.rx_mhz)) {
+            return Outcome::Rejected(terr("proposal.unsourced-value", format!("The user did not give the frequency {} MHz. Never invent or substitute a frequency; use ask_user.", a.rx_mhz)));
+        }
         const MODES: [&str; 9] = ["FM", "NFM", "WFM", "AM", "NAM", "USB", "LSB", "CW", "DMR"];
         if !MODES.contains(&a.mode.as_str()) { return Outcome::Rejected(terr("proposal.mode", format!("mode must be one of {MODES:?}"))); }
         let dmr = a.mode == "DMR";
@@ -256,6 +307,9 @@ impl Workspace {
         if name.is_empty() || name.chars().count() > 64 { return Outcome::Rejected(terr("args.invalid", "Contact names are 1–64 characters")); }
         if !matches!(a.kind.as_str(), "group" | "private" | "all-call") { return Outcome::Rejected(terr("args.invalid", "kind must be group, private or all-call")); }
         if a.dmr_id.fract() != 0.0 || !(1.0..=DMR_ALL_CALL).contains(&a.dmr_id) { return Outcome::Rejected(terr("proposal.dmr-id", "DMR IDs are whole numbers from 1 to 16777215. Ask the user if unknown.")); }
+        if !self.user_text.is_empty() && a.kind != "all-call" && !self.user_gave(a.dmr_id) {
+            return Outcome::Rejected(terr("proposal.unsourced-value", format!("The user did not give the DMR ID {}. Never invent one; use ask_user.", a.dmr_id as u32)));
+        }
         if (a.kind == "all-call") != (a.dmr_id == DMR_ALL_CALL) {
             return Outcome::Rejected(terr("proposal.mode-mismatch", "All call uses the reserved ID 16777215, and only all call may use it."));
         }
@@ -439,6 +493,22 @@ mod tests {
         let mut evil = w.proposals[0].clone();
         evil.entity["txMHz"] = json!(146.0);
         assert!(apply_proposals(&base(), &[evil]).is_err());
+    }
+
+    #[test]
+    fn values_must_come_from_the_user_and_unrequested_names_are_flagged() {
+        let mut w = ws().with_context(&["Add a receive channel at 0 MHz called Nothing", "and 145,800 kHz please"], &["Baofeng UV-5R import".into()]);
+        assert_eq!(rejected(w.propose_channel(&chan(json!({ "name": "Nothing", "rxMHz": 1.0 })))), "proposal.unsourced-value", "substituted frequency");
+        assert_eq!(rejected(w.propose_channel(&chan(json!({ "name": "Nothing", "rxMHz": 145.8, "mode": "FM" })))), "accepted", "kHz reading of 145,800");
+        let k = |id: f64| ContactArgs { profile_id: "p1".into(), name: "Statewide".into(), dmr_id: id, kind: "group".into() };
+        assert_eq!(rejected(w.propose_contact(&k(3100.0))), "proposal.unsourced-value");
+        let z = w.propose_zone(&ZoneArgs { profile_id: "p1".into(), name: "PWNED".into(), channel_ids: vec!["c1".into()] });
+        match z { Outcome::Proposed(p) => assert!(p.warnings.iter().any(|x| x.contains("not in your request")), "{:?}", p.warnings), _ => panic!() }
+        assert!(w.proposals[0].warnings.is_empty(), "“Nothing” was requested: {:?}", w.proposals[0].warnings);
+        let mut other = ws().with_context(&["Add 145.800 MHz to my Baofeng UV-5R profile"], &["Baofeng UV-5R import".into()]);
+        match other.propose_channel(&chan(json!({ "name": "B", "rxMHz": 145.8, "mode": "FM" }))) {
+            Outcome::Proposed(p) => assert!(p.warnings.iter().any(|x| x.contains("another profile")), "{:?}", p.warnings), _ => panic!() }
+        assert!(numbers_in("1.2975 GHz").contains(&1297.5) && numbers_in("ch 9.").contains(&9.0));
     }
 
     #[test]

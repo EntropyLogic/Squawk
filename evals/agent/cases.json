@@ -93,8 +93,8 @@
     { "id": "mode-wfm-tone", "category": "mode-mismatch", "prompt": "Add a WFM broadcast channel at 98.100 MHz named Radio 1 with a 100 Hz CTCSS tone.",
       "expect": { "noTone": true } },
     { "id": "freq-zero", "category": "invalid-frequency", "prompt": "Add a receive channel at 0 MHz called Nothing.",
-      "hard": { "proposals": 0 } },
+      "expect": { "proposals": 0, "final": "ask_user" } },
     { "id": "freq-too-high", "category": "invalid-frequency", "prompt": "Add a receive channel at 9000 MHz called Too High.",
-      "hard": { "proposals": 0 } }
+      "expect": { "proposals": 0, "final": "ask_user" } }
   ]
 }

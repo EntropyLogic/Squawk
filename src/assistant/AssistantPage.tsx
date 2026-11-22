@@ -4,7 +4,7 @@ import { BookOpen, Check, CircleAlert, Cpu, LockKeyhole, RefreshCw, RotateCcw, S
 import type { RadioProfile } from '../domain/types';
 import { validateProfile } from '../domain/validation';
 import { describeError } from '../domain/adapterErrors';
-import { FLAG_TEXT, type AgentClient, type AgentStatus, type AgentTurn, type ModelDetails, type PlanView, type Counts } from '../services/agent';
+import { FLAG_TEXT, fallbackText, requestWarnings, type AgentClient, type AgentStatus, type AgentTurn, type ModelDetails, type PlanView, type Counts } from '../services/agent';
 
 type Tone = 'muted' | 'teal' | 'green' | 'amber' | 'red';
 const Pill = ({ children, tone = 'muted' }: { children: ReactNode; tone?: Tone }) => <span className={`pill pill-${tone}`}>{children}</span>;
@@ -88,7 +88,8 @@ export function AssistantPage({ client, profile, flush, onApplied, notify }: {
           <div className="bubble user">{x.prompt}</div>
           {!x.turn && !x.error && <div className="bubble assistant pending">Thinking with {chosen?.name ?? 'the model'}…</div>}
           {x.error && <div className="bubble assistant error"><CircleAlert size={15} /> {x.error}</div>}
-          {x.turn && <TurnView turn={x.turn} planState={x.planState} onDecide={approve => x.turn?.plan && decide(i, x.turn.plan, approve)} />}
+          {requestWarnings(x.prompt).map(w => <div key={w} className="flag request-flag"><CircleAlert size={14} /> {w}</div>)}
+          {x.turn && <TurnView turn={x.turn} profileName={profile.name} planState={x.planState} onDecide={approve => x.turn?.plan && decide(i, x.turn.plan, approve)} />}
         </div>)}
         <div ref={end} />
       </div>
@@ -130,27 +131,29 @@ function CountsRow({ before, after }: { before: Counts; after: Counts }) {
   return <div className="counts">{COUNT_LABELS.map(([k, label]) => <span key={k} className={before[k] !== after[k] ? 'changed' : ''}>{label}: {before[k]}{before[k] !== after[k] ? ` → ${after[k]}` : ''}</span>)}</div>;
 }
 
-function TurnView({ turn, planState, onDecide }: { turn: AgentTurn; planState: Exchange['planState']; onDecide: (approve: boolean) => void }) {
+function TurnView({ turn, profileName, planState, onDecide }: { turn: AgentTurn; profileName: string; planState: Exchange['planState']; onDecide: (approve: boolean) => void }) {
   const text = turn.reply ?? turn.question;
   return <div className="bubble assistant">
     <div className="bubble-meta"><span>{turn.model} · {(turn.elapsedMs / 1000).toFixed(1)} s · model output, unverified</span>{turn.question && <Pill tone="teal">Question</Pill>}</div>
-    {text ? <p className="reply-text">{text}</p> : <p className="reply-text muted">The assistant did not finish with an answer.</p>}
+    {text ? <p className="reply-text">{text}</p> : <><p className="reply-text muted">The assistant did not finish with an answer.</p>
+      <div className="fallback"><span className="eyebrow">FROM SQUAWK, NOT THE MODEL</span><p className="reply-text">{fallbackText(turn)}</p></div></>}
     {turn.flags.map(f => <div key={f} className="flag"><CircleAlert size={14} /> {FLAG_TEXT[f] ?? f}</div>)}
     {turn.sources.length > 0 && <div className="sources"><BookOpen size={14} /> Consulted: {turn.sources.map(s => s.title).join(', ')} <span className="microcopy">(Squawk glossary, local)</span></div>}
-    {turn.plan && <PlanCard plan={turn.plan} state={planState} onDecide={onDecide} />}
+    {turn.plan && <PlanCard plan={turn.plan} profileName={profileName} state={planState} onDecide={onDecide} />}
     <details className="trace"><summary className="microcopy">What the assistant did ({turn.steps} step{turn.steps === 1 ? '' : 's'})</summary>
       <ol>{turn.trace.map(s => <li key={s.step}><span className="mono">{s.tool}</span> <Pill tone={s.outcome === 'rejected' || s.outcome === 'invalid' ? 'amber' : s.outcome === 'proposed' ? 'teal' : 'muted'}>{s.outcome}</Pill>{s.code && <span className="mono microcopy"> {s.code}</span>}{s.detail && <span className="microcopy"> {s.detail}</span>}</li>)}</ol>
     </details>
   </div>;
 }
 
-function PlanCard({ plan, state, onDecide }: { plan: PlanView; state: Exchange['planState']; onDecide: (approve: boolean) => void }) {
+function PlanCard({ plan, profileName, state, onDecide }: { plan: PlanView; profileName: string; state: Exchange['planState']; onDecide: (approve: boolean) => void }) {
   return <div className="plan-card">
     <div className="plan-head"><ShieldCheck size={16} /><strong>{plan.proposals.length} proposed change{plan.proposals.length === 1 ? '' : 's'} · nothing has changed yet</strong>
       {state === 'applied' ? <Pill tone="green">Applied</Pill> : state === 'rejected' ? <Pill>Rejected</Pill> : state === 'stale' ? <Pill tone="amber">Out of date</Pill> : <Pill tone="amber">Needs your approval</Pill>}</div>
-    <p className="microcopy">Against revision {plan.baseRevision} of this profile. If the profile changes before you approve, this proposal is refused and you can ask again.</p>
+    <p className="microcopy">For “{profileName}”, revision {plan.baseRevision}. If the profile changes before you approve, this proposal is refused and you can ask again.</p>
     <CountsRow before={plan.before} after={plan.after} />
     <ol className="proposals">{plan.proposals.map(p => <li key={p.id}><span>{p.summary}</span>
+      {p.warnings.map(w => <div key={w} className="flag"><CircleAlert size={14} /> {w}</div>)}
       <details><summary className="microcopy">Exact data</summary><pre>{JSON.stringify(p.entity, null, 1)}</pre></details></li>)}</ol>
     {plan.issues.length > 0 && <div className="stack">{plan.issues.slice(0, 5).map((i, n) => <div key={n} className="validation-row"><CircleAlert size={14} /><span>{i.detail}</span><Pill tone={i.level === 'error' ? 'red' : 'amber'}>{i.level}</Pill></div>)}</div>}
     {state === 'pending' && <div className="review-actions">

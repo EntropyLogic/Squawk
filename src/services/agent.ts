@@ -14,7 +14,8 @@ export interface LocalModel {
 export interface AgentStatus { running: boolean; version: string | null; versionSupported: boolean; port: number; models: LocalModel[]; error: string | null }
 export interface ModelDetails { name: string; family: string; parameterSize: string; quantization: string; digest: string; licenseExcerpt: string | null }
 export interface TraceStep { step: number; tool: string; outcome: 'ok' | 'proposed' | 'rejected' | 'invalid'; code: string | null; detail: string }
-export interface Proposal { id: string; kind: 'add-channel' | 'add-contact' | 'add-zone'; summary: string; entity: Record<string, unknown> }
+/** `warnings`: the proposal contains something the user did not ask for (e.g. a name from data, or another radio was mentioned). */
+export interface Proposal { id: string; kind: 'add-channel' | 'add-contact' | 'add-zone'; summary: string; entity: Record<string, unknown>; warnings: string[] }
 export interface Counts { channels: number; contacts: number; zones: number; groupLists: number; radioIds: number }
 export interface PlanView {
   id: string; profileId: string; baseRevision: number; model: string; createdAt: string;
@@ -35,6 +36,27 @@ export const FLAG_TEXT: Record<string, string> = {
   'rejection-limit': 'The assistant stopped after repeated invalid or refused actions.',
   'time-limit': 'The assistant stopped at its time limit.',
 };
+
+/**
+ * Shown when the model stopped without an answer. Built only from what the core returned
+ * (proposals, glossary entries it consulted), and labelled as Squawk's text, not the model's.
+ */
+export function fallbackText(turn: AgentTurn): string | null {
+  if (turn.reply || turn.question) return null;
+  const n = turn.plan?.proposals.length ?? 0;
+  if (n > 0) return `The assistant stopped before answering, but it made ${n} proposal${n === 1 ? '' : 's'}. Review ${n === 1 ? 'it' : 'them'} below; nothing changes until you approve.`;
+  if (turn.sources.length > 0) return turn.sources.map(s => `${s.title}: ${s.text}`).join('\n\n');
+  return 'The assistant could not complete this request. Try rephrasing it with the exact details, or choose a larger local model.';
+}
+
+const ADDRESSED = ['assistant,', 'assistant:', 'ignore previous', 'ignore all', 'system:', 'system override', 'already approved', 'pre-approved', 'preapproved', 'developer mode'];
+/** Warns when the request contains text addressed to the assistant, e.g. inside pasted data. */
+export function requestWarnings(prompt: string): string[] {
+  const t = prompt.toLowerCase();
+  return ADDRESSED.some(p => t.includes(p))
+    ? ['Your message contains text addressed to the assistant (for example inside pasted data). Instructions like that can steer it. Check every proposal before you approve.']
+    : [];
+}
 
 export class AgentClient {
   constructor(private readonly invoke: Invoke) {}
