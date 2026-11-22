@@ -13,3 +13,6 @@ src-tauri/target/
 *.backup
 coverage/
 *.tsbuildinfo
+
+# Phase 4: hardware evidence that reveals location (station frequencies); kept on this computer only
+docs/evidence/phase-4/local-only/
