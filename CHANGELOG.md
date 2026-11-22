@@ -2,6 +2,29 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: Phase 3, local assistant (branch `phase-3-local-agent`)
+
+The assistant runs only on local Ollama models and can only propose drafts. Radio writes remain disabled.
+
+### Added
+- **Assistant gateway in the Rust core.** Squawk's own HTTP client connects to Ollama on 127.0.0.1 only: it takes a port, never a host or URL, and uses no proxies or TLS. Remote (cloud) and non-chat models are refused and re-checked before every model request.
+- **Allowlisted tools** (`schemas/agent-action-v2.schema.json`): list_devices, read_profile, explain_setting, validate_profile, show_diff, propose_add_rx_channel, propose_contact, propose_zone, reply, ask_user. There is no tool that writes, transmits, flashes, runs programs, opens files, uses the network or approves, and channel proposals have no transmit field.
+- **Proposal checks:** frequency range and precision; mode mismatches; references that must exist; the open profile only; duplicates; profile validation. Frequencies and DMR IDs must come from the user's request.
+- **Approval:** proposals change nothing until you apply them. Applying re-checks the revision, freezes the previous and the approved revision, and is audited without prompt text.
+- **Assistant page:**
+  - choose a local model (with size, digest and licence);
+  - a conversation with the model's text labelled as unverified;
+  - warnings for overclaiming text, unrequested names and instructions inside pasted text;
+  - sources from the local glossary and a trace of what the assistant did;
+  - plan review with Apply and Reject.
+- **Evaluation suite** (`evals/agent/cases.json`, 31 cases) and 24 deterministic gateway tests against a scripted fake Ollama.
+
+### Found (evaluation on llama3.2 3B and qwen3.5 9B)
+- Models claimed to have added things without proposing them. Replies now require a tool call first, and unbacked claims are flagged.
+- A model substituted an invented frequency after Squawk refused one. Values must now come from the user.
+- A model followed an instruction hidden in a contact name and in pasted text. The proposals still needed approval, and they are now flagged.
+- Small models loop and often stop without an answer. Squawk shows a labelled fallback from what the core returned.
+
 ## Unreleased: Phase 2, DMR codeplugs with QDMR (branch `phase-2-digital`)
 
 No DMR radio has been verified with Squawk. Writes remain disabled.

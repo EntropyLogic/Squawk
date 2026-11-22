@@ -53,3 +53,9 @@ This inventory is engineering due diligence, not legal advice.
 - **PyYAML 6.0.3** (MIT), the worker's only Python dependency, is installed hash-pinned (`--require-hashes --only-binary=:all:`) into a private virtual environment by `scripts/qdmr-dev-setup.sh`. It is not vendored.
 - **Test fixtures** `tests/fixtures/qdmr/*.yaml` were written for Squawk (fictional names and radio IDs, GPL-3.0-only). QDMR's example codeplugs were used only in a scratch directory during the spike and are not in the repository.
 - **No new Rust or npm runtime dependencies** were added in Phase 2.
+
+## Phase 3 findings (2026-11-22)
+
+- **Ollama** (MIT) is installed and run by the user; Squawk talks to it over HTTP on 127.0.0.1 and does not bundle or redistribute it.
+- **Model weights are never bundled or downloaded by Squawk.** Each model keeps its own licence. The Assistant page shows the licence text Ollama reports for the chosen model. The models used in the Phase 3 evaluation were already installed by the user: `llama3.2:latest` (Llama 3.2 Community License) and `qwen3.5:9b` (licence as reported by `ollama show`, recorded in `docs/evidence/phase-3/e2e/agent-model-details.json`).
+- **No new Rust or npm dependencies.** The Ollama client is about 150 lines of Squawk code on tokio's TCP socket (tokio's `net` feature enabled; no new crate). The glossary is original Squawk text.
