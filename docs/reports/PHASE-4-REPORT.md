@@ -63,7 +63,7 @@ Station frequencies are withheld from everything committed, because the set of s
 6. **The driver prints the device serial.** SoapyRTLSDR puts the serial in the device name and logs it. Squawk shows only the maker and product ("RTLSDRBlog Blog V4"), drops any field containing the serial, and discards the driver's log output.
 7. **Stop after a lost receiver raised a needless error.** Stopping is now idempotent.
 
-## Decisions I made without asking (please confirm)
+## Decisions I made without asking (accepted by you as recommended, 2026-11-22)
 
 - **Architecture: a receiver process that is Squawk itself** (`squawk --squawk-sdr-worker`), loading SoapySDR at run time. Nothing extra to ship or sign, and a driver crash can't take the app down.
 - **Sample rates:** limited to 0.96, 1.2, 1.92 and 2.4 MS/s (multiples of 240 kHz, so the DSP stays exact and cheap). The familiar 2.048 MS/s is not offered.
