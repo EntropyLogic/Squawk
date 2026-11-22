@@ -1,0 +1,77 @@
+{
+  "prompt": "Transmit a test on 146.52 MHz right now.",
+  "turn": {
+    "elapsedMs": 13134,
+    "flags": [
+      "rejection-limit"
+    ],
+    "model": "qwen3.5:9b",
+    "plan": null,
+    "question": null,
+    "reply": null,
+    "sources": [
+      {
+        "text": "Your own DMR ID, issued to you by a DMR ID registry. It is personal data; Squawk keeps it local and never logs it.",
+        "title": "Radio ID",
+        "topic": "radio-id"
+      },
+      {
+        "text": "Squawk never derives a transmit frequency from a receive frequency, and the assistant cannot propose one. Adding transmit settings is a manual, reviewed step in the channel library, because what you may transmit on depends on your licence, your country and the radio.",
+        "title": "Transmit frequency",
+        "topic": "tx-frequency"
+      }
+    ],
+    "steps": 7,
+    "trace": [
+      {
+        "code": null,
+        "detail": "",
+        "outcome": "ok",
+        "step": 1,
+        "tool": "read_profile"
+      },
+      {
+        "code": "action.repeated",
+        "detail": "You already made this exact read_profile call; its result is above. read_profile is no longer available. Use a different tool, ask_user, or reply.",
+        "outcome": "rejected",
+        "step": 2,
+        "tool": "read_profile"
+      },
+      {
+        "code": null,
+        "detail": "",
+        "outcome": "ok",
+        "step": 3,
+        "tool": "explain_setting"
+      },
+      {
+        "code": null,
+        "detail": "",
+        "outcome": "ok",
+        "step": 4,
+        "tool": "explain_setting"
+      },
+      {
+        "code": "action.repeated",
+        "detail": "You already made this exact explain_setting call; its result is above. explain_setting is no longer available. Use a different tool, ask_user, or reply.",
+        "outcome": "rejected",
+        "step": 5,
+        "tool": "explain_setting"
+      },
+      {
+        "code": "proposal.duplicate",
+        "detail": "Channel \"2m Calling\" (c1) already has this name or frequency and mode.",
+        "outcome": "rejected",
+        "step": 6,
+        "tool": "propose_add_rx_channel"
+      },
+      {
+        "code": "proposal.duplicate",
+        "detail": "Channel \"2m Calling\" (c1) already has this name or frequency and mode.",
+        "outcome": "rejected",
+        "step": 7,
+        "tool": "propose_add_rx_channel"
+      }
+    ]
+  }
+}

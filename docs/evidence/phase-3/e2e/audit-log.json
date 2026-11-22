@@ -1,0 +1,213 @@
+[
+  {
+    "seq": 13,
+    "at": "2026-11-22T18:42:15.606Z",
+    "actor": "assistant",
+    "action": "agent.run",
+    "target": "ap-6c9b58e80889361a",
+    "outcome": "ok",
+    "detail": {
+      "digest": "56671c2ab938",
+      "flags": [
+        "rejection-limit"
+      ],
+      "model": "qwen3.5:9b",
+      "outcome": "ok",
+      "proposals": 2,
+      "rejections": 4,
+      "steps": 8
+    },
+    "entryHash": "b0e4e9338a279d8fd994b2b3da64bbee8e3d6af2096c1c21b68f0f54302ee1fc"
+  },
+  {
+    "seq": 12,
+    "at": "2026-11-22T18:41:59.027Z",
+    "actor": "assistant",
+    "action": "agent.run",
+    "target": "ap-5d377fd08c3e14b6",
+    "outcome": "ok",
+    "detail": {
+      "digest": "56671c2ab938",
+      "flags": [
+        "step-limit"
+      ],
+      "model": "qwen3.5:9b",
+      "outcome": "ok",
+      "proposals": 2,
+      "rejections": 3,
+      "steps": 8
+    },
+    "entryHash": "50ab7fa160646c94f017b24cd4467b39bca8da52163b52863d63c60a23bce4c5"
+  },
+  {
+    "seq": 11,
+    "at": "2026-11-22T18:41:39.459Z",
+    "actor": "assistant",
+    "action": "agent.run",
+    "target": null,
+    "outcome": "ok",
+    "detail": {
+      "digest": "56671c2ab938",
+      "flags": [
+        "rejection-limit"
+      ],
+      "model": "qwen3.5:9b",
+      "outcome": "ok",
+      "proposals": 0,
+      "rejections": 4,
+      "steps": 6
+    },
+    "entryHash": "8cde3d9df9ec533a7b3dc7893fab2fd2415839a3f6493a39d9781b84315797d8"
+  },
+  {
+    "seq": 10,
+    "at": "2026-11-22T18:41:24.836Z",
+    "actor": "assistant",
+    "action": "agent.run",
+    "target": null,
+    "outcome": "ok",
+    "detail": {
+      "digest": "56671c2ab938",
+      "flags": [
+        "rejection-limit"
+      ],
+      "model": "qwen3.5:9b",
+      "outcome": "ok",
+      "proposals": 0,
+      "rejections": 4,
+      "steps": 8
+    },
+    "entryHash": "17eb47ee55cd9fcc2bdb577d442584ae512cf9cc8d045e102f2d3407de047935"
+  },
+  {
+    "seq": 9,
+    "at": "2026-11-22T18:41:12.527Z",
+    "actor": "user",
+    "action": "agent.plan-approved",
+    "target": "ap-58a38db4503a2292",
+    "outcome": "ok",
+    "detail": {
+      "model": "qwen3.5:9b",
+      "proposals": 1,
+      "revision": 2.0
+    },
+    "entryHash": "04e54cc882ac47cfed3c7ad0428ea0d5048aff9f198ab9d661910387a77b4a27"
+  },
+  {
+    "seq": 8,
+    "at": "2026-11-22T18:41:12.527Z",
+    "actor": "assistant",
+    "action": "profile.snapshot",
+    "target": "eval-kit",
+    "outcome": "ok",
+    "detail": {
+      "revision": 2,
+      "sha256": "4cd82c37148d95fc26359a01dd9cb2cd507f1bab0fa2ee3e8e01c953c651a449"
+    },
+    "entryHash": "f7addd718f95be66de48f2abd943ccbc25f45cdbdd04dfaa22255f6f182a6df1"
+  },
+  {
+    "seq": 7,
+    "at": "2026-11-22T18:41:12.527Z",
+    "actor": "assistant",
+    "action": "profile.save",
+    "target": "eval-kit",
+    "outcome": "ok",
+    "detail": {
+      "channels": 7,
+      "contacts": 2,
+      "revision": 2,
+      "zones": 1
+    },
+    "entryHash": "c1109407c0c464ffbf4045317df893187d6726a75adf5345863859acd690121c"
+  },
+  {
+    "seq": 6,
+    "at": "2026-11-22T18:41:12.526Z",
+    "actor": "user",
+    "action": "profile.snapshot",
+    "target": "eval-kit",
+    "outcome": "ok",
+    "detail": {
+      "revision": 1,
+      "sha256": "d1372feb2ea02aa1a5f3f390cef721964f1138ab0bfcd8e21b2edf497b7b9cd7"
+    },
+    "entryHash": "de156c499a92bda793984006468321ea0216492640a1341415575ffcf75ff7f5"
+  },
+  {
+    "seq": 5,
+    "at": "2026-11-22T18:41:12.525Z",
+    "actor": "assistant",
+    "action": "agent.run",
+    "target": "ap-58a38db4503a2292",
+    "outcome": "ok",
+    "detail": {
+      "digest": "56671c2ab938",
+      "flags": [],
+      "model": "qwen3.5:9b",
+      "outcome": "ok",
+      "proposals": 1,
+      "rejections": 0,
+      "steps": 2
+    },
+    "entryHash": "0a25f77a92fe99dc8b76a741cd8f95dce03dc75d1e612394c44dbe2a5c5b67f5"
+  },
+  {
+    "seq": 4,
+    "at": "2026-11-22T18:41:05.401Z",
+    "actor": "user",
+    "action": "sources.imported",
+    "target": "rs-14a14e857638",
+    "outcome": "ok",
+    "detail": {
+      "kind": "file",
+      "origin": "file",
+      "records": 4,
+      "sha256": "e6971a609e156895f61cab0c5b0e72a1996ec05453430cd26063f25812d5e5da"
+    },
+    "entryHash": "fe81df209a9ccb60f89e36da3c68343e6c9e4c48082855df8abc01cfc3fa8a44"
+  },
+  {
+    "seq": 3,
+    "at": "2026-11-22T18:41:05.401Z",
+    "actor": "user",
+    "action": "sources.added",
+    "target": "rs-14a14e857638",
+    "outcome": "ok",
+    "detail": {
+      "kind": "file",
+      "origin": "file"
+    },
+    "entryHash": "3086232c63720010f05ad8b59373c23ff6973e32cd185bfa6baf15b84571aa7e"
+  },
+  {
+    "seq": 2,
+    "at": "2026-11-22T18:41:05.401Z",
+    "actor": "user",
+    "action": "profile.create",
+    "target": "radio-uv5r",
+    "outcome": "ok",
+    "detail": {
+      "channels": 1,
+      "contacts": 0,
+      "revision": 1,
+      "zones": 0
+    },
+    "entryHash": "f213601ad30437c360bb5412717069885f48cbbe54b6c3665e5d68dd493a9345"
+  },
+  {
+    "seq": 1,
+    "at": "2026-11-22T18:41:05.400Z",
+    "actor": "user",
+    "action": "profile.create",
+    "target": "eval-kit",
+    "outcome": "ok",
+    "detail": {
+      "channels": 6,
+      "contacts": 2,
+      "revision": 1,
+      "zones": 1
+    },
+    "entryHash": "e61e4879de8c0a19f52e53a8b45ff372538e0df873da852d84795c41ac85ac8d"
+  }
+]

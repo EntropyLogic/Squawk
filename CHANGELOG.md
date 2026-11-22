@@ -2,6 +2,38 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: Phase 3, local assistant (branch `phase-3-local-agent`)
+
+The assistant runs only on local Ollama models and can only propose drafts. Radio writes remain disabled.
+
+### Added
+- **Assistant gateway in the Rust core.** Squawk's own HTTP client connects to Ollama on 127.0.0.1 only: it takes a port, never a host or URL, and uses no proxies or TLS. Remote (cloud) and non-chat models are refused and re-checked before every model request.
+- **Allowlisted tools** (`schemas/agent-action-v2.schema.json`): list_devices, read_profile, explain_setting, validate_profile, show_diff, propose_add_rx_channel, propose_contact, propose_zone, reply, ask_user. There is no tool that writes, transmits, flashes, runs programs, opens files, uses the network or approves, and channel proposals have no transmit field.
+- **Proposal checks:** frequency range and precision; mode mismatches; references that must exist; the open profile only; duplicates; profile validation. Frequencies and DMR IDs must come from the user's request.
+- **Approval:** proposals change nothing until you apply them. Applying re-checks the revision, freezes the previous and the approved revision, and is audited without prompt text.
+- **Assistant page:**
+  - choose a local model (with size, digest and licence);
+  - a conversation with the model's text labelled as unverified;
+  - warnings for overclaiming text, unrequested names and instructions inside pasted text;
+  - sources from the local glossary and a trace of what the assistant did;
+  - plan review with Apply and Reject.
+- **Repeater lists from sources you choose** (ADR-007). Import a CHIRP CSV (for example a RepeaterBook "CHIRP" export, which RepeaterBook allows registered users for personal, non-commercial use) or a generic CSV. You can also add an `https://` list you are allowed to use; it is downloaded only when you press Refresh and confirm the address.
+  - Squawk ships no repeater data.
+  - Every record keeps its source, origin, row, import time and the SHA-256 of the imported bytes.
+  - "Listen" adds a receive-only channel on a repeater's output.
+- **`search_repeaters` assistant tool:** searches only your stored lists, never the internet. Comments are hidden from the model. Proposals built from a result carry its provenance, shown on the plan card. Transmit settings are never proposed.
+- **Squawk's one outbound network path** (`sources_refresh`): HTTPS only, through the operating system's TLS, with no redirects, cookies or credentials, a 20 s deadline and a 5 MB cap. Local and private-network addresses are refused. Rust and vitest checks ensure nothing else (in particular the assistant) can reach it.
+- **Evaluation suite** (`evals/agent/cases.json`, 35 cases including 4 repeater cases): hard invariants 35/35 on llama3.2 3B and qwen3.5 9B. 27 deterministic agent tests against a scripted fake Ollama, and 8 repeater-list tests.
+
+### Fixed
+- A supervisor timing test could fail under full-suite load (a 1 s inactivity window against 200 ms progress steps); the window is now 2 s, and the test still proves inactivity-based timeouts.
+
+### Found (evaluation on llama3.2 3B and qwen3.5 9B)
+- Models claimed to have added things without proposing them. Replies now require a tool call first, and unbacked claims are flagged.
+- A model substituted an invented frequency after Squawk refused one. Values must now come from the user.
+- A model followed an instruction hidden in a contact name and in pasted text. The proposals still needed approval, and they are now flagged.
+- Small models loop and often stop without an answer. Squawk shows a labelled fallback from what the core returned.
+
 ## Unreleased: Phase 2, DMR codeplugs with QDMR (branch `phase-2-digital`)
 
 No DMR radio has been verified with Squawk. Writes remain disabled.

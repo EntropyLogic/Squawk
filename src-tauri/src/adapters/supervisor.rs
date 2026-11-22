@@ -69,7 +69,7 @@ impl CancelToken {
     pub fn new() -> Self { Self::default() }
     pub fn cancel(&self) { self.flag.store(true, Ordering::SeqCst); self.notify.notify_waiters(); }
     pub fn is_cancelled(&self) -> bool { self.flag.load(Ordering::SeqCst) }
-    async fn cancelled(&self) {
+    pub(crate) async fn cancelled(&self) {
         loop {
             let notified = self.notify.notified();
             if self.is_cancelled() { return; }

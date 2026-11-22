@@ -5,6 +5,7 @@
 //! `insert_backup`, which hashes the bytes itself and refuses mismatches.
 
 pub mod migrations;
+pub mod repeaters;
 
 use crate::profile::{self, canonical_profile, has_errors, hz_to_mhz, mhz_to_hz, Admit, Channel, Contact, ContactKind, GroupList, Issue, Mode, Polarity, RadioIdEntry, RadioProfile, Source, Squelch, Zone};
 use crate::util::{now_rfc3339, sha256_hex};

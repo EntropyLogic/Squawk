@@ -1,0 +1,117 @@
+import { useCallback, useEffect, useState } from 'react';
+import { CircleAlert, Database, FileUp, Globe, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import type { Channel, Mode } from '../domain/types';
+import { describeError } from '../domain/adapterErrors';
+import { bytesToBase64 } from '../services/radio';
+import { BANDS, mhzText, originText, type RepeaterHit, type SourceMeta, type SourcesClient } from '../services/sources';
+
+const date = (s: string | null) => s ? s.replace('T', ' ').slice(0, 16) : 'never';
+const RX_MODES: Record<string, Mode> = { FM: 'FM', NFM: 'NFM', AM: 'AM', WFM: 'WFM' };
+
+/**
+ * Repeater lists the assistant may search. Nothing here runs by itself: files are imported
+ * when chosen, and a web list is downloaded only when the user confirms Refresh.
+ */
+export function SourcesPanel({ client, notify, onAddChannel }: { client: SourcesClient; notify: (m: string) => void; onAddChannel: (c: Channel, from: RepeaterHit) => void }) {
+  const [sources, setSources] = useState<SourceMeta[]>([]);
+  const [form, setForm] = useState<'file' | 'web' | null>(null);
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+  const [url, setUrl] = useState('');
+  const [ack, setAck] = useState(false);
+  const [file, setFile] = useState<{ name: string; b64: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmRefresh, setConfirmRefresh] = useState<SourceMeta | null>(null);
+  const [query, setQuery] = useState('');
+  const [band, setBand] = useState('');
+  const [hits, setHits] = useState<RepeaterHit[] | null>(null);
+
+  const reload = useCallback(async () => { try { setSources(await client.list()); } catch (e) { notify(describeError(e)); } }, [client, notify]);
+  useEffect(() => { reload(); }, [reload]);
+  const reset = () => { setForm(null); setName(''); setNote(''); setUrl(''); setAck(false); setFile(null); };
+
+  async function run<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {
+    setBusy(true);
+    try { return await fn(); } catch (e) { notify(`${label} failed: ${describeError(e)}`); return undefined; } finally { setBusy(false); }
+  }
+
+  async function chooseFile(f: File | undefined) {
+    if (!f) { setFile(null); return; }
+    if (f.size > 5 * 1024 * 1024) { notify('Repeater lists can be at most 5 MB.'); return; }
+    setFile({ name: f.name, b64: bytesToBase64(new Uint8Array(await f.arrayBuffer())) });
+    if (!name) setName(f.name.replace(/\.[^.]+$/, '').slice(0, 80));
+  }
+
+  async function submit() {
+    if (form === 'file' && file) {
+      const r = await run('Import', () => client.importFile(name, note, ack, file.name, file.b64));
+      if (r) { notify(`Imported ${r.source.recordCount} repeaters from “${r.source.name}”${r.skipped ? ` (${r.skipped} rows skipped, e.g. ${r.skippedExamples[0]})` : ''}.`); reset(); reload(); }
+    } else if (form === 'web') {
+      const r = await run('Add web list', () => client.addWeb(name, url, note, ack));
+      if (r) { notify(`Added “${r.name}”. Nothing has been downloaded yet; press Refresh when you want a copy.`); reset(); reload(); }
+    }
+  }
+
+  async function refresh(s: SourceMeta) {
+    setConfirmRefresh(null);
+    const r = await run('Refresh', () => client.refresh(s.id));
+    if (r) { notify(`Downloaded ${r.source.recordCount} repeaters from ${originText(r.source)}${r.skipped ? ` (${r.skipped} rows skipped)` : ''}.`); reload(); }
+  }
+
+  async function search() {
+    const r = await run('Search', () => client.search(query.trim() || null, band || null, null, 50));
+    if (r) setHits(r);
+  }
+
+  function add(h: RepeaterHit) {
+    const mode = RX_MODES[h.mode];
+    if (!mode) return;
+    onAddChannel({ id: `rpt-${h.sourceId}-${h.row}-${Date.now().toString(36)}`, name: h.name.slice(0, 32), rxMHz: h.outputHz / 1e6, txMHz: null, mode,
+      ...(h.outputToneHz ? { rxSquelch: { type: 'ctcss' as const, hz: h.outputToneHz } } : {}), source: 'import' }, h);
+  }
+
+  const canSubmit = !busy && ack && name.trim() && note.trim() && (form === 'file' ? !!file : url.trim().startsWith('https://'));
+  return <div className="panel review-panel sources-panel">
+    <div className="panel-header"><div><div className="eyebrow">ONLY WHAT YOU ADD</div><h3>Repeater lists</h3>
+      <p>The assistant can search these, never the internet. Lists can be out of date; check a repeater locally before relying on it.</p></div><Database className="muted-icon" size={19} /></div>
+    {sources.length === 0 && <p className="microcopy">No repeater lists yet. Squawk ships none.</p>}
+    {sources.map(s => <div key={s.id} className="source-row">
+      <div className="source-main"><strong>{s.name}</strong>
+        <span className="microcopy">{s.kind === 'url' ? <Globe size={12} /> : <FileUp size={12} />} {originText(s)} · {s.recordCount} repeaters · updated {date(s.importedAt)}</span>
+        <span className="microcopy">Terms you recorded: {s.licenceNote}</span></div>
+      <div className="header-actions">
+        {s.kind === 'url' && <button className="subtle-button" disabled={busy} onClick={() => setConfirmRefresh(s)}><RefreshCw size={14} /> Refresh</button>}
+        <button className="icon-button" aria-label={`Remove ${s.name}`} disabled={busy} onClick={async () => { await run('Remove', () => client.remove(s.id)); reload(); }}><Trash2 size={14} /></button>
+      </div>
+    </div>)}
+    {!form && <div className="review-actions"><button className="secondary" onClick={() => setForm('file')}><FileUp size={15} /> Import a CSV file</button><button className="secondary" onClick={() => setForm('web')}><Globe size={15} /> Add a web list</button></div>}
+    {form && <div className="stack source-form">
+      {form === 'file' && <input type="file" accept=".csv,text/csv,text/plain" aria-label="Repeater list file" onChange={e => chooseFile(e.target.files?.[0])} />}
+      {form === 'web' && <input className="confirm-input" placeholder="https://… (a CSV file you may use)" aria-label="Web address of the list" value={url} onChange={e => setUrl(e.target.value)} />}
+      <input className="confirm-input" placeholder="Name, e.g. Club repeaters" aria-label="Name of the list" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
+      <input className="confirm-input" placeholder="Where it comes from and its terms, e.g. RepeaterBook export, personal use" aria-label="Source and terms" maxLength={300} value={note} onChange={e => setNote(e.target.value)} />
+      <label className="check-row"><input type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} /> I may use this data in Squawk (my own list, or one whose terms allow my use).</label>
+      <p className="microcopy">{form === 'file' ? 'CHIRP CSV (for example a RepeaterBook “CHIRP” export, which RepeaterBook allows registered users for personal, non-commercial use) or a CSV with columns such as Output, Input, Tone, Call, City, Mode.'
+        : 'Squawk downloads the address only when you press Refresh, without cookies or sign-in, and stores a copy here. Addresses on your own network are not allowed.'}</p>
+      <div className="review-actions"><button className="primary" disabled={!canSubmit} onClick={submit}><Plus size={15} /> {form === 'file' ? 'Import' : 'Add list'}</button><button className="secondary" onClick={reset}>Cancel</button></div>
+    </div>}
+    {sources.length > 0 && <>
+      <div className="input-action"><input placeholder="Search name, callsign or town" aria-label="Search repeaters" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') search(); }} />
+        <select className="table-select" aria-label="Band" value={band} onChange={e => setBand(e.target.value)}><option value="">Any band</option>{BANDS.map(b => <option key={b}>{b}</option>)}</select>
+        <button className="secondary" disabled={busy} onClick={search}><Search size={15} /> Find</button></div>
+      {hits && (hits.length === 0 ? <p className="microcopy">No matching repeaters in your lists.</p> : <div className="hits">{hits.map(h => <div key={`${h.sourceId}-${h.row}`} className="hit">
+        <div><strong>{h.name}</strong>{h.callsign && h.callsign !== h.name ? <span className="mono"> {h.callsign}</span> : null}
+          <span className="microcopy">{h.location ?? ''} · listen {mhzText(h.outputHz)} · {h.mode}{h.accessToneHz ? ` · access tone ${h.accessToneHz} Hz` : ''}</span>
+          <span className="microcopy">From {h.sourceName}, row {h.row}, updated {date(h.importedAt)}</span></div>
+        <button className="subtle-button" disabled={!RX_MODES[h.mode]} title={RX_MODES[h.mode] ? 'Adds a receive-only channel on the repeater output' : 'Add DMR and other digital channels in the Digital studio'} onClick={() => add(h)}><Plus size={14} /> Listen</button>
+      </div>)}</div>)}
+      <p className="microcopy"><CircleAlert size={12} /> “Listen” adds a receive-only channel. Transmit settings (input, offset, access tone) are never added for you; set them in the channel library after checking your licence.</p>
+    </>}
+    {confirmRefresh && <div className="inline-warning confirm-download" role="dialog" aria-label="Confirm download"><Globe size={16} /><div>
+      <p>Download this address once and replace the stored copy of “{confirmRefresh.name}”?</p>
+      <p className="mono">{confirmRefresh.origin}</p>
+      <p className="microcopy">No sign-in, cookies or personal data are sent. The server sees your IP address, as with any download.</p>
+      <div className="review-actions"><button className="primary" onClick={() => refresh(confirmRefresh)}><RefreshCw size={14} /> Download now</button><button className="secondary" onClick={() => setConfirmRefresh(null)}>Cancel</button></div>
+    </div></div>}
+  </div>;
+}

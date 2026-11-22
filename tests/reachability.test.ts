@@ -81,6 +81,19 @@ describe('native command surface', () => {
     expect(digital).toContain('phrase={readConfirmationPhrase(readModel, port)}');
     expect(digital).toContain('phrase={preview.confirmationPhrase}');
   });
+  it('keeps the assistant away from radio writes and from the network', () => {
+    const page = read('src', 'assistant', 'AssistantPage.tsx');
+    const client = read('src', 'services', 'agent.ts');
+    for (const src of [page, client]) {
+      expect(src).not.toMatch(/write_preview|write_approve|write_execute|read_radio|dmr_|chirp_/);
+      expect(src).not.toMatch(/fetch\(|XMLHttpRequest|WebSocket|11434|https?:\/\//);
+    }
+    // Proposals are applied only from the explicit approval handler.
+    expect(page.match(/client\.apply\(/g)?.length).toBe(1);
+    expect(page).toMatch(/if \(!approve\) \{ await client\.reject/);
+    // No UI code talks to Ollama directly; only the Rust core does.
+    for (const f of walk('src', ['.ts', '.tsx'])) expect(read(f), f).not.toMatch(/11434|api\/chat|api\/generate/);
+  });
   it('reads from a radio only after an exact typed confirmation', () => {
     const radios = read('src', 'radio', 'RadiosPage.tsx');
     expect(radios).toContain('phrase={readConfirmationPhrase(readModel, port)}');
@@ -89,11 +102,24 @@ describe('native command surface', () => {
   });
 });
 
+describe('outbound network (ADR-007)', () => {
+  it('has one HTTP client, without defaults, using the platform TLS, and one justified network command', () => {
+    const cargo = read('src-tauri', 'Cargo.toml');
+    const http = cargo.split('\n').filter(l => /^\s*(ureq|reqwest|hyper|isahc|surf|attohttpc|curl)\b/.test(l));
+    expect(http).toHaveLength(1);
+    expect(http[0]).toMatch(/^ureq = \{ version = "3[^"]*", default-features = false, features = \["native-tls"\] \}$/);
+    const lib = read('src-tauri', 'src', 'lib.rs');
+    const block = lib.slice(lib.indexOf('pub const NETWORK'), lib.indexOf('];', lib.indexOf('pub const NETWORK')));
+    expect([...block.matchAll(/\("([a-z_]+)",/g)].map(m => m[1])).toEqual(['sources_refresh']);
+  });
+});
+
 describe('no hidden network calls from the web UI', () => {
   it('has no fetch/XHR/WebSocket/EventSource/beacon or remote URLs in src/ or index.html', () => {
     for (const f of [...walk('src', ['.ts', '.tsx', '.css']), 'index.html']) {
       const text = read(f);
-      expect(text, f).not.toMatch(/\bfetch\(|XMLHttpRequest|new WebSocket|EventSource|sendBeacon|@import\s+url|https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+      // A remote URL needs a host after "//"; a bare scheme (an input placeholder or a prefix check) is not one.
+      expect(text, f).not.toMatch(/\bfetch\(|XMLHttpRequest|new WebSocket|EventSource|sendBeacon|@import\s+url|https?:\/\/(?!www\.w3\.org\/2000\/svg)[A-Za-z0-9[]/);
     }
   });
 });

@@ -1,0 +1,15 @@
+[
+  {
+    "id": "rs-14a14e857638",
+    "name": "Eval club list",
+    "kind": "file",
+    "origin": "eval-list.csv",
+    "licenceNote": "Synthetic test data written for Squawk",
+    "createdAt": "2026-11-22T18:41:05.401Z",
+    "importedAt": "2026-11-22T18:41:05.401Z",
+    "contentSha256": "e6971a609e156895f61cab0c5b0e72a1996ec05453430cd26063f25812d5e5da",
+    "contentBytes": 344,
+    "format": "generic-csv",
+    "recordCount": 4
+  }
+]

@@ -1,0 +1,33 @@
+/**
+ * Repeater lists from sources the user chose (Phase 3 retrieval, ADR-007). Native app only.
+ * `refresh` is the only call that reaches the internet, and only for a web source the user added.
+ */
+import type { Invoke } from './repository';
+
+export interface SourceMeta {
+  id: string; name: string; kind: 'file' | 'url'; origin: string; licenceNote: string; createdAt: string;
+  importedAt: string | null; contentSha256: string | null; contentBytes: number | null; format: string | null; recordCount: number;
+}
+export interface ImportOutcome { source: SourceMeta; skipped: number; skippedExamples: string[] }
+export interface RepeaterHit {
+  sourceId: string; sourceName: string; sourceKind: 'file' | 'url'; origin: string; importedAt: string | null; row: number;
+  name: string; callsign: string | null; location: string | null; outputHz: number; inputHz: number | null;
+  accessToneHz: number | null; outputToneHz: number | null; dcsCode: number | null; mode: string; comment: string | null;
+}
+export const BANDS = ['10m', '6m', '2m', '1.25m', '70cm', '33cm', '23cm'] as const;
+
+export class SourcesClient {
+  constructor(private readonly invoke: Invoke) {}
+  list() { return this.invoke<SourceMeta[]>('sources_list'); }
+  importFile(name: string, licenceNote: string, acknowledged: boolean, fileName: string, contentB64: string) {
+    return this.invoke<ImportOutcome>('sources_import_file', { name, licenceNote, acknowledged, fileName, contentB64 });
+  }
+  addWeb(name: string, url: string, licenceNote: string, acknowledged: boolean) { return this.invoke<SourceMeta>('sources_add_web', { name, url, licenceNote, acknowledged }); }
+  refresh(sourceId: string) { return this.invoke<ImportOutcome>('sources_refresh', { sourceId }); }
+  remove(sourceId: string) { return this.invoke<void>('sources_remove', { sourceId }); }
+  search(query: string | null, band: string | null, mode: string | null, limit = 50) { return this.invoke<RepeaterHit[]>('repeaters_search', { query, band, mode, limit }); }
+}
+
+export const mhzText = (hz: number | null) => hz === null ? '—' : `${(hz / 1e6).toFixed(4)} MHz`;
+/** Host of a web source or the file name, for display. */
+export const originText = (s: { kind: string; origin: string }) => s.kind === 'url' ? s.origin.replace(/^https:\/\//, '').split(/[/?#]/)[0] : s.origin;

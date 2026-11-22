@@ -1,0 +1,24 @@
+{
+  "ipcCalls": [
+    "native_status",
+    "native_status",
+    "profile_load",
+    "profile_load",
+    "storage_status",
+    "profile_revisions",
+    "sources_list",
+    "agent_status",
+    "sources_list",
+    "agent_status",
+    "agent_model_details",
+    "agent_run",
+    "agent_apply",
+    "profile_load",
+    "profile_revisions",
+    "agent_run",
+    "agent_run",
+    "agent_run",
+    "agent_run"
+  ],
+  "offOriginRequests": []
+}
