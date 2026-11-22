@@ -106,7 +106,7 @@ These are browser renders with the app's native connection mocked, replaying eve
 - **Nothing installed.** SoapySDR and its driver were already installed in Phase 0.
 - **No recordings left behind.** Hardware tests recorded into temporary folders, which were removed. If you pressed Record in the app, files are in Squawk's app-data `recordings` folder.
 - **Your database:** the Squawk database now has schema version 5 (`sdr_presets`), applied when the app opened.
-- **Two processes left running:** a Vite dev server on 127.0.0.1:1420, which I'll stop at the end of this session; and the desktop app window I opened for your check, which you can close.
+- **Nothing left running:** the Vite dev server and the desktop app I started for your check were both stopped at the end of the session. Ollama was not used in Phase 4.
 
 ## Open issues
 
