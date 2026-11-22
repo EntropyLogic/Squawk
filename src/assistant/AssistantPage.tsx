@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BookOpen, Check, CircleAlert, Cpu, LockKeyhole, RefreshCw, RotateCcw, Send, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
-import type { RadioProfile } from '../domain/types';
+import type { Channel, RadioProfile } from '../domain/types';
+import type { RepeaterHit, SourcesClient } from '../services/sources';
+import { SourcesPanel } from './SourcesPanel';
 import { validateProfile } from '../domain/validation';
 import { describeError } from '../domain/adapterErrors';
 import { FLAG_TEXT, fallbackText, requestWarnings, type AgentClient, type AgentStatus, type AgentTurn, type ModelDetails, type PlanView, type Counts } from '../services/agent';
@@ -16,8 +18,9 @@ const COUNT_LABELS: [keyof Counts, string][] = [['channels', 'channels'], ['cont
 
 interface Exchange { prompt: string; turn: AgentTurn | null; error: string | null; planState: 'pending' | 'applied' | 'rejected' | 'stale' | null }
 
-export function AssistantPage({ client, profile, flush, onApplied, notify }: {
-  client: AgentClient; profile: RadioProfile; flush: () => Promise<void>; onApplied: (p: RadioProfile) => Promise<void>; notify: (m: string) => void;
+export function AssistantPage({ client, sources, profile, flush, onApplied, onAddChannel, notify }: {
+  client: AgentClient; sources: SourcesClient; profile: RadioProfile; flush: () => Promise<void>; onApplied: (p: RadioProfile) => Promise<void>;
+  onAddChannel: (c: Channel, from: RepeaterHit) => void; notify: (m: string) => void;
 }) {
   const [status, setStatus] = useState<AgentStatus | null>(null);
   const [model, setModel] = useState(loadModel);
@@ -104,7 +107,7 @@ export function AssistantPage({ client, profile, flush, onApplied, notify }: {
       </form>
     </div>
 
-    <div className="panel review-panel">
+    <div className="side-column"><div className="panel review-panel">
       <div className="panel-header"><div><div className="eyebrow">ON THIS COMPUTER ONLY</div><h3>Model</h3></div><Cpu className="muted-icon" size={19} /></div>
       {!status && <p className="microcopy">Checking for Ollama…</p>}
       {status && !status.running && <div className="inline-warning"><CircleAlert size={16} /><span>Ollama is not running on this computer (port {status.port}). Start the Ollama app, then check again. Squawk never uses an online model.</span></div>}
@@ -124,6 +127,7 @@ export function AssistantPage({ client, profile, flush, onApplied, notify }: {
       <button className="subtle-button" onClick={refresh}><RefreshCw size={15} /> Check again</button>
       <div className="agent-policy"><LockKeyhole size={16} /> The assistant cannot write to radios, transmit, flash firmware, run programs, open files or use the internet. It cannot approve its own proposals, and model answers can be wrong.</div>
     </div>
+    <SourcesPanel client={sources} notify={notify} onAddChannel={onAddChannel} /></div>
   </div>;
 }
 
@@ -139,6 +143,7 @@ function TurnView({ turn, profileName, planState, onDecide }: { turn: AgentTurn;
       <div className="fallback"><span className="eyebrow">FROM SQUAWK, NOT THE MODEL</span><p className="reply-text">{fallbackText(turn)}</p></div></>}
     {turn.flags.map(f => <div key={f} className="flag"><CircleAlert size={14} /> {FLAG_TEXT[f] ?? f}</div>)}
     {turn.sources.length > 0 && <div className="sources"><BookOpen size={14} /> Consulted: {turn.sources.map(s => s.title).join(', ')} <span className="microcopy">(Squawk glossary, local)</span></div>}
+    {turn.retrieval.length > 0 && <div className="sources"><BookOpen size={14} /> Searched your repeater lists: {turn.retrieval.map(r => `${r.source} (${r.origin}, updated ${r.importedAt?.slice(0, 10) ?? 'never'})`).join('; ')}</div>}
     {turn.plan && <PlanCard plan={turn.plan} profileName={profileName} state={planState} onDecide={onDecide} />}
     <details className="trace"><summary className="microcopy">What the assistant did ({turn.steps} step{turn.steps === 1 ? '' : 's'})</summary>
       <ol>{turn.trace.map(s => <li key={s.step}><span className="mono">{s.tool}</span> <Pill tone={s.outcome === 'rejected' || s.outcome === 'invalid' ? 'amber' : s.outcome === 'proposed' ? 'teal' : 'muted'}>{s.outcome}</Pill>{s.code && <span className="mono microcopy"> {s.code}</span>}{s.detail && <span className="microcopy"> {s.detail}</span>}</li>)}</ol>
@@ -154,6 +159,7 @@ function PlanCard({ plan, profileName, state, onDecide }: { plan: PlanView; prof
     <CountsRow before={plan.before} after={plan.after} />
     <ol className="proposals">{plan.proposals.map(p => <li key={p.id}><span>{p.summary}</span>
       {p.warnings.map(w => <div key={w} className="flag"><CircleAlert size={14} /> {w}</div>)}
+      {p.provenance && <div className="provenance"><BookOpen size={13} /> From “{p.provenance.source}” ({p.provenance.origin}), row {p.provenance.row}, updated {p.provenance.importedAt?.slice(0, 10) ?? 'never'}. {p.provenance.note}</div>}
       <details><summary className="microcopy">Exact data</summary><pre>{JSON.stringify(p.entity, null, 1)}</pre></details></li>)}</ol>
     {plan.issues.length > 0 && <div className="stack">{plan.issues.slice(0, 5).map((i, n) => <div key={n} className="validation-row"><CircleAlert size={14} /><span>{i.detail}</span><Pill tone={i.level === 'error' ? 'red' : 'amber'}>{i.level}</Pill></div>)}</div>}
     {state === 'pending' && <div className="review-actions">

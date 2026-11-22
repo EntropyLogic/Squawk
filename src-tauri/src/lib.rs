@@ -5,6 +5,7 @@ pub mod dmr;
 pub mod policy;
 pub mod profile;
 pub mod service;
+pub mod sources;
 pub mod store;
 pub mod util;
 
@@ -24,6 +25,13 @@ pub const COMMANDS: &[&str] = &[
     "dmr_status", "dmr_models", "dmr_capabilities", "dmr_discover", "dmr_identify_codeplug", "dmr_import_codeplug", "dmr_read_radio", "dmr_cancel", "dmr_convert_preview",
     "write_preview", "write_approve", "write_execute",
     "agent_status", "agent_model_details", "agent_run", "agent_cancel", "agent_apply", "agent_reject", "agent_reset",
+    "sources_list", "sources_import_file", "sources_add_web", "sources_refresh", "sources_remove", "repeaters_search",
+];
+
+/// Commands that can use the network beyond 127.0.0.1, with the reason each is acceptable.
+/// A test fails if any other code path reaches `sources::fetch`.
+pub const NETWORK: &[(&str, &str)] = &[
+    ("sources_refresh", "downloads one https repeater list the user added, only when the user presses Refresh (sources/fetch.rs; ADR-007)"),
 ];
 
 /// Commands whose names mention a hardware concept, with the reason each is safe.
@@ -267,6 +275,35 @@ fn agent_reject(state: State<'_, AppState>, plan_id: String) -> Result<(), Comma
 #[tauri::command]
 fn agent_reset(state: State<'_, AppState>, profile_id: String) { state.agent.reset(&profile_id) }
 
+// ---- repeater lists (Phase 3 retrieval, ADR-007) ----
+
+#[tauri::command]
+fn sources_list(state: State<'_, AppState>) -> Result<Vec<store::repeaters::SourceMeta>, CommandError> { Ok(sources::list(state.store_mutex()?)?) }
+
+#[tauri::command]
+fn sources_import_file(state: State<'_, AppState>, name: String, licence_note: String, acknowledged: bool, file_name: String, content_b64: String) -> Result<sources::ImportOutcome, CommandError> {
+    let bytes = decode_b64(&content_b64)?;
+    Ok(sources::import_file(state.store_mutex()?, &name, &licence_note, acknowledged, &file_name, &bytes)?)
+}
+
+/// Records a web source. Downloads nothing.
+#[tauri::command]
+fn sources_add_web(state: State<'_, AppState>, name: String, url: String, licence_note: String, acknowledged: bool) -> Result<store::repeaters::SourceMeta, CommandError> {
+    Ok(sources::add_url(state.store_mutex()?, &name, &url, &licence_note, acknowledged)?)
+}
+
+/// The only network command (see NETWORK): the user pressed Refresh on a web source.
+#[tauri::command]
+async fn sources_refresh(state: State<'_, AppState>, source_id: String) -> Result<sources::ImportOutcome, CommandError> { Ok(sources::refresh(state.store_mutex()?, &source_id).await?) }
+
+#[tauri::command]
+fn sources_remove(state: State<'_, AppState>, source_id: String) -> Result<(), CommandError> { Ok(sources::remove(state.store_mutex()?, &source_id)?) }
+
+#[tauri::command]
+fn repeaters_search(state: State<'_, AppState>, query: Option<String>, band: Option<String>, mode: Option<String>, limit: Option<u32>) -> Result<Vec<store::repeaters::RepeaterHit>, CommandError> {
+    Ok(sources::search(state.store_mutex()?, query.as_deref(), band.as_deref(), mode.as_deref(), limit.unwrap_or(50).clamp(1, 200) as usize)?)
+}
+
 /// Write plans are dispatched by the adapter recorded in the store, never by the UI.
 #[tauri::command]
 async fn write_preview(state: State<'_, AppState>, profile_id: String) -> Result<service::Preview, CommandError> {
@@ -325,7 +362,8 @@ pub fn run() {
             chirp_status, chirp_models, chirp_capabilities, chirp_discover, chirp_identify_image, chirp_import_image, chirp_read_radio, chirp_cancel,
             dmr_status, dmr_models, dmr_capabilities, dmr_discover, dmr_identify_codeplug, dmr_import_codeplug, dmr_read_radio, dmr_cancel, dmr_convert_preview,
             write_preview, write_approve, write_execute,
-            agent_status, agent_model_details, agent_run, agent_cancel, agent_apply, agent_reject, agent_reset
+            agent_status, agent_model_details, agent_run, agent_cancel, agent_apply, agent_reject, agent_reset,
+            sources_list, sources_import_file, sources_add_web, sources_refresh, sources_remove, repeaters_search
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Squawk desktop application");
@@ -352,5 +390,30 @@ mod tests {
         for forbidden in ["flash", "transmit", "upload", "shell", "spawn", "firmware"] {
             assert!(!super::COMMANDS.iter().any(|c| c.contains(forbidden)), "no command may mention {forbidden}");
         }
+    }
+
+    /// The only path to the internet is the user's Refresh button: `sources_refresh` →
+    /// `sources::refresh` → `fetch::fetch`. The HTTP client crate is used nowhere else, and
+    /// the assistant module cannot reach any of it.
+    #[test]
+    fn network_egress_has_exactly_one_user_triggered_path() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+        let mut files = vec![];
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).unwrap() { let p = e.unwrap().path(); if p.is_dir() { walk(&p, out) } else if p.extension().is_some_and(|x| x == "rs") { out.push(p) } }
+        }
+        walk(std::path::Path::new(root), &mut files);
+        for f in &files {
+            let full = std::fs::read_to_string(f).unwrap();
+            let text = full.split("#[cfg(test)]").next().unwrap_or_default(); // production code only
+            let rel = f.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+            if rel.ends_with("tests.rs") { continue; }
+            if text.contains("ureq::") { assert_eq!(rel, "sources/fetch.rs", "HTTP client used outside sources/fetch.rs"); }
+            if text.contains("fetch::fetch(") { assert_eq!(rel, "sources/mod.rs", "{rel} calls the downloader"); }
+            if text.contains("sources::refresh(") { assert_eq!(rel, "lib.rs", "{rel} triggers a download"); }
+            if rel.starts_with("agent/") { assert!(!text.contains("sources::refresh") && !text.contains("fetch::"), "{rel}: the assistant can reach the network"); }
+            if text.contains("TcpStream::connect") { assert_eq!(rel, "agent/ollama.rs", "{rel} opens sockets"); }
+        }
+        assert_eq!(super::NETWORK.iter().map(|(c, _)| *c).collect::<Vec<_>>(), ["sources_refresh"]);
     }
 }

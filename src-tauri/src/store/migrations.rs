@@ -18,6 +18,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration { version: 1, name: "initial", sql: include_str!("../../migrations/0001_initial.sql") },
     Migration { version: 2, name: "profile_v2_device_bindings", sql: include_str!("../../migrations/0002_profile_v2_device_bindings.sql") },
     Migration { version: 3, name: "profile_v3_dmr", sql: include_str!("../../migrations/0003_profile_v3_dmr.sql") },
+    Migration { version: 4, name: "repeater_sources", sql: include_str!("../../migrations/0004_repeater_sources.sql") },
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -90,12 +91,12 @@ mod tests {
     #[test]
     fn fresh_database_reaches_latest_and_reopen_is_idempotent() {
         let mut conn = Connection::open_in_memory().unwrap();
-        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 3);
-        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 3);
+        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 4);
+        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 4);
         let n: i64 = conn.query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0)).unwrap();
-        assert_eq!(n, 3);
+        assert_eq!(n, 4);
         let uv: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-        assert_eq!(uv, 3);
+        assert_eq!(uv, 4);
     }
 
     #[test]
@@ -103,7 +104,7 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         migrate(&mut conn, MIGRATIONS).unwrap();
         conn.execute("INSERT INTO schema_migrations (version, name, sha256) VALUES (99, 'future', 'x')", []).unwrap();
-        assert!(matches!(migrate(&mut conn, MIGRATIONS), Err(MigrationError::DatabaseNewerThanApp { found: 99, supported: 3 })));
+        assert!(matches!(migrate(&mut conn, MIGRATIONS), Err(MigrationError::DatabaseNewerThanApp { found: 99, supported: 4 })));
     }
 
     #[test]
@@ -131,7 +132,7 @@ mod tests {
              INSERT INTO zone_channels VALUES ('p','z',0,'a'),('p','z',1,'b');
              INSERT INTO profile_revisions VALUES ('p',4,1,'{}','0000000000000000000000000000000000000000000000000000000000000000','user','2026-11-19T00:00:00Z');",
         ).unwrap();
-        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 3);
+        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 4);
         let row: (String, f64, Option<String>) = conn.query_row("SELECT tx_sq_type, tx_sq_hz, rx_sq_type FROM channels WHERE id = 'a'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
         assert_eq!(row, ("ctcss".into(), 100.0, None));
         let zone_members: i64 = conn.query_row("SELECT COUNT(*) FROM zone_channels", [], |r| r.get(0)).unwrap();
@@ -161,7 +162,7 @@ mod tests {
              INSERT INTO zones VALUES ('p','z',0,'Z');
              INSERT INTO zone_channels VALUES ('p','z',0,'a'),('p','z',1,'b');",
         ).unwrap();
-        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 3);
+        assert_eq!(migrate(&mut conn, MIGRATIONS).unwrap(), 4);
         let members: Vec<(String, i64, String)> = conn.prepare("SELECT side, position, channel_id FROM zone_channels ORDER BY position").unwrap()
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().collect::<Result<_, _>>().unwrap();
         assert_eq!(members, vec![("A".into(), 0, "a".into()), ("A".into(), 1, "b".into())]);

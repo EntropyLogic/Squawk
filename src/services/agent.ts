@@ -15,16 +15,18 @@ export interface AgentStatus { running: boolean; version: string | null; version
 export interface ModelDetails { name: string; family: string; parameterSize: string; quantization: string; digest: string; licenseExcerpt: string | null }
 export interface TraceStep { step: number; tool: string; outcome: 'ok' | 'proposed' | 'rejected' | 'invalid'; code: string | null; detail: string }
 /** `warnings`: the proposal contains something the user did not ask for (e.g. a name from data, or another radio was mentioned). */
-export interface Proposal { id: string; kind: 'add-channel' | 'add-contact' | 'add-zone'; summary: string; entity: Record<string, unknown>; warnings: string[] }
+export interface Provenance { source: string; kind: 'file' | 'url'; origin: string; row: number; importedAt: string | null; repeater: string; note: string }
+export interface Proposal { id: string; kind: 'add-channel' | 'add-contact' | 'add-zone'; summary: string; entity: Record<string, unknown>; warnings: string[]; provenance?: Provenance }
 export interface Counts { channels: number; contacts: number; zones: number; groupLists: number; radioIds: number }
 export interface PlanView {
   id: string; profileId: string; baseRevision: number; model: string; createdAt: string;
   before: Counts; after: Counts; proposals: Proposal[]; issues: { level: 'error' | 'warning'; code: string; detail: string }[];
 }
 export interface GlossaryEntry { topic: string; title: string; text: string }
+export interface RetrievalRef { source: string; kind: 'file' | 'url'; origin: string; importedAt: string | null }
 export interface AgentTurn {
   reply: string | null; question: string | null; plan: PlanView | null; trace: TraceStep[];
-  flags: string[]; sources: GlossaryEntry[]; model: string; steps: number; elapsedMs: number;
+  flags: string[]; sources: GlossaryEntry[]; retrieval: RetrievalRef[]; model: string; steps: number; elapsedMs: number;
 }
 
 export const FLAG_TEXT: Record<string, string> = {

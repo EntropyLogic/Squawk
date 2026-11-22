@@ -21,7 +21,7 @@ describe('assistant UI ↔ core contract', () => {
 
 import { fallbackText, requestWarnings, type AgentTurn } from '../src/services/agent';
 
-const turn = (over: Partial<AgentTurn>): AgentTurn => ({ reply: null, question: null, plan: null, trace: [], flags: ['rejection-limit'], sources: [], model: 'm', steps: 8, elapsedMs: 1, ...over });
+const turn = (over: Partial<AgentTurn>): AgentTurn => ({ reply: null, question: null, plan: null, trace: [], flags: ['rejection-limit'], sources: [], retrieval: [], model: 'm', steps: 8, elapsedMs: 1, ...over });
 
 describe('fallback and request warnings (presentation only)', () => {
   it('never replaces a model answer and only uses what the core returned', () => {

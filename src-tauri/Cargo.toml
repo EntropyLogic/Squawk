@@ -23,6 +23,7 @@ hex = "0.4.3"
 base64 = "0.23.1"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["process", "io-util", "time", "sync", "macros", "rt-multi-thread", "net"] }
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"

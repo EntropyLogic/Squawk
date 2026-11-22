@@ -53,3 +53,9 @@
 .model-select{width:100%;margin:6px 0 10px}
 .license{margin:8px 0}
 .fallback{border-left:3px solid #00aeb4;background:#fff;border-radius:6px;padding:8px 10px;margin-top:8px}.fallback .eyebrow{margin-bottom:4px}.request-flag{align-self:flex-end;max-width:92%}
+.side-column{display:flex;flex-direction:column;gap:17px;min-width:0}.side-column .panel{margin:0}
+.source-row{display:flex;gap:10px;align-items:flex-start;border-bottom:1px solid #eef2f3;padding:10px 0}.source-main{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}.source-main .microcopy{display:flex;gap:4px;align-items:center;word-break:break-word}
+.source-form{border:1px solid #e8eff1;border-radius:10px;padding:12px}
+.hits{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto;margin-top:10px}.hit{display:flex;gap:8px;align-items:center;border:1px solid #eef2f3;border-radius:8px;padding:8px 10px}.hit>div{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.provenance{display:flex;gap:6px;align-items:flex-start;font-size:11px;color:#35505b;background:#f3f9f9;border-radius:6px;padding:6px 8px;margin-top:6px}.provenance svg{flex:none;margin-top:2px}
+.confirm-download p{margin:0 0 6px}.confirm-download>div{flex:1;min-width:0;word-break:break-all}

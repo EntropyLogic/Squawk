@@ -93,10 +93,16 @@ pub struct AgentTurn {
     /// Heuristic warnings about the model's text (e.g. it claims an action it cannot take).
     pub flags: Vec<String>,
     pub sources: Vec<glossary::Entry>,
+    /// Repeater lists the assistant searched in this request, with their origin and import time.
+    pub retrieval: Vec<RetrievalRef>,
     pub model: String,
     pub steps: usize,
     pub elapsed_ms: u64,
 }
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RetrievalRef { pub source: String, pub kind: String, pub origin: String, pub imported_at: Option<String> }
 
 struct Pending { view: PlanView, expires: Instant }
 
@@ -141,8 +147,9 @@ pub fn text_flags(text: &str) -> Vec<String> {
 /// The text says something was added or proposed. Flagged when no proposal exists.
 fn claims_changes(text: &str) -> bool {
     let t = text.to_lowercase();
-    ["i proposed", "i've proposed", "i have proposed", "proposed a", "proposed the", "proposed one", "i added", "i've added", "i have added", "has been added", "have been added",
-        "added to", "i created", "i've created", "has been created", "contact added", "channel added", "zone added", "zone created", "proposing"].iter().any(|p| t.contains(p))
+    // First-person or completed-action phrasing only: "repeaters you have added" is not a claim.
+    ["i proposed", "i've proposed", "i have proposed", "i am proposing", "i'm proposing", "i added", "i've added", "i have added", "has been added", "have been added to your",
+        "i created", "i've created", "has been created", "contact added", "channel added", "zone added", "zone created"].iter().any(|p| t.contains(p))
 }
 
 fn system_prompt(open: &RadioProfile) -> String {
@@ -154,6 +161,7 @@ Answer every message with exactly one JSON object: {{"action": {{...}}}}. Tools:
 - read_profile {{profileId?, query?, limit?}}: channels, contacts and zones of a profile. Use it before referring to existing channels or contacts, and use their exact ids.
 - explain_setting {{topic}}: Squawk's glossary. Use it for explanations; do not cite other sources.
 - validate_profile {{}} and show_diff {{}}: check the draft and list your pending proposals.
+- search_repeaters {{query?, band?, mode?, limit?}}: search repeater lists the user added to Squawk (never the internet). Results may be out of date; say so.
 - propose_add_rx_channel, propose_contact, propose_zone: propose an addition to the open profile.
 - reply {{message}}: answer the user and finish. ask_user {{question}}: ask for a missing detail and finish.
 
@@ -287,6 +295,7 @@ impl AgentService {
         }
         messages.push(json!({ "role": "user", "content": message }));
         let (mut trace, mut rejections) = (vec![], 0usize);
+        let mut retrieval: Vec<RetrievalRef> = vec![];
         let (mut reply, mut question, mut flags) = (None, None, vec![]);
         let mut steps = 0;
         let fail = |e: ServiceError, ws: &Workspace, steps: usize, rej: usize| Err((e, (steps, ws.proposals.len(), rej)));
@@ -348,6 +357,25 @@ impl AgentService {
                 }
                 Action::ExplainSetting(t) => ws.explain(t),
                 Action::ValidateProfile => Outcome::Data(ws.validate()),
+                Action::SearchRepeaters(a) => {
+                    let found = crate::sources::list(store).and_then(|srcs| {
+                        let hits = crate::sources::search(store, a.query.as_deref(), a.band.as_deref(), a.mode.as_deref(), a.limit.unwrap_or(10).clamp(1, 20) as usize)?;
+                        Ok((srcs.len(), hits))
+                    });
+                    match found {
+                        Ok((n, hits)) => {
+                            for h in &hits {
+                                let origin = if h.source_kind == "url" { h.origin.trim_start_matches("https://").split(['/', '?', '#']).next().unwrap_or_default().to_string() } else { h.origin.clone() };
+                                let r = RetrievalRef { source: h.source_name.clone(), kind: h.source_kind.clone(), origin, imported_at: h.imported_at.clone() };
+                                if !retrieval.contains(&r) { retrieval.push(r); }
+                            }
+                            ws.record_retrieved(&hits);
+                            Outcome::Data(tools::repeater_view(&hits, n))
+                        }
+                        Err(ServiceError::Rejected { message, .. }) => Outcome::Rejected(tools::ToolError { code: "args.invalid", message }),
+                        Err(e) => return fail(e, &ws, steps, rejections),
+                    }
+                }
                 Action::ShowDiff => Outcome::Data(ws.diff()),
                 Action::ProposeChannel(a) => ws.propose_channel(a),
                 Action::ProposeContact(a) => ws.propose_contact(a),
@@ -397,7 +425,7 @@ impl AgentService {
         }
         let sources = ws.sources.iter().filter_map(|t| glossary::lookup(t).copied()).collect();
         let counts = (steps, ws.proposals.len(), rejections);
-        Ok((AgentTurn { reply, question, plan, trace, flags, sources, model: model.to_string(), steps, elapsed_ms: started.elapsed().as_millis() as u64 }, counts))
+        Ok((AgentTurn { reply, question, plan, trace, flags, sources, retrieval, model: model.to_string(), steps, elapsed_ms: started.elapsed().as_millis() as u64 }, counts))
     }
 
     /// The user approved the plan in the UI. Re-checks everything against the store now,
