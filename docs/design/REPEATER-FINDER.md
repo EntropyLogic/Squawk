@@ -1,0 +1,81 @@
+# Repeater finder and trip lists
+
+The assistant can find repeaters near a town ("repeaters near me") or along a trip, and can propose a channel list for the trip. It works offline from the user's own repeater lists. It never invents a repeater, a callsign or a frequency.
+
+## Data
+
+- **Repeater lists** come from the user (ADR-007):
+  - the free HearHam directory, downloaded once on first start unless turned off;
+  - a CHIRP or generic CSV;
+  - a HearHam JSON file;
+  - a web list the user added.
+- **Coordinates.** Migration 6 adds `lat` and `lon` to `repeaters`. The values are checked to be in range, and a partial index covers located rows. CSV imports read `Lat`/`Latitude` and `Long`/`Lon`/`Lng`/`Longitude`. A `State` column is appended to the town ("Springfield" + "Illinois" becomes "Springfield, Illinois"), so towns with the same name in different states stay apart.
+- **Reference list** (`agent/reference.rs`): fixed US allocations that do not depend on where the user is.
+  - the seven NOAA Weather Radio channels (NFM);
+  - the national simplex calling frequencies on 6 m, 2 m, 1.25 m and 70 cm (FM, from the ARRL band plan).
+
+## Tools (schema `agent-action-v3`)
+
+| Tool | Kind | What it does |
+| --- | --- | --- |
+| `find_repeaters` | read | Repeaters near one place (`near`) or along a route (`near` → `via` → `to`), within `radius_km`. Can filter by band and mode. Returns the distance along and from the route. |
+| `reference_frequencies` | read | The reference list (`weather`, `calling` or `all`). |
+| `propose_trip_list` | propose | A complete trip plan in one proposal set (see below). |
+
+Results from `find_repeaters` and `reference_frequencies` are recorded as provenance. A later `propose_add_rx_channel` can then use their values, and the plan card shows where each value came from:
+
+- a repeater shows "From “list” (origin), row N, updated date";
+- a reference channel shows "From Squawk's reference list (NOAA Weather Radio (US))".
+
+### `propose_trip_list`
+
+Defaults:
+
+- bands 2 m and 70 cm;
+- 25 km corridor (5–60 km);
+- up to 12 repeaters (at most 20).
+
+The proposal set contains:
+
+1. **Repeaters.** Analog repeaters only (DMR and other digital modes are listed as skipped), spread evenly along the route in driving order. Each is a receive-only channel on the repeater output, named from its callsign. Input, offset and access tone are never turned into transmit settings.
+2. **Weather.** The seven NOAA channels, if `weather` (default on).
+3. **Calling.** The calling channels for the chosen bands, if `calling` (default on). Duplicates already in the profile are skipped.
+4. **Zone.** A zone "From to To" holding all of the above.
+
+If the user has no repeater lists, only the weather and calling channels are proposed, and the reply says how to get the free directory.
+
+## Finding places offline
+
+`sources/route.rs` does the place matching and route maths:
+
+- **Matching a town.** A typed place ("St. Paul MN", "Saint Paul, Minnesota") is normalised: saint → st, mount → mt, fort → ft, and the state is recognised as a code or a full name. The place matches a record only on the record's town (the first comma part, minus trailing region words), so:
+  - "West Springfield" and "Springfield Gardens" are not "Springfield";
+  - if both sides name a state, the states must agree.
+- **Locating it.** The place's position is the median of its matching records' coordinates. Records that name the state come first. The answer counts only if 75% of those records lie within 40 km of the median. If they are spread over several areas (Portland, OR and Portland, ME), the tool says the place is ambiguous and the model asks the user.
+- **The corridor.** The route is the straight line through `near`, `via` and `to`, measured with an equirectangular projection. A repeater counts if it lies within the corridor. `spread()` then samples evenly along the route, so one city's many repeaters do not crowd out the rest of the trip.
+- **Fallback.** If the endpoints cannot be located (a list without coordinates), the planner matches town names and says it did.
+
+## "Near me"
+
+- **Your area.** Settings › Assistant has a **Your area** field (a town and state, at most 60 characters). It is stored in this computer's web storage.
+- **Sent as context.** Each request includes it as `homeArea` in the context, which the core checks like every other context field. The context note tells the model to use it for "near me", "around me" and "here".
+- **Visible.** The parrot's "Sharing with the local model" line shows it.
+- **If it is empty,** the model asks which town and state.
+- **No lookups.** Squawk never looks the area up online; it is only matched against the user's lists.
+
+## Safety
+
+- Every proposal is receive-only and goes through the normal plan review. Nothing is applied until the user approves it, and nothing is written to a radio.
+- The gateway rejects any proposal value that did not come from the user, the context, a retrieved record or the reference list.
+- Model output is still parsed against the allowlist. The new tools only read the local database or build proposals.
+
+## Tests
+
+- `sources/route.rs`: name variants, look-alike towns, ambiguity, route order and even spreading.
+- `sources/json.rs`: the HearHam format, skips, tones, DCS and modes.
+- `sources/csv.rs`: coordinates and state columns.
+- `agent/gateway_tests.rs`: a trip list (route order, receive-only, provenance, zone), the no-list case, a "near" search with provenance, and the area in the context note.
+- Ignored tests, run by hand:
+  - `live_hearham_directory_downloads_and_parses` (network): 10.2 MB in about 3.5 s, 20,927 repeaters kept and 3,471 skipped;
+  - `real_hearham_file_plans_a_route` (a local copy).
+- Screenshots: `docs/evidence/repeater-finder/`.

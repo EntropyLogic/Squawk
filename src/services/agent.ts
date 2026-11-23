@@ -15,7 +15,8 @@ export interface AgentStatus { running: boolean; version: string | null; version
 export interface ModelDetails { name: string; family: string; parameterSize: string; quantization: string; digest: string; licenseExcerpt: string | null }
 export interface TraceStep { step: number; tool: string; outcome: 'ok' | 'proposed' | 'rejected' | 'invalid'; code: string | null; detail: string }
 /** `warnings`: the proposal contains something the user did not ask for (e.g. a name from data, or another radio was mentioned). */
-export interface Provenance { source: string; kind: 'file' | 'url'; origin: string; row: number; importedAt: string | null; repeater: string; note: string }
+/** `kind` 'reference': Squawk's built-in list of published frequencies (NOAA weather, calling channels). */
+export interface Provenance { source: string; kind: 'file' | 'url' | 'reference'; origin: string; row: number; importedAt: string | null; repeater: string; note: string }
 export interface Proposal { id: string; kind: 'add-channel' | 'add-contact' | 'add-zone'; summary: string; entity: Record<string, unknown>; warnings: string[]; provenance?: Provenance }
 export interface Counts { channels: number; contacts: number; zones: number; groupLists: number; radioIds: number }
 export interface PlanView {
@@ -39,6 +40,8 @@ export interface UiContext {
   selectedChannelIds?: string[];
   digitalView?: string;
   sdr?: { running: boolean; simulated: boolean; listenHz: number | null; mode: string | null };
+  /** The town the user typed in Settings ("Springfield, IL"), for "repeaters near me". Stays on this computer. */
+  homeArea?: string;
 }
 
 export const FLAG_TEXT: Record<string, string> = {

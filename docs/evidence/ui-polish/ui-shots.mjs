@@ -72,7 +72,10 @@ async function open(native) {
         }
         case 'agent_apply': { const cur = profiles[window.__lastSaved] ?? Object.values(profiles)[0]; const next = { ...cur, channels: [...cur.channels, data.turn.turn.plan.proposals[0].entity], revision: cur.revision + 1 }; profiles[cur.id] = next; return next; }
         case 'agent_reset': case 'agent_cancel': case 'agent_reject': window.__rejected = (window.__rejected ?? 0) + 1; return null;
-        case 'sources_list': return data.sources;
+        // __noSources: a fresh install with no repeater lists (the first-start directory download runs).
+        case 'sources_list': return window.__noSources ? (window.__directory ? [window.__directory] : []) : data.sources;
+        case 'sources_add_preset': window.__directory = { id: 'rs-hearham', name: 'HearHam repeater directory', kind: 'url', origin: 'https://hearham.com/api/repeaters/v1', licenceNote: 'HearHam: free to use and free to use in your application.', createdAt: '2026-11-22T20:00:00Z', importedAt: null, contentSha256: null, contentBytes: 0, format: null, recordCount: 0 }; return window.__directory;
+        case 'sources_refresh': await new Promise(r => setTimeout(r, window.__slowDirectory ? 60000 : 1500)); window.__directory = { ...window.__directory, importedAt: '2026-11-22T20:00:02Z', format: 'hearham-json', recordCount: 20924 }; return { source: window.__directory, skipped: 3474, skippedExamples: [] };
         case 'repeaters_search': return [];
         case 'sdr_status': return { state: 'idle', session: 0, kind: null, live: false, label: null, rateHz: null, centerHz: null, gainDb: null, gainRange: null, mode: 'off', offsetHz: 0, stats: null, recording: null, lastError: null };
         case 'sdr_discover': return data.sdrDiscovery;
@@ -218,6 +221,14 @@ const scenes = {
   },
   'native-compatibility': async p => { await nav(p, 'Compatibility'); },
   'native-settings': async p => { await nav(p, 'Settings'); },
+  // Repeater finder: the free directory downloads once on first start (a fresh install has no lists).
+  'copilot-first-run': async p => { await p.addInitScript(() => { window.__noSources = true; window.__slowDirectory = true; }); await p.reload(); await p.waitForTimeout(500); await p.getByRole('button', { name: /^Ask Squawk/ }).click(); await p.waitForTimeout(450); },
+  'copilot-first-run-done': async p => { await p.addInitScript(() => { window.__noSources = true; }); await p.reload(); await p.waitForTimeout(2400); },
+  'copilot-directory-offer': async p => { await p.addInitScript(() => { window.__noSources = true; try { localStorage.setItem('squawk.directoryAuto', 'off'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await p.getByRole('button', { name: /^Ask Squawk/ }).click(); await p.waitForTimeout(450); },
+  'native-settings-area': async p => { await nav(p, 'Settings'); await p.getByLabel('Your area (town and state)').fill('Springfield, IL'); await p.waitForTimeout(200); },
+  'copilot-near-me': async p => { await nav(p, 'Settings'); await p.getByLabel('Your area (town and state)').fill('Springfield, IL'); await nav(p, 'Overview'); await p.keyboard.press('Meta+j'); await p.waitForTimeout(300);
+    await p.locator('#copilot-panel').getByRole('button', { name: 'Find repeaters near me' }).click(); await p.waitForTimeout(900);
+    console.log('copilot-near-me context', JSON.stringify(await p.evaluate(() => window.__lastContext))); },
   'browser-overview': async p => {},
   'browser-signal': async p => { await nav(p, 'Signal lab'); },
   'browser-assistant': async p => { await nav(p, '(Squawk )?Assistant'); },

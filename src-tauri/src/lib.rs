@@ -26,7 +26,7 @@ pub const COMMANDS: &[&str] = &[
     "dmr_status", "dmr_models", "dmr_capabilities", "dmr_discover", "dmr_identify_codeplug", "dmr_import_codeplug", "dmr_read_radio", "dmr_cancel", "dmr_convert_preview",
     "write_preview", "write_approve", "write_execute",
     "agent_status", "agent_model_details", "agent_run", "agent_cancel", "agent_apply", "agent_reject", "agent_reset",
-    "sources_list", "sources_import_file", "sources_add_web", "sources_refresh", "sources_remove", "repeaters_search",
+    "sources_list", "sources_import_file", "sources_add_web", "sources_add_preset", "sources_refresh", "sources_remove", "repeaters_search",
     "sdr_status", "sdr_discover", "sdr_start", "sdr_tune", "sdr_gain", "sdr_demod", "sdr_record", "sdr_stop", "sdr_presets_list", "sdr_preset_save", "sdr_preset_delete",
 ];
 
@@ -311,9 +311,16 @@ fn sources_add_web(state: State<'_, AppState>, name: String, url: String, licenc
     Ok(sources::add_url(state.store_mutex()?, &name, &url, &licence_note, acknowledged)?)
 }
 
-/// The only network command (see NETWORK): the user pressed Refresh on a web source.
+/// The only network command (see NETWORK): the user pressed Refresh or Download on a web
+/// source, or Squawk's first start downloads the built-in free directory (ADR-007, amended).
 #[tauri::command]
 async fn sources_refresh(state: State<'_, AppState>, source_id: String) -> Result<sources::ImportOutcome, CommandError> { Ok(sources::refresh(state.store_mutex()?, &source_id).await?) }
+
+/// Records a built-in source (e.g. the HearHam directory). Downloads nothing; see sources_refresh.
+#[tauri::command]
+fn sources_add_preset(state: State<'_, AppState>, preset: String, acknowledged: bool) -> Result<store::repeaters::SourceMeta, CommandError> {
+    Ok(sources::add_preset(state.store_mutex()?, &preset, acknowledged)?)
+}
 
 #[tauri::command]
 fn sources_remove(state: State<'_, AppState>, source_id: String) -> Result<(), CommandError> { Ok(sources::remove(state.store_mutex()?, &source_id)?) }
@@ -446,7 +453,7 @@ pub fn run() {
             dmr_status, dmr_models, dmr_capabilities, dmr_discover, dmr_identify_codeplug, dmr_import_codeplug, dmr_read_radio, dmr_cancel, dmr_convert_preview,
             write_preview, write_approve, write_execute,
             agent_status, agent_model_details, agent_run, agent_cancel, agent_apply, agent_reject, agent_reset,
-            sources_list, sources_import_file, sources_add_web, sources_refresh, sources_remove, repeaters_search,
+            sources_list, sources_import_file, sources_add_web, sources_add_preset, sources_refresh, sources_remove, repeaters_search,
             sdr_status, sdr_discover, sdr_start, sdr_tune, sdr_gain, sdr_demod, sdr_record, sdr_stop, sdr_presets_list, sdr_preset_save, sdr_preset_delete
         ])
         .run(tauri::generate_context!())

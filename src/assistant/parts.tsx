@@ -62,7 +62,9 @@ export function PlanCard({ plan, profileName, state, onDecide }: { plan: PlanVie
       <span className="change-tag">{p.kind === 'add-channel' ? 'New channel' : p.kind === 'add-contact' ? 'New contact' : 'New zone'}</span>
       <span>{p.summary}</span>
       {p.warnings.map(w => <Callout key={w} tone="amber">{w}</Callout>)}
-      {p.provenance && <p className="faint small"><BookOpen size={12} /> From “{p.provenance.source}” ({p.provenance.origin}), row {p.provenance.row}, updated {p.provenance.importedAt?.slice(0, 10) ?? 'never'}. {p.provenance.note}</p>}
+      {p.provenance && <p className="faint small"><BookOpen size={12} /> {p.provenance.kind === 'reference'
+        ? <>From Squawk’s reference list ({p.provenance.origin}). {p.provenance.note}</>
+        : <>From “{p.provenance.source}” ({p.provenance.origin}), row {p.provenance.row}, updated {p.provenance.importedAt?.slice(0, 10) ?? 'never'}. {p.provenance.note}</>}</p>}
       <details><summary className="faint small">Exact data that would be added</summary><pre className="restore">{JSON.stringify(p.entity, null, 1)}</pre></details></li>)}</ol>
     {plan.issues.length > 0 && <div className="stack" style={{ gap: 6 }}>{plan.issues.slice(0, 5).map((i, n) => <Callout key={n} tone={i.level === 'error' ? 'coral' : 'amber'} icon={<CircleAlert size={15} />}>{i.detail}</Callout>)}</div>}
     {state === 'pending' && <div className="row" style={{ flexWrap: 'wrap' }}>

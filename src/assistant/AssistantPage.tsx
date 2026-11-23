@@ -16,8 +16,9 @@ import { ModelSetup, PlanCard, TurnView } from './parts';
 
 const gb = (n: number) => `${(n / 1e9).toFixed(1)} GB`;
 
-export function AssistantPage({ session, sources, onAddChannel, notify, onTune }: {
+export function AssistantPage({ session, sources, onAddChannel, notify, onTune, onSourcesChanged, sourcesRevision }: {
   session: AssistantSession; sources: SourcesClient; onAddChannel: (c: Channel, from: RepeaterHit) => void; notify: (m: string) => void; onTune: (s: Suggestion) => void;
+  onSourcesChanged?: (count: number) => void; sourcesRevision?: number;
 }) {
   const { profile, status, checking, recheck, model, setModel, usable, chosen, details, history, busy, send: sendTo, decide, reset, cancel, draftInvalid } = session;
   const [text, setText] = useState('');
@@ -95,7 +96,7 @@ export function AssistantPage({ session, sources, onAddChannel, notify, onTune }
       {side === 'review' && (planned.length === 0
         ? <EmptyState icon={<ShieldCheck size={20} />} title="No proposals yet">When the assistant proposes changes, they appear here with every change spelled out. Nothing changes until you apply them.</EmptyState>
         : <div className="inspector-body stack" style={{ paddingTop: 12 }}>{planned.map(({ x, i }) => <PlanCard key={i} plan={x.turn!.plan!} profileName={profile.name} state={x.planState} onDecide={approve => { if (x.turn?.plan) void decide(i, x.turn.plan, approve); }} />)}</div>)}
-      {side === 'sources' && <SourcesPanel client={sources} notify={notify} onAddChannel={onAddChannel} />}
+      {side === 'sources' && <SourcesPanel client={sources} notify={notify} onAddChannel={onAddChannel} onSourcesChanged={onSourcesChanged} revision={sourcesRevision} />}
     </aside>
   </div>;
 }

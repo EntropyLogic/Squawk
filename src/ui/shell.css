@@ -127,6 +127,10 @@ button.sb-item:hover { background: var(--chrome-hover); color: var(--chrome-text
 .copilot .setup { padding: 8px 0; }
 .copilot .setup-compact h3 { font-size: var(--fs-md); }
 .copilot .plan-card .pane-body { padding: 12px; }
+/* The free repeater directory, offered while the user has no repeater lists. */
+.directory-offer { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--raised); }
+.directory-offer p { margin: 2px 0 0; line-height: 1.45; }
+.directory-offer.is-compact { margin-left: 36px; flex-direction: column; align-items: flex-start; gap: 8px; }
 .change-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: var(--fs-sm); }
 .change-list li { display: flex; flex-direction: column; gap: 4px; padding-left: 10px; border-left: 2px solid var(--ok); }
 .change-tag { font-size: var(--fs-xs); font-weight: 600; color: var(--ok); }

@@ -5,6 +5,7 @@ import { describeError } from '../domain/adapterErrors';
 import { bytesToBase64 } from '../services/radio';
 import { BANDS, mhzText, originText, type RepeaterHit, type SourceMeta, type SourcesClient } from '../services/sources';
 import { Button, Callout, Checkbox, Dialog, EmptyState, FileButton, IconButton, Input, Select } from '../ui/kit';
+import { DirectoryOffer } from './RepeaterDirectory';
 
 const date = (s: string | null) => s ? s.replace('T', ' ').slice(0, 16) : 'never';
 const RX_MODES: Record<string, Mode> = { FM: 'FM', NFM: 'NFM', AM: 'AM', WFM: 'WFM' };
@@ -13,7 +14,13 @@ const RX_MODES: Record<string, Mode> = { FM: 'FM', NFM: 'NFM', AM: 'AM', WFM: 'W
  * Repeater lists the assistant may search. Nothing here runs by itself: files are imported
  * when chosen, and a web list is downloaded only when the user confirms Refresh.
  */
-export function SourcesPanel({ client, notify, onAddChannel }: { client: SourcesClient; notify: (m: string) => void; onAddChannel: (c: Channel, from: RepeaterHit) => void }) {
+export function SourcesPanel({ client, notify, onAddChannel, onSourcesChanged, revision }: {
+  client: SourcesClient; notify: (m: string) => void; onAddChannel: (c: Channel, from: RepeaterHit) => void;
+  /** The number of lists changed (the parrot offers the directory only while there are none). */
+  onSourcesChanged?: (count: number) => void;
+  /** Changes when a list was added elsewhere (the first-start directory download). */
+  revision?: number;
+}) {
   const [sources, setSources] = useState<SourceMeta[]>([]);
   const [form, setForm] = useState<'file' | 'web' | null>(null);
   const [name, setName] = useState('');
@@ -27,8 +34,8 @@ export function SourcesPanel({ client, notify, onAddChannel }: { client: Sources
   const [band, setBand] = useState('');
   const [hits, setHits] = useState<RepeaterHit[] | null>(null);
 
-  const reload = useCallback(async () => { try { setSources(await client.list()); } catch (e) { notify(describeError(e)); } }, [client, notify]);
-  useEffect(() => { reload(); }, [reload]);
+  const reload = useCallback(async () => { try { const s = await client.list(); setSources(s); onSourcesChanged?.(s.length); } catch (e) { notify(describeError(e)); } }, [client, notify, onSourcesChanged]);
+  useEffect(() => { reload(); }, [reload, revision]);
   const reset = () => { setForm(null); setName(''); setNote(''); setUrl(''); setAck(false); setFile(null); };
 
   async function run<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {
@@ -38,7 +45,7 @@ export function SourcesPanel({ client, notify, onAddChannel }: { client: Sources
 
   async function chooseFile(f: File | undefined) {
     if (!f) { setFile(null); return; }
-    if (f.size > 5 * 1024 * 1024) { notify('Repeater lists can be at most 5 MB.'); return; }
+    if (f.size > 16 * 1024 * 1024) { notify('Repeater lists can be at most 16 MB.'); return; }
     setFile({ name: f.name, b64: bytesToBase64(new Uint8Array(await f.arrayBuffer())) });
     if (!name) setName(f.name.replace(/\.[^.]+$/, '').slice(0, 80));
   }
@@ -74,7 +81,8 @@ export function SourcesPanel({ client, notify, onAddChannel }: { client: Sources
   const canSubmit = !busy && ack && name.trim() && note.trim() && (form === 'file' ? !!file : url.trim().startsWith('https://'));
   return <div className="inspector-body stack" style={{ paddingTop: 12 }}>
     <p className="small muted">The assistant can search these lists, never the internet. Lists can be out of date; check a repeater locally before relying on it.</p>
-    {sources.length === 0 && !form && <EmptyState icon={<Globe size={20} />} title="No repeater lists yet">Squawk ships none. Import a CSV you may use, or add a web list you download on request.</EmptyState>}
+    {sources.length === 0 && !form && <EmptyState icon={<Globe size={20} />} title="No repeater lists yet">Squawk ships none. Download the free directory below, import a file you may use, or add a web list you download on request.</EmptyState>}
+    {!sources.some(s => s.origin.includes('hearham.com')) && !form && <DirectoryOffer client={client} notify={notify} onReady={() => void reload()} />}
     {sources.map(s => <div key={s.id} className="pane"><div className="pane-body" style={{ padding: '8px 10px' }}>
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <div className="grow" style={{ minWidth: 0 }}><strong>{s.name}</strong>
@@ -84,14 +92,14 @@ export function SourcesPanel({ client, notify, onAddChannel }: { client: Sources
         <IconButton label={`Remove ${s.name}`} disabled={busy} icon={<Trash2 size={13} />} onClick={async () => { await run('Remove', () => client.remove(s.id)); reload(); }} />
       </div>
     </div></div>)}
-    {!form && <div className="row"><Button size="sm" icon={<FileUp size={13} />} onClick={() => setForm('file')}>Import a CSV file</Button><Button size="sm" icon={<Globe size={13} />} onClick={() => setForm('web')}>Add a web list</Button></div>}
+    {!form && <div className="row"><Button size="sm" icon={<FileUp size={13} />} onClick={() => setForm('file')}>Import a file</Button><Button size="sm" icon={<Globe size={13} />} onClick={() => setForm('web')}>Add a web list</Button></div>}
     {form && <div className="pane"><div className="pane-body stack">
-      {form === 'file' && <FileButton label={file ? file.name : 'Choose a CSV file…'} accept=".csv,text/csv,text/plain" onFile={chooseFile} icon={<FileUp size={15} />} />}
+      {form === 'file' && <FileButton label={file ? file.name : 'Choose a CSV or JSON file…'} accept=".csv,.json,text/csv,text/plain,application/json" onFile={chooseFile} icon={<FileUp size={15} />} />}
       {form === 'web' && <Input size="sm" placeholder="https://… (a CSV file you may use)" aria-label="Web address of the list" value={url} onChange={e => setUrl(e.target.value)} />}
       <Input size="sm" placeholder="Name, e.g. Club repeaters" aria-label="Name of the list" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
       <Input size="sm" placeholder="Where it comes from and its terms" aria-label="Source and terms" maxLength={300} value={note} onChange={e => setNote(e.target.value)} />
       <Checkbox label="I may use this data in Squawk (my own list, or one whose terms allow my use)." checked={ack} onChange={e => setAck(e.target.checked)} />
-      <p className="faint small">{form === 'file' ? 'CHIRP CSV (for example a RepeaterBook “CHIRP” export, which RepeaterBook allows registered users for personal, non-commercial use) or a CSV with columns such as Output, Input, Tone, Call, City, Mode.'
+      <p className="faint small">{form === 'file' ? 'CHIRP CSV (for example a RepeaterBook “CHIRP” export, which RepeaterBook allows registered users for personal, non-commercial use), a CSV with columns such as Output, Input, Tone, Call, City, State, Mode, or a HearHam JSON file. Lat and Long columns let the assistant plan routes.'
         : 'Squawk downloads the address only when you press Refresh, without cookies or sign-in, and stores a copy here. Addresses on your own network are not allowed.'}</p>
       <div className="row"><Button size="sm" variant="primary" disabled={!canSubmit} icon={<Plus size={13} />} onClick={submit}>{form === 'file' ? 'Import' : 'Add list'}</Button><Button size="sm" variant="ghost" onClick={reset}>Cancel</Button></div>
     </div></div>}

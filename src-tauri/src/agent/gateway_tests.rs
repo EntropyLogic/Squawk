@@ -358,7 +358,7 @@ async fn context_is_resolved_against_the_open_profile_and_tune_suggestions_need_
     let invented = r#"{"action":{"tool":"suggest_tune","args":{"mhz":99.9,"mode":"wfm"}}}"#;
     let (svc, store, script) = setup(&[invented, tune_ctx, r#"{"action":{"tool":"reply","message":"Press the button to open the Signal lab."}}"#]).await;
     let ctx = UiContext { page: Some("Library".into()), selected_channel_ids: Some(vec!["c1".into(), "nope".into()]), digital_view: Some("<script>".into()),
-        sdr: Some(SdrContext { running: false, simulated: false, listen_hz: Some(98_300_000), mode: Some("wfm".into()) }) };
+        sdr: Some(SdrContext { running: false, simulated: false, listen_hz: Some(98_300_000), mode: Some("wfm".into()) }), home_area: Some("Springfield, IL".into()) };
     let turn = svc.run_with_context(&store, "p1", LOCAL, "tune the SDR to this channel", Some(&ctx)).await.unwrap();
     let bodies = script.chat_bodies.lock().unwrap().clone();
     let msgs = bodies[0]["messages"].as_array().unwrap();
@@ -367,6 +367,7 @@ async fn context_is_resolved_against_the_open_profile_and_tune_suggestions_need_
     assert!(note.starts_with("CONTEXT from Squawk") && note.contains("the Channel library") && note.contains("id c1 \"Calling\": receive 146.52000 MHz, FM, receive-only"), "{note}");
     assert!(!note.contains("nope") && !note.contains("<script>") && !note.contains("Digital studio"), "unknown ids and values are dropped: {note}");
     assert!(note.contains("not linked to a radio image") && note.contains("receiver is stopped; the listening frequency is set to 98.3000 MHz WFM"), "{note}");
+    assert!(note.contains("The user's area (from Settings): \"Springfield, IL\""), "{note}");
     assert_eq!(turn.trace[0].code.as_deref(), Some("args.unsourced"), "an invented frequency is refused");
     assert_eq!(tools_offered(&bodies[2]), ["reply", "ask_user"], "after a suggestion, the next step answers the user");
     assert_eq!(turn.suggestions.len(), 1);
@@ -380,4 +381,69 @@ async fn context_is_resolved_against_the_open_profile_and_tune_suggestions_need_
     let (svc2, store2, _) = setup(&[tune_ctx, DONE]).await;
     let t2 = svc2.run(&store2, "p1", LOCAL, "tune the SDR to this channel").await.unwrap();
     assert!(t2.suggestions.is_empty() && t2.trace[0].code.as_deref() == Some("args.unsourced"));
+}
+
+/// Synthetic list (made-up callsigns) at the approximate positions of towns on I-70.
+const MN_LIST: &str = "Frequency,Input Freq,PL,Nearest City,State,Call,Mode,Lat,Long
+145.110,144.510,127.3,Alexandria,Minnesota,T0ALX,FM,45.89,-95.38
+444.100,449.100,,Alexandria,Minnesota,T0ALY,FM,45.88,-95.36
+146.730,146.130,,Osakis,Minnesota,T0OSA,FM,45.87,-95.15
+147.030,147.630,,Monticello,Minnesota,T0MON,FM,45.31,-93.79
+146.850,146.250,,St. Michael,Minnesota,T0MIC,FM,45.21,-93.66
+146.940,146.340,,St. Paul,Minnesota,T0STP,FM,44.95,-93.09
+442.000,447.000,,St. Paul,Minnesota,T0DMR,DMR,44.94,-93.12
+146.820,146.220,,Duluth,Minnesota,T0DLH,FM,46.79,-92.10
+";
+
+#[tokio::test]
+async fn a_trip_list_follows_the_route_with_sourced_receive_only_channels_and_a_zone() {
+    let trip = r#"{"action":{"tool":"propose_trip_list","args":{"profileId":"p1","from":"Alexandria, Minnesota","to":"St. Paul, Minnesota"}}}"#;
+    let (svc, store, script) = setup(&[trip, r#"{"action":{"tool":"reply","message":"Here is a receive-only list for the drive. Review and approve it."}}"#]).await;
+    crate::sources::import_file(&store, "Minnesota test list", "synthetic test data", true, "mn.csv", MN_LIST.as_bytes()).unwrap();
+    let turn = svc.run(&store, "p1", LOCAL, "Build me a channel list for a trip from Alexandria, Minnesota to St. Paul, Minnesota").await.unwrap();
+    let plan = turn.plan.expect("plan");
+    let names: Vec<&str> = plan.proposals.iter().map(|p| p.entity["name"].as_str().unwrap()).collect();
+    // Repeaters in driving order (Duluth is off the route; the DMR repeater is not offered),
+    // then the seven NOAA channels, then 70 cm calling (2 m calling is already in the profile).
+    assert_eq!(&names[..6], ["T0ALX", "T0ALY", "T0OSA", "T0MON", "T0MIC", "T0STP"]);
+    assert_eq!(names[6..13].iter().filter(|n| n.starts_with("WX")).count(), 7);
+    assert_eq!(names[13], "70cm Call 446.000");
+    assert_eq!(plan.proposals.last().unwrap().kind, "add-zone");
+    assert_eq!(plan.proposals.last().unwrap().entity["name"], "Alexandria, Minnesota to St. Paul, Minnesota");
+    assert_eq!(plan.proposals.last().unwrap().entity["channelIds"].as_array().unwrap().len(), 14);
+    for p in plan.proposals.iter().filter(|p| p.kind == "add-channel") {
+        assert_eq!(p.entity["txMHz"], Value::Null, "receive-only");
+        assert!(p.provenance.is_some(), "{} has a source", p.entity["name"]);
+        assert!(p.warnings.is_empty(), "{}: {:?}", p.entity["name"], p.warnings);
+    }
+    assert_eq!(plan.proposals[0].provenance.as_ref().unwrap()["source"], "Minnesota test list");
+    assert_eq!(plan.proposals[6].provenance.as_ref().unwrap()["kind"], "reference");
+    assert!(turn.retrieval.iter().any(|r| r.source == "Minnesota test list"));
+    assert!(turn.reply.is_some());
+    let bodies = script.chat_bodies.lock().unwrap().clone();
+    assert_eq!(tools_offered(&bodies[1]), ["reply", "ask_user"], "the list is the whole task");
+    let result = bodies[1]["messages"].as_array().unwrap().iter().rev().find(|m| m["role"] == "user" && m["content"].as_str().unwrap().starts_with("TOOL RESULT")).unwrap()["content"].as_str().unwrap().to_string();
+    assert!(result.contains("\"method\":\"coordinates\"") && result.contains("2m Call 146.520: Channel"), "{result}");
+    assert_eq!(store.lock().unwrap().load_profile("p1").unwrap().unwrap(), profile(), "nothing changed until approval");
+
+    // Without any repeater list: weather and calling only, and the model is told what is missing.
+    let (svc2, store2, script2) = setup(&[trip, DONE]).await;
+    let t2 = svc2.run(&store2, "p1", LOCAL, "trip from Alexandria, Minnesota to St. Paul, Minnesota").await.unwrap();
+    assert_eq!(t2.plan.unwrap().proposals.iter().filter(|p| p.kind == "add-channel").count(), 8);
+    let r2 = script2.chat_bodies.lock().unwrap()[1]["messages"].as_array().unwrap().iter().rev().find(|m| m["content"].as_str().unwrap_or("").starts_with("TOOL RESULT")).unwrap()["content"].as_str().unwrap().to_string();
+    assert!(r2.contains("No repeater lists"), "{r2}");
+}
+
+#[tokio::test]
+async fn find_repeaters_works_near_a_town_and_records_provenance_for_listening() {
+    let near = r#"{"action":{"tool":"find_repeaters","args":{"near":"Alexandria, MN","radiusKm":40}}}"#;
+    let listen = r#"{"action":{"tool":"propose_add_rx_channel","args":{"profileId":"p1","name":"T0OSA","rxMHz":146.73,"mode":"FM"}}}"#;
+    let (svc, store, script) = setup(&[near, listen, DONE]).await;
+    crate::sources::import_file(&store, "Minnesota test list", "synthetic test data", true, "mn.csv", MN_LIST.as_bytes()).unwrap();
+    let turn = svc.run(&store, "p1", LOCAL, "what repeaters are near Alexandria? add the Osakis one").await.unwrap();
+    let bodies = script.chat_bodies.lock().unwrap().clone();
+    let result = bodies[1]["messages"].as_array().unwrap().last().unwrap()["content"].as_str().unwrap().to_string();
+    assert!(result.contains("T0ALX") && result.contains("T0OSA") && !result.contains("T0STP") && !result.contains("T0DLH"), "{result}");
+    let plan = turn.plan.expect("plan");
+    assert_eq!(plan.proposals[0].provenance.as_ref().unwrap()["callsign"], "T0OSA");
 }

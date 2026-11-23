@@ -188,7 +188,7 @@ fn on_disk_database_persists_across_reopen_and_reports_status() {
     let store = Store::open(&path).unwrap();
     assert_eq!(store.load_profile("conf-base").unwrap().unwrap(), base());
     let st = store.status().unwrap();
-    assert_eq!((st.schema_version, st.profiles, st.backups), (5, 1, 1));
+    assert_eq!((st.schema_version, st.profiles, st.backups), (6, 1, 1));
     assert!(st.audit.intact);
 }
 

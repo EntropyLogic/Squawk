@@ -18,6 +18,7 @@ import { AgentClient, type Suggestion, type UiContext } from './services/agent';
 import { AssistantProvider, useAssistant } from './assistant/session';
 import { Copilot } from './assistant/Copilot';
 import { SourcesClient, type RepeaterHit } from './services/sources';
+import { DirectoryOffer, readAutoDirectory, useFirstRunDirectory, writeAutoDirectory } from './assistant/RepeaterDirectory';
 import { RadiosPage } from './radio/RadiosPage';
 import { TxDialog } from './radio/TxDialog';
 import { describeError } from './domain/adapterErrors';
@@ -53,6 +54,10 @@ export default function App() {
   const [dmrClient, setDmrClient] = useState<DmrClient | null>(null);
   const [agentClient, setAgentClient] = useState<AgentClient | null>(null);
   const [sourcesClient, setSourcesClient] = useState<SourcesClient | null>(null);
+  /** How many repeater lists the user has (null until known); the parrot offers the free directory at 0. */
+  const [sourceCount, setSourceCount] = useState<number | null>(null);
+  /** The user's area from Settings, for "repeaters near me". Kept in this browser profile only. */
+  const [homeArea, setHomeArea] = useState(() => { try { return localStorage.getItem(AREA_KEY) ?? ''; } catch { return ''; } });
   const [sdrClient, setSdrClient] = useState<SdrClient | null>(null);
   const [txChannel, setTxChannel] = useState<Channel | null>(null);
   const [plan, setPlan] = useState<AgentPlan | null>(null);
@@ -204,28 +209,40 @@ export default function App() {
   }
 
   // ---- assistant context ------------------------------------------------------------------------
+  /** Bumped when a list is added outside the lists panel, so an open panel reloads. */
+  const [sourcesRevision, setSourcesRevision] = useState(0);
+  useEffect(() => { if (sourcesClient) sourcesClient.list().then(s => setSourceCount(s.length), () => setSourceCount(null)); }, [sourcesClient, sourcesRevision]);
+  const directoryReady = useCallback(() => setSourcesRevision(r => r + 1), []);
+  const directoryDownloading = useFirstRunDirectory(sourcesClient, sourceCount, notify, directoryReady);
+  const [autoDirectory, setAutoDirectory] = useState(() => readAutoDirectory() !== 'off');
+  const changeAutoDirectory = useCallback((on: boolean) => { setAutoDirectory(on); writeAutoDirectory(on ? 'on' : 'off'); }, []);
+  const changeHomeArea = useCallback((v: string) => {
+    setHomeArea(v);
+    try { if (v.trim()) localStorage.setItem(AREA_KEY, v); else localStorage.removeItem(AREA_KEY); } catch { /* convenience only */ }
+  }, []);
   const uiContext = useMemo<UiContext>(() => ({
     page,
     ...((page === 'Library' || editorOpen) && selectedChannels.length ? { selectedChannelIds: selectedChannels.slice(0, 50) } : {}),
     ...(page === 'Digital' && digitalView ? { digitalView } : {}),
     ...(sdrContext ? { sdr: sdrContext } : {}),
-  }), [page, editorOpen, selectedChannels, digitalView, sdrContext]);
+    ...(homeArea.trim() ? { homeArea: homeArea.trim().slice(0, 60) } : {}),
+  }), [page, editorOpen, selectedChannels, digitalView, sdrContext, homeArea]);
   const contextRef = useRef(uiContext);
   contextRef.current = uiContext;
   const getContext = useCallback(() => contextRef.current, []);
   const selected = profile.channels.filter(c => selectedChannels.includes(c.id));
   const contextLabel = [PAGE_LABEL[page], (page === 'Library' || editorOpen) && selected.length ? (selected.length === 1 ? `“${selected[0].name}” selected` : `${selected.length} channels selected`) : null,
-    page === 'Signal Lab' && sdrContext ? (sdrContext.running ? 'receiver running' : 'receiver stopped') : null, `“${profile.name}”`].filter(Boolean).join(' · ');
+    page === 'Signal Lab' && sdrContext ? (sdrContext.running ? 'receiver running' : 'receiver stopped') : null, `“${profile.name}”`, homeArea.trim() ? `your area (${homeArea.trim().slice(0, 60)})` : null].filter(Boolean).join(' · ');
   const prompts = useMemo(() => {
     const one = page === 'Library' && selected.length === 1 ? selected[0] : null;
     switch (page) {
       case 'Library': return one ? [`Explain the settings of “${one.name}”`, `Tune the Signal lab to “${one.name}”`, 'Organise my channels into zones by band']
-        : ['Add a receive-only channel at 146.520 MHz called National Calling', 'Organise my channels into zones by band', 'What’s the difference between CTCSS and DCS?'];
+        : ['Find repeaters near me', 'Add the NOAA weather channels', 'Organise my channels into zones by band', 'What’s the difference between CTCSS and DCS?'];
       case 'Digital': return ['Explain colour codes and time slots', 'Create a zone called Local Repeaters', 'What is an RX group list for?'];
       case 'Signal Lab': return sdrContext?.listenHz ? ['Save this frequency as a receive-only channel', 'What’s the difference between WFM and NFM?', 'Tune to 162.550 MHz in NFM']
         : ['Tune to 162.550 MHz in NFM', 'What’s the difference between WFM and NFM?'];
       case 'Radios': return ['Which of my radios can Squawk write to?', 'What does a write plan check before writing?', 'What is a codeplug backup?'];
-      default: return ['Add a receive-only channel at 146.520 MHz called National Calling', 'Explain CTCSS tones', 'Which of my radios can Squawk write to?'];
+      default: return ['Find repeaters near me', 'Build me a channel list for a road trip', 'Add a receive-only channel at 146.520 MHz called National Calling', 'Which of my radios can Squawk write to?'];
     }
   }, [page, selected, sdrContext]);
   const onTune = useCallback((s: Suggestion) => {
@@ -297,10 +314,10 @@ export default function App() {
           actions={<Button disabled icon={<Headphones size={14} />}>Start receiver (desktop app only)</Button>}>
           The Signal lab runs in the desktop app: the receiver works in a separate native process that this browser preview cannot reach. No spectrum is drawn here, so nothing can be mistaken for received data.</EmptyState></div>)}
     {page === 'Assistant' && (native && agentClient && sourcesClient
-      ? <AssistantRoute sources={sourcesClient} onAddChannel={addListenChannel} notify={notify} onTune={onTune} />
+      ? <AssistantRoute sources={sourcesClient} onAddChannel={addListenChannel} notify={notify} onTune={onTune} onSourcesChanged={setSourceCount} sourcesRevision={sourcesRevision} />
       : <AssistantDemo profile={profile} plan={plan} onSubmit={submitAssistant} onAccept={acceptPlan} onReject={() => setPlan(null)} />)}
     {page === 'Compatibility' && <Suspense fallback={<div className="work-pad"><Progress label="Loading the compatibility catalogue" indeterminate /></div>}><CompatibilityPage /></Suspense>}
-    {page === 'Settings' && <SettingsPage theme={theme} onTheme={setTheme} native={native} storage={storageInfo} backupCount={backupCount} nativeMessage={nativeStatus?.message} onSnapshot={createBackup} onReset={reset}
+    {page === 'Settings' && <SettingsPage theme={theme} onTheme={setTheme} homeArea={homeArea} onHomeArea={changeHomeArea} autoDirectory={autoDirectory} onAutoDirectory={changeAutoDirectory} native={native} storage={storageInfo} backupCount={backupCount} nativeMessage={nativeStatus?.message} onSnapshot={createBackup} onReset={reset}
       workers={[
         { name: 'CHIRP', purpose: 'Analog radios: read, back up, plan writes (pinned upstream driver)', state: !native ? 'Desktop app only' : chirpState ? (chirpState.ready ? 'Ready' : 'Not set up') : 'Not checked yet', tone: chirpState?.ready ? 'green' : native ? 'amber' : 'neutral' },
         { name: 'QDMR / dmrconf', purpose: 'DMR codeplugs: import, read, edit, preview', state: !native ? 'Desktop app only' : dmrState ? (dmrState.ready ? 'Ready' : 'Not set up') : 'Not checked yet', tone: dmrState?.ready ? 'green' : native ? 'amber' : 'neutral' },
@@ -316,10 +333,12 @@ export default function App() {
       setTxChannel(null);
     }} />}
   </Shell>
-  <CopilotDock hidden={page === 'Assistant'} parrot={BRAND.parrot} prompts={prompts} contextLabel={contextLabel} onExpand={() => setPage('Assistant')} onTune={onTune} />
+  <CopilotDock hidden={page === 'Assistant'} parrot={BRAND.parrot} prompts={prompts} contextLabel={contextLabel} onExpand={() => setPage('Assistant')} onTune={onTune}
+    directory={sourcesClient && sourceCount === 0 ? <DirectoryOffer compact client={sourcesClient} notify={notify} downloading={directoryDownloading} onReady={directoryReady} /> : undefined} />
   </AssistantProvider>;
 }
 
+const AREA_KEY = 'squawk.homeArea';
 const PAGE_LABEL: Record<Page, string> = { Overview: 'Overview', Radios: 'My radios', Library: 'Channel library', Digital: 'Digital studio', 'Signal Lab': 'Signal lab', Assistant: 'Assistant', Compatibility: 'Compatibility', Settings: 'Settings' };
 
 /** The full Assistant workspace, on the shared session. */

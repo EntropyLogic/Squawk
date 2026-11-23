@@ -13,6 +13,8 @@ export interface RepeaterHit {
   sourceId: string; sourceName: string; sourceKind: 'file' | 'url'; origin: string; importedAt: string | null; row: number;
   name: string; callsign: string | null; location: string | null; outputHz: number; inputHz: number | null;
   accessToneHz: number | null; outputToneHz: number | null; dcsCode: number | null; mode: string; comment: string | null;
+  /** Where the list puts the repeater, when it says (used for "near" and route searches). */
+  lat?: number | null; lon?: number | null;
 }
 export const BANDS = ['10m', '6m', '2m', '1.25m', '70cm', '33cm', '23cm'] as const;
 
@@ -23,6 +25,8 @@ export class SourcesClient {
     return this.invoke<ImportOutcome>('sources_import_file', { name, licenceNote, acknowledged, fileName, contentB64 });
   }
   addWeb(name: string, url: string, licenceNote: string, acknowledged: boolean) { return this.invoke<SourceMeta>('sources_add_web', { name, url, licenceNote, acknowledged }); }
+  /** Records a built-in source ("hearham"); nothing is downloaded until refresh(). */
+  addPreset(preset: 'hearham', acknowledged: boolean) { return this.invoke<SourceMeta>('sources_add_preset', { preset, acknowledged }); }
   refresh(sourceId: string) { return this.invoke<ImportOutcome>('sources_refresh', { sourceId }); }
   remove(sourceId: string) { return this.invoke<void>('sources_remove', { sourceId }); }
   search(query: string | null, band: string | null, mode: string | null, limit = 50) { return this.invoke<RepeaterHit[]>('repeaters_search', { query, band, mode, limit }); }

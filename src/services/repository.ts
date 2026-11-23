@@ -106,7 +106,7 @@ export const NATIVE_COMMANDS = [
   'dmr_status', 'dmr_models', 'dmr_capabilities', 'dmr_discover', 'dmr_identify_codeplug', 'dmr_import_codeplug', 'dmr_read_radio', 'dmr_cancel', 'dmr_convert_preview',
   'write_preview', 'write_approve', 'write_execute',
   'agent_status', 'agent_model_details', 'agent_run', 'agent_cancel', 'agent_apply', 'agent_reject', 'agent_reset',
-  'sources_list', 'sources_import_file', 'sources_add_web', 'sources_refresh', 'sources_remove', 'repeaters_search',
+  'sources_list', 'sources_import_file', 'sources_add_web', 'sources_add_preset', 'sources_refresh', 'sources_remove', 'repeaters_search',
   'sdr_status', 'sdr_discover', 'sdr_start', 'sdr_tune', 'sdr_gain', 'sdr_demod', 'sdr_record', 'sdr_stop', 'sdr_presets_list', 'sdr_preset_save', 'sdr_preset_delete',
 ] as const;
 export type NativeCommand = typeof NATIVE_COMMANDS[number];

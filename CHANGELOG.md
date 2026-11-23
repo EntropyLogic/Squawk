@@ -2,6 +2,25 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: repeater finder and trip lists (branch `ui-redesign`)
+
+- **Free repeater directory.** On first start, Squawk downloads the free HearHam directory once: about 24,000 repeaters worldwide with locations, about 10 MB, no account or key.
+  - A notice says so while it runs.
+  - **Settings › Assistant › Free repeater directory** turns it off.
+  - Otherwise, the parrot panel and Assistant › Repeater lists offer a **Download** button.
+  - Each user downloads their own copy; Squawk does not bundle it. See the ADR-007 amendment.
+- **Repeaters near you.** Type your town in **Settings › Assistant › Your area**, then ask the parrot "Find repeaters near me". The area stays on this computer and is matched only against your lists. Without it, the assistant asks where you are.
+- **Trip lists.** Ask "Build me a channel list for a trip from A to B". The assistant proposes, for review:
+  - receive-only channels for analog repeaters along the route, in driving order and spread over the whole trip;
+  - the seven NOAA weather channels;
+  - the calling channels for your bands;
+  - a zone holding them all.
+
+  Every value comes from your lists or Squawk's reference list, and the plan card shows where.
+- **New assistant tools:** `find_repeaters`, `reference_frequencies` and `propose_trip_list`. Places are located offline from the coordinates in your lists; Squawk never uses GPS or an online lookup.
+- **Imports:** HearHam JSON files, plus Lat/Long and State columns in CSV. The size limit rises to 16 MB, and the download timeout to 120 s.
+- Design: `docs/design/REPEATER-FINDER.md`. Evidence: `docs/evidence/repeater-finder/`.
+
 ## Unreleased: send library channels to a radio (branch `ui-redesign`)
 
 - In the Channel library, right-click a channel (or a selection) and choose **Send to a radio…**, or use **Send to radio…** in the bar that appears when channels are selected.

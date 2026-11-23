@@ -1,17 +1,17 @@
 /** Settings: appearance, write policy, storage and audit, integrations, shortcuts, about. */
 import { RotateCcw, Save } from 'lucide-react';
 import type { StorageInfo } from '../services/repository';
-import { Badge, Button, Callout, Kbd, Pane, Segmented } from '../ui/kit';
+import { Badge, Button, Callout, Checkbox, Input, Kbd, Pane, Segmented } from '../ui/kit';
 import type { ThemeChoice } from '../ui/theme';
 import { shortcut } from '../shell/Shell';
 
 export const WRITE_POLICY_TEXT = 'Radio writes are limited to models that pass a supervised test (Baofeng BF-F8HP so far); AI hardware actions are not implemented; the Signal lab only receives.';
 
-export function SettingsPage({ theme, onTheme, native, storage, backupCount, nativeMessage, onSnapshot, onReset, workers }: {
-  theme: ThemeChoice; onTheme: (t: ThemeChoice) => void; native: boolean; storage: StorageInfo | null; backupCount: number; nativeMessage?: string;
+export function SettingsPage({ theme, onTheme, homeArea, onHomeArea, autoDirectory, onAutoDirectory, native, storage, backupCount, nativeMessage, onSnapshot, onReset, workers }: {
+  theme: ThemeChoice; onTheme: (t: ThemeChoice) => void; homeArea: string; onHomeArea: (v: string) => void; autoDirectory: boolean; onAutoDirectory: (on: boolean) => void; native: boolean; storage: StorageInfo | null; backupCount: number; nativeMessage?: string;
   onSnapshot: () => void; onReset: () => void; workers: { name: string; purpose: string; state: string; tone: 'green' | 'amber' | 'neutral' | 'coral' }[];
 }) {
-  const sections = ['Appearance', 'Write policy', 'Storage', 'Integrations', 'Shortcuts', 'About'];
+  const sections = ['Appearance', 'Assistant', 'Write policy', 'Storage', 'Integrations', 'Shortcuts', 'About'];
   return <div className="settings">
     <nav className="settings-nav" aria-label="Settings sections">{sections.map(s => <a key={s} href={`#set-${s}`}>{s}</a>)}</nav>
     <div className="stack" style={{ gap: 16 }}>
@@ -20,12 +20,19 @@ export function SettingsPage({ theme, onTheme, native, storage, backupCount, nat
           <Segmented label="Theme" value={theme} onChange={onTheme} options={[{ id: 'system', label: 'System' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} /></div>
       </Pane>
 
+      <Pane title="Assistant" id="set-Assistant">
+        <div className="setting"><div className="label"><b>Your area</b><span>Used when you ask for repeaters near you. It stays on this computer: the assistant searches only the repeater lists you downloaded.</span></div>
+          <Input size="sm" style={{ width: 220 }} aria-label="Your area (town and state)" placeholder="Town, state (e.g. Springfield, IL)" maxLength={60} value={homeArea} onChange={e => onHomeArea(e.target.value)} /></div>
+        <div className="setting"><div className="label"><b>Free repeater directory</b><span>On first start, Squawk downloads the HearHam directory once (about 10 MB, no account) so the assistant can find repeaters. Update it later with Refresh in Assistant, Repeater lists.</span></div>
+          <Checkbox label="Download on first start" checked={autoDirectory} onChange={e => onAutoDirectory(e.target.checked)} /></div>
+      </Pane>
+
       <Pane title="Write policy" id="set-Write policy">
         <Callout tone="teal">{WRITE_POLICY_TEXT}</Callout>
         <div className="setting"><div className="label"><b>Radio writes</b><span>Enabled per model only after an operator-supervised write, read-back and recovery test on that radio, cable and OS.</span></div><Badge tone="amber">Baofeng BF-F8HP (under test)</Badge></div>
         <div className="setting"><div className="label"><b>DMR codeplug writes</b><span>Not available: no DMR radio has been tested.</span></div><Badge tone="coral">Disabled</Badge></div>
         <div className="setting"><div className="label"><b>Firmware and transmit</b><span>Squawk never flashes firmware and never transmits.</span></div><Badge tone="coral">Never</Badge></div>
-        <div className="setting"><div className="label"><b>Network</b><span>Only when you refresh a repeater list you added. Ollama is reached on this computer only.</span></div><Badge>Local only</Badge></div>
+        <div className="setting"><div className="label"><b>Network</b><span>The free repeater directory once on first start (switch above), and when you download or refresh a repeater list. Ollama is reached on this computer only.</span></div><Badge>Repeater lists only</Badge></div>
       </Pane>
 
       <Pane title="Storage" id="set-Storage">

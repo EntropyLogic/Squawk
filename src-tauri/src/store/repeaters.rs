@@ -45,10 +45,16 @@ pub struct RepeaterHit {
     pub dcs_code: Option<i64>,
     pub mode: String,
     pub comment: Option<String>,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct RepeaterQuery { pub text: Option<String>, pub min_hz: Option<i64>, pub max_hz: Option<i64>, pub mode: Option<String>, pub limit: usize }
+pub struct RepeaterQuery {
+    pub text: Option<String>, pub min_hz: Option<i64>, pub max_hz: Option<i64>, pub mode: Option<String>, pub limit: usize,
+    /// Only records with coordinates (route and distance searches); allows a larger limit.
+    pub located_only: bool,
+}
 
 /// Host part of an origin, for audit entries (a full address may contain a location query).
 fn origin_for_audit(kind: &str, origin: &str) -> String {
@@ -86,10 +92,10 @@ impl Store {
         let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.execute("DELETE FROM repeaters WHERE source_id = ?1", [id])?;
         {
-            let mut ins = tx.prepare("INSERT INTO repeaters (source_id, row, name, callsign, location, output_hz, input_hz, access_tone_hz, output_tone_hz, dcs_code, mode, comment)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)")?;
+            let mut ins = tx.prepare("INSERT INTO repeaters (source_id, row, name, callsign, location, output_hz, input_hz, access_tone_hz, output_tone_hz, dcs_code, mode, comment, lat, lon)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)")?;
             for r in records {
-                ins.execute(params![id, r.row as i64, r.name, r.callsign, r.location, r.output_hz, r.input_hz, r.access_tone_hz, r.output_tone_hz, r.dcs_code.map(i64::from), r.mode, r.comment])?;
+                ins.execute(params![id, r.row as i64, r.name, r.callsign, r.location, r.output_hz, r.input_hz, r.access_tone_hz, r.output_tone_hz, r.dcs_code.map(i64::from), r.mode, r.comment, r.lat, r.lon])?;
             }
         }
         tx.execute("UPDATE repeater_sources SET imported_at = ?2, content_sha256 = ?3, content_bytes = ?4, format = ?5, record_count = ?6 WHERE id = ?1",
@@ -112,15 +118,17 @@ impl Store {
     pub fn search_repeaters(&self, q: &RepeaterQuery) -> Result<Vec<RepeaterHit>, StoreError> {
         let like = q.text.as_ref().map(|t| format!("%{}%", t.trim().replace(['%', '_', '\\'], "")));
         let mut stmt = self.conn.prepare(
-            "SELECT r.source_id, s.name, s.kind, s.origin, s.imported_at, r.row, r.name, r.callsign, r.location, r.output_hz, r.input_hz, r.access_tone_hz, r.output_tone_hz, r.dcs_code, r.mode, r.comment
+            "SELECT r.source_id, s.name, s.kind, s.origin, s.imported_at, r.row, r.name, r.callsign, r.location, r.output_hz, r.input_hz, r.access_tone_hz, r.output_tone_hz, r.dcs_code, r.mode, r.comment, r.lat, r.lon
              FROM repeaters r JOIN repeater_sources s ON s.id = r.source_id
              WHERE (?1 IS NULL OR r.name LIKE ?1 OR r.callsign LIKE ?1 OR r.location LIKE ?1 OR r.comment LIKE ?1)
                AND (?2 IS NULL OR r.output_hz >= ?2) AND (?3 IS NULL OR r.output_hz <= ?3) AND (?4 IS NULL OR r.mode = ?4)
+               AND (?6 = 0 OR r.lat IS NOT NULL)
              ORDER BY r.output_hz, s.created_at, r.row LIMIT ?5")?;
-        let rows = stmt.query_map(params![like, q.min_hz, q.max_hz, q.mode, q.limit.clamp(1, 200) as i64], |r| Ok(RepeaterHit {
+        let max = if q.located_only { 20_000 } else { 200 };
+        let rows = stmt.query_map(params![like, q.min_hz, q.max_hz, q.mode, q.limit.clamp(1, max) as i64, q.located_only as i64], |r| Ok(RepeaterHit {
             source_id: r.get(0)?, source_name: r.get(1)?, source_kind: r.get(2)?, origin: r.get(3)?, imported_at: r.get(4)?, row: r.get(5)?, name: r.get(6)?,
             callsign: r.get(7)?, location: r.get(8)?, output_hz: r.get(9)?, input_hz: r.get(10)?, access_tone_hz: r.get(11)?, output_tone_hz: r.get(12)?,
-            dcs_code: r.get(13)?, mode: r.get(14)?, comment: r.get(15)?,
+            dcs_code: r.get(13)?, mode: r.get(14)?, comment: r.get(15)?, lat: r.get(16)?, lon: r.get(17)?,
         }))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
@@ -141,7 +149,7 @@ mod tests {
         let p = parse(LIST.as_bytes()).unwrap();
         let meta = st.replace_repeaters(&src.id, LIST.as_bytes(), p.format, &p.repeaters).unwrap();
         assert_eq!((meta.record_count, meta.content_sha256.as_deref()), (3, Some(sha256_hex(LIST.as_bytes()).as_str())));
-        let q = |text: Option<&str>, band: Option<(i64, i64)>, mode: Option<&str>| RepeaterQuery { text: text.map(String::from), min_hz: band.map(|b| b.0), max_hz: band.map(|b| b.1), mode: mode.map(String::from), limit: 20 };
+        let q = |text: Option<&str>, band: Option<(i64, i64)>, mode: Option<&str>| RepeaterQuery { text: text.map(String::from), min_hz: band.map(|b| b.0), max_hz: band.map(|b| b.1), mode: mode.map(String::from), limit: 20, located_only: false };
         assert_eq!(st.search_repeaters(&q(Some("springfield"), None, None)).unwrap().len(), 2);
         let two_m = st.search_repeaters(&q(None, Some((144_000_000, 148_000_000)), None)).unwrap();
         assert_eq!((two_m.len(), two_m[0].row, two_m[0].source_name.as_str()), (1, 1, "Club list"));

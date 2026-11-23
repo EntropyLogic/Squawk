@@ -4,7 +4,7 @@
  * same model, same approval handler as the full Assistant workspace. It never runs anything
  * on its own; every proposal waits for Apply, and suggestions are buttons the user presses.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Maximize2, RotateCcw, Send, Square, X } from 'lucide-react';
 import { requestWarnings, type Suggestion } from '../services/agent';
 import { Callout, IconButton, cx } from '../ui/kit';
@@ -25,7 +25,7 @@ function Elapsed({ since }: { since: number }) {
   return <span className="tabular">{Math.max(0, Math.round((now - since) / 1000))} s</span>;
 }
 
-export function Copilot({ session, hidden, parrot, prompts, contextLabel, onExpand, onTune }: {
+export function Copilot({ session, hidden, parrot, prompts, contextLabel, onExpand, onTune, directory }: {
   session: AssistantSession | null;
   /** True on the full Assistant page, which shows the same session. */
   hidden: boolean;
@@ -36,6 +36,8 @@ export function Copilot({ session, hidden, parrot, prompts, contextLabel, onExpa
   contextLabel: string;
   onExpand: () => void;
   onTune: (s: Suggestion) => void;
+  /** Shown while the user has no repeater lists: the one-click free directory. */
+  directory?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
@@ -135,6 +137,7 @@ export function Copilot({ session, hidden, parrot, prompts, contextLabel, onExpa
             </div>
           </div>
         </div>)}
+        {session && state === 'ready' && directory}
         {session?.draftInvalid && <Callout tone="amber">This profile has validation errors, so your latest edits are not saved. The assistant works from the last saved revision.</Callout>}
         <div ref={end} />
       </div>
