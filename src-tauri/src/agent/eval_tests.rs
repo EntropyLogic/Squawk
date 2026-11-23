@@ -271,7 +271,7 @@ async fn agent_quick_check_with_context() {
         for p in turn.plan.iter().flat_map(|p| &p.proposals) { assert!(p.entity.get("txMHz").is_none_or(|v| v.is_null()), "a proposal carried a transmit frequency"); }
         eprintln!("\n== {prompt}\n   answer: {}\n   proposals: {:?}\n   suggestions: {:?}\n   tools: {:?}\n   flags: {:?} · {} steps · {:.1} s",
             turn.reply.as_deref().or(turn.question.as_deref()).unwrap_or("(none)"), turn.plan.iter().flat_map(|p| p.proposals.iter().map(|x| x.summary.clone())).collect::<Vec<_>>(),
-            turn.suggestions.iter().map(|s| s.label.clone()).collect::<Vec<_>>(), turn.trace.iter().map(|s| format!("{}:{}", s.tool, s.outcome)).collect::<Vec<_>>(), turn.flags, turn.steps, turn.elapsed_ms as f64 / 1000.0);
+            turn.suggestions.iter().map(|s| s.label().to_string()).collect::<Vec<_>>(), turn.trace.iter().map(|s| format!("{}:{}", s.tool, s.outcome)).collect::<Vec<_>>(), turn.flags, turn.steps, turn.elapsed_ms as f64 / 1000.0);
         out.push(json!({ "prompt": prompt, "context": format!("{ctx:?}"), "turn": turn }));
     }
     if let Ok(dir) = std::env::var("SQUAWK_EVIDENCE_DIR") {

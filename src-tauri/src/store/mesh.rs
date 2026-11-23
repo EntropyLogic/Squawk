@@ -146,6 +146,9 @@ pub fn advance(status: &str, to: i64, report: &Report) -> Option<(&'static str, 
     }
 }
 
+/// The name to show for a node: the user's alias, else its long or short name, else its id.
+pub fn display_name(n: &MeshNode) -> String { n.alias.clone().or_else(|| n.long_name.clone()).or_else(|| n.short_name.clone()).unwrap_or_else(|| n.id.clone()) }
+
 /// Routing errors in plain words (what happened, not what to feel).
 pub fn failure_text(error: &str) -> String {
     match error {

@@ -376,3 +376,7 @@ pre.restore { white-space: pre-wrap; font: 12px/1.55 var(--font-mono); backgroun
 .library-split .bulk-bar > * { flex-shrink: 0; }
 
 .drawer-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 14px; background: var(--surface-2); border-bottom: 1px solid var(--divider); }
+
+/* A message the assistant drafted: shown in full before the user opens it. */
+.suggest-draft { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.suggest-draft p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

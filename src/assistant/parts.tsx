@@ -4,7 +4,7 @@
  * applying a plan goes through the session's `decide` handler.
  */
 import type { ReactNode } from 'react';
-import { Activity, BookOpen, Check, CircleAlert, Cpu, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { Activity, BookOpen, Check, CircleAlert, Cpu, PenLine, RefreshCw, ShieldCheck, Users, X } from 'lucide-react';
 import { FLAG_TEXT, fallbackText, type AgentStatus, type AgentTurn, type Counts, type PlanView, type Suggestion } from '../services/agent';
 import { Badge, Button, Callout } from '../ui/kit';
 import type { PlanState } from './session';
@@ -16,14 +16,24 @@ export function CountsRow({ before, after }: { before: Counts; after: Counts }) 
 }
 
 /** Buttons the assistant offered. Pressing one is the user's action; the model never runs it. */
-export function Suggestions({ items, onTune }: { items: Suggestion[]; onTune?: (s: Suggestion) => void }) {
-  if (!items.length || !onTune) return null;
-  return <div className="stack" style={{ gap: 6 }}>{items.map(s => <Button key={`${s.hz}-${s.mode}`} size="sm" icon={<Activity size={14} />} onClick={() => onTune(s)}
-    title="Opens the Signal lab at this frequency. You start the receiver; it only receives.">Open Signal lab at <span className="mono" data-private>{s.label}</span></Button>)}</div>;
+export function Suggestions({ items, onSuggestion }: { items: Suggestion[]; onSuggestion?: (s: Suggestion) => void }) {
+  if (!items.length || !onSuggestion) return null;
+  return <div className="stack" style={{ gap: 6 }}>{items.map((s, i) => {
+    switch (s.kind) {
+      case 'tune': return <Button key={i} size="sm" icon={<Activity size={14} />} onClick={() => onSuggestion(s)}
+        title="Opens the Signal lab at this frequency. You start the receiver; it only receives.">Open Signal lab at <span className="mono" data-private>{s.label}</span></Button>;
+      case 'draft': return <div key={i} className="suggest-draft">
+        <p className="small" data-private>“{s.text}”</p>
+        <Button size="sm" icon={<PenLine size={14} />} onClick={() => onSuggestion(s)} title="Opens the conversation with this text in the box. Nothing is sent until you press Send.">Open draft to <span data-private>{s.to}</span></Button>
+      </div>;
+      case 'group': return <Button key={i} size="sm" icon={<Users size={14} />} onClick={() => onSuggestion(s)}
+        title="Opens the new group form filled in. It shows the change to your node and asks before writing anything.">Set up the group <span data-private>“{s.name}”</span> ({s.privacy})</Button>;
+    }
+  })}</div>;
 }
 
-export function TurnView({ turn, planState, onReview, onTune, plan }: {
-  turn: AgentTurn; planState: PlanState; onReview?: () => void; onTune?: (s: Suggestion) => void;
+export function TurnView({ turn, planState, onReview, onSuggestion, plan }: {
+  turn: AgentTurn; planState: PlanState; onReview?: () => void; onSuggestion?: (s: Suggestion) => void;
   /** The plan card, when this view shows proposals inline (the floating panel). */
   plan?: ReactNode;
 }) {
@@ -35,7 +45,7 @@ export function TurnView({ turn, planState, onReview, onTune, plan }: {
     {turn.flags.map(f => <Callout key={f} tone="amber">{FLAG_TEXT[f] ?? f}</Callout>)}
     {turn.sources.length > 0 && <p className="small muted"><BookOpen size={12} /> Consulted: {turn.sources.map(s => s.title).join(', ')} (Squawk glossary, local)</p>}
     {turn.retrieval.length > 0 && <p className="small muted"><BookOpen size={12} /> Searched your repeater lists: {turn.retrieval.map(r => `${r.source} (${r.origin}, updated ${r.importedAt?.slice(0, 10) ?? 'never'})`).join('; ')}</p>}
-    <Suggestions items={turn.suggestions ?? []} onTune={onTune} />
+    <Suggestions items={turn.suggestions ?? []} onSuggestion={onSuggestion} />
     {turn.plan && (plan ?? (onReview && <button type="button" className="callout callout-teal" style={{ textAlign: 'left', cursor: 'pointer' }} onClick={onReview}>
       <ShieldCheck size={15} /><div className="grow"><strong>{turn.plan.proposals.length} proposed change{turn.plan.proposals.length === 1 ? '' : 's'}</strong> · {planState === 'applied' ? 'applied' : planState === 'rejected' ? 'rejected' : planState === 'stale' ? 'out of date' : 'waiting for your approval in the change review'}</div></button>))}
     <details className="trace"><summary>What the assistant did · {turn.steps} step{turn.steps === 1 ? '' : 's'} · {(turn.elapsedMs / 1000).toFixed(1)} s</summary>

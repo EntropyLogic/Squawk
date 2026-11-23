@@ -358,7 +358,7 @@ async fn context_is_resolved_against_the_open_profile_and_tune_suggestions_need_
     let invented = r#"{"action":{"tool":"suggest_tune","args":{"mhz":99.9,"mode":"wfm"}}}"#;
     let (svc, store, script) = setup(&[invented, tune_ctx, r#"{"action":{"tool":"reply","message":"Press the button to open the Signal lab."}}"#]).await;
     let ctx = UiContext { page: Some("Library".into()), selected_channel_ids: Some(vec!["c1".into(), "nope".into()]), digital_view: Some("<script>".into()),
-        sdr: Some(SdrContext { running: false, simulated: false, listen_hz: Some(98_300_000), mode: Some("wfm".into()) }), home_area: Some("Springfield, IL".into()), amateur_tx: None };
+        sdr: Some(SdrContext { running: false, simulated: false, listen_hz: Some(98_300_000), mode: Some("wfm".into()) }), home_area: Some("Springfield, IL".into()), amateur_tx: None, conversation_id: None };
     let turn = svc.run_with_context(&store, "p1", LOCAL, "tune the SDR to this channel", Some(&ctx)).await.unwrap();
     let bodies = script.chat_bodies.lock().unwrap().clone();
     let msgs = bodies[0]["messages"].as_array().unwrap();
@@ -371,7 +371,7 @@ async fn context_is_resolved_against_the_open_profile_and_tune_suggestions_need_
     assert_eq!(turn.trace[0].code.as_deref(), Some("args.unsourced"), "an invented frequency is refused");
     assert_eq!(tools_offered(&bodies[2]), ["reply", "ask_user"], "after a suggestion, the next step answers the user");
     assert_eq!(turn.suggestions.len(), 1);
-    assert_eq!((turn.suggestions[0].hz, turn.suggestions[0].mode.as_str(), turn.suggestions[0].kind), (146_520_000, "nfm", "tune"));
+    assert!(matches!(&turn.suggestions[0], crate::agent::tools::Suggestion::Tune { hz: 146_520_000, mode, .. } if mode == "nfm"), "{:?}", turn.suggestions);
     assert!(turn.plan.is_none(), "a suggestion is not a change to the profile");
     // The Signal lab's listening frequency (on screen) is a source for a receive-only channel.
     let (svc3, store3, _) = setup(&[r#"{"action":{"tool":"propose_add_rx_channel","args":{"profileId":"p1","name":"Listening","rxMHz":98.3,"mode":"WFM"}}}"#, DONE]).await;
@@ -498,4 +498,33 @@ async fn a_frequency_the_user_typed_is_simplex_unless_they_ask_for_receive_only(
     let (svc3, store3, _) = setup(&[sneaky, DONE]).await;
     let t3 = svc3.run_with_context(&store3, "p1", LOCAL, "Add a channel at 146.550 MHz called Simplex 55", Some(&on)).await.unwrap();
     assert!(t3.plan.is_none() && t3.trace.iter().any(|s| s.code.as_deref() == Some("proposal.tx-not-allowed")), "{:?}", t3.trace);
+}
+
+#[tokio::test]
+async fn messages_context_explains_a_failure_and_a_draft_is_only_a_button() {
+    use crate::store::mesh::{MeshIdentity, MeshNode, Outgoing};
+    let draft = r#"{"action":{"tool":"suggest_draft","args":{"to":"Cleo","text":"Did my last message reach you?"}}}"#;
+    let (svc, store, script) = setup(&[draft, r#"{"action":{"tool":"reply","message":"It was not acknowledged. Press the button to open a follow-up."}}"#]).await;
+    let conv = {
+        let mut st = store.lock().unwrap();
+        let me = MeshIdentity { num: 0x5A0B0001, id: "!5a0b0001".into(), long_name: Some("Base".into()), short_name: Some("BS".into()), hw_model: None, firmware: None, simulated: true };
+        st.mesh_upsert_device(&me, "simulator").unwrap();
+        st.mesh_upsert_nodes(&me.id, &[MeshNode { num: 0x5A0B00C3, id: "!5a0b00c3".into(), long_name: Some("Cleo".into()), short_name: Some("CL".into()), hw_model: None,
+            last_heard: None, snr: None, hops_away: Some(2), has_public_key: false, alias: None }]).unwrap();
+        let c = st.mesh_direct_conversation(&me.id, 0x5A0B00C3).unwrap();
+        let m = st.mesh_insert_outgoing(&me.id, &c, &Outgoing { from: me.num, to: 0x5A0B00C3, channel: 0, text: "see you at the gate", status: "sending" }).unwrap();
+        st.mesh_set_failed(&m.id, "No acknowledgement after several tries.").unwrap();
+        c
+    };
+    let ctx = UiContext { page: Some("Messages".into()), conversation_id: Some(conv.clone()), ..Default::default() };
+    let turn = svc.run_with_context(&store, "p1", LOCAL, "why did my message fail? write a follow-up", Some(&ctx)).await.unwrap();
+    let bodies = script.chat_bodies.lock().unwrap().clone();
+    let msgs = bodies[0]["messages"].as_array().unwrap();
+    let note = msgs[msgs.len() - 2]["content"].as_str().unwrap();
+    assert!(note.contains("\"Cleo\" open: a direct conversation") && note.contains("failed (No acknowledgement after several tries)"), "{note}");
+    assert!(!note.contains("see you at the gate"), "message text stays out of the prompt: {note}");
+    assert!(tools_offered(&bodies[0]).iter().any(|t| t == "suggest_draft"));
+    assert!(matches!(&turn.suggestions[..], [crate::agent::tools::Suggestion::Draft { conversation_id: Some(id), .. }] if *id == conv), "{:?}", turn.suggestions);
+    assert!(turn.plan.is_none(), "a draft is not a change to anything");
+    assert_eq!(store.lock().unwrap().mesh_messages(&conv, 10).unwrap().len(), 1, "nothing was sent or queued");
 }

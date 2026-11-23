@@ -16,8 +16,8 @@ import { ModelSetup, PlanCard, TurnView } from './parts';
 
 const gb = (n: number) => `${(n / 1e9).toFixed(1)} GB`;
 
-export function AssistantPage({ session, sources, onAddChannel, notify, onTune, onSourcesChanged, sourcesRevision }: {
-  session: AssistantSession; sources: SourcesClient; onAddChannel: (c: Channel, from: RepeaterHit) => void; notify: (m: string) => void; onTune: (s: Suggestion) => void;
+export function AssistantPage({ session, sources, onAddChannel, notify, onSuggestion, onSourcesChanged, sourcesRevision }: {
+  session: AssistantSession; sources: SourcesClient; onAddChannel: (c: Channel, from: RepeaterHit) => void; notify: (m: string) => void; onSuggestion: (s: Suggestion) => void;
   onSourcesChanged?: (count: number) => void; sourcesRevision?: number;
 }) {
   const { profile, status, checking, recheck, model, setModel, usable, chosen, details, history, busy, send: sendTo, decide, reset, cancel, draftInvalid } = session;
@@ -79,7 +79,7 @@ export function AssistantPage({ session, sources, onAddChannel, notify, onTune, 
           {requestWarnings(x.prompt).map(w => <Callout key={w} tone="amber">{w}</Callout>)}
           {!x.turn && !x.error && <div className="msg msg-assistant muted"><span className="spinner" /> Thinking with {chosen?.name ?? 'the model'}…</div>}
           {x.error && <div className="msg msg-assistant"><Callout tone="coral">{x.error}</Callout></div>}
-          {x.turn && <div className="msg msg-assistant"><TurnView turn={x.turn} planState={x.planState} onReview={() => setSide('review')} onTune={onTune} /></div>}
+          {x.turn && <div className="msg msg-assistant"><TurnView turn={x.turn} planState={x.planState} onReview={() => setSide('review')} onSuggestion={onSuggestion} /></div>}
         </div>)}
         <div ref={end} />
       </div>

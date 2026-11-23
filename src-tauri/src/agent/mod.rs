@@ -124,13 +124,15 @@ pub struct UiContext {
     pub home_area: Option<String>,
     /// Settings › Channels › Transmit on amateur channels (ADR-008). Absent means off.
     pub amateur_tx: Option<bool>,
+    /// Squawk Messages: the conversation the user has open (an id the core checks).
+    pub conversation_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct SdrContext { pub running: bool, pub simulated: bool, pub listen_hz: Option<u64>, pub mode: Option<String> }
 
-const PAGES: [(&str, &str); 8] = [("Overview", "the Overview"), ("Radios", "My radios (reading radios, backups and write plans)"), ("Library", "the Channel library"),
+const PAGES: [(&str, &str); 9] = [("Messages", "Squawk Messages (Meshtastic conversations)"), ("Overview", "the Overview"), ("Radios", "My radios (reading radios, backups and write plans)"), ("Library", "the Channel library"),
     ("Digital", "the Digital studio (DMR codeplug editor)"), ("Signal Lab", "the Signal lab (receive-only SDR)"), ("Assistant", "the assistant workspace"),
     ("Compatibility", "the Compatibility list"), ("Settings", "Settings")];
 const DIGITAL_VIEWS: [(&str, &str); 7] = [("channels", "DMR channel settings"), ("contacts", "contacts"), ("groups", "RX group lists"), ("radioIds", "radio IDs"), ("zones", "zones"),
@@ -238,6 +240,9 @@ Answer every message with exactly one JSON object: {{"action": {{...}}}}. Tools:
 - reference_frequencies {{set}}: Squawk's built-in US list: "weather" (the seven NOAA Weather Radio channels), "calling" (national simplex calling frequencies) or "all".
 - propose_trip_list {{profileId, from, to, via?, bands?, weather?, calling?, zoneName?, maxRepeaters?}}: for a travel or trip channel list, proposes in one step channels for repeaters along the route (from the user's lists), the NOAA weather channels and calling frequencies, plus a zone for the trip. Use it once, then reply.
 - suggest_tune {{mhz, mode}}: offer the user a button that opens the Signal lab at a frequency they gave (or the selected channel's). It does not start or retune the receiver; Squawk only receives.
+- find_contacts {{query?}} and list_conversations {{}}: Squawk Messages (Meshtastic): people the user's node has heard (name, id, last heard, hops) and their conversations and groups. No message text.
+- suggest_draft {{to, text}}: offer a button that opens a Messages conversation with your text in the composer (at most 200 bytes, one packet). The user reads it and sends it; you cannot send.
+- suggest_group {{name, privacy}}: offer a button that opens the new-group wizard (name at most 11 bytes; privacy private or public). The user reviews the exact change and approves it; you cannot change the node.
 - reply {{message}}: answer the user and finish. ask_user {{question}}: ask for a missing detail and finish.
 
 Rules:
@@ -254,6 +259,7 @@ Rules:
 11. Be friendly and concise, like an experienced radio amateur helping a friend. Keep replies short.
 12. For "repeaters near me" or "around me", use find_repeaters with near set to the user's area from CONTEXT. If CONTEXT gives no area, use ask_user to ask which town and state they are in.
 13. For "channels for a trip from A to B" use propose_trip_list with from and to as the user wrote them (town and state), then reply with what was proposed and what is missing. Repeater data comes only from the user's lists; never name repeaters, callsigns or frequencies that a tool did not return.
+14. Squawk Messages: you cannot send messages, change groups, keys or radio settings. Use suggest_draft to help write a message and suggest_group to help set up a group; the user acts. Explain groups and delivery with explain_setting (mesh-groups, mesh-privacy, mesh-delivery). Never say a message was read or that someone is online: Meshtastic has no read receipts, and "last heard" is only when their radio was last heard.
 
 Shape of a typical exchange (values in <> come from the user's request; never copy them from here):
 user: <request to add a channel with a name, frequency and mode>
@@ -344,7 +350,12 @@ impl AgentService {
         let token = CancelToken::new();
         *self.cancel.lock().unwrap() = Some(token.clone());
         let note = match context {
-            Some(c) => { let b = lock(store)?.device_binding(&open.id)?; Some(context_note(&open, b.as_ref(), c)) }
+            Some(c) => {
+                let b = lock(store)?.device_binding(&open.id)?;
+                let (mut text, values) = context_note(&open, b.as_ref(), c);
+                if let Some(line) = c.conversation_id.as_deref().and_then(|id| { let st = lock(store).ok()?; messages_note(&st, id) }) { text.push('\n'); text.push_str(&line); }
+                Some((text, values))
+            }
             None => None,
         };
         let amateur_tx = context.and_then(|c| c.amateur_tx).unwrap_or(false);
@@ -377,8 +388,12 @@ impl AgentService {
         let others: Vec<String> = lock(store).map_err(|e| (e, (0, 0, 0)))?.list_profiles().map_err(|e| (ServiceError::from(e), (0, 0, 0)))?
             .into_iter().filter(|p| p.id != open.id).map(|p| p.name).collect();
         let user_messages: Vec<&str> = history.iter().map(|(u, _)| u.as_str()).chain(std::iter::once(message)).collect();
+        let mesh_view = lock(store).ok().and_then(|st| {
+            let device = st.mesh_devices().ok()?.into_iter().next()?.0.id;
+            Some(tools::MeshView { nodes: st.mesh_nodes(&device).ok()?, conversations: st.mesh_conversations(&device).ok()?, channels: st.mesh_channels(&device).ok()? })
+        });
         let mut ws = Workspace::new(open.clone(), cfg.max_proposals, new_id("ws", &open.id)).with_context(&user_messages, &others)
-            .with_amateur_tx(amateur_tx);
+            .with_amateur_tx(amateur_tx).with_mesh(mesh_view);
         if let Some((_, values)) = &note { ws.allow_context_values(values); }
         let mut messages = vec![json!({ "role": "system", "content": system_prompt(open) })];
         for (u, a) in history.clone() {
@@ -502,6 +517,18 @@ impl AgentService {
                     Err(ServiceError::Rejected { message, .. }) => Outcome::Rejected(tools::ToolError { code: "args.invalid", message }),
                     Err(e) => return fail(e, &ws, steps, rejections),
                 },
+                Action::FindContacts(a) => ws.find_contacts(a),
+                Action::ListConversations => ws.list_conversations(),
+                Action::SuggestDraft(a) => {
+                    let o = ws.suggest_draft(a);
+                    if matches!(o, Outcome::Data(_)) { finishing = true; }
+                    o
+                }
+                Action::SuggestGroup(a) => {
+                    let o = ws.suggest_group(a);
+                    if matches!(o, Outcome::Data(_)) { finishing = true; }
+                    o
+                }
                 Action::SuggestTune(a) => {
                     let o = ws.suggest_tune(a);
                     // A suggestion is the end of the task: the next step tells the user about the button.
@@ -604,6 +631,19 @@ fn add_refs(hits: &[crate::store::repeaters::RepeaterHit], out: &mut Vec<Retriev
         let r = RetrievalRef { source: h.source_name.clone(), kind: h.source_kind.clone(), origin, imported_at: h.imported_at.clone() };
         if !out.contains(&r) { out.push(r); }
     }
+}
+
+/// The Messages conversation the user has open, for "why did this fail?": its kind and privacy
+/// and the latest sent message's delivery state. Never message text.
+fn messages_note(st: &crate::store::Store, conversation: &str) -> Option<String> {
+    let t = st.mesh_conversation_target(conversation).ok()??;
+    let conv = st.mesh_conversations(&t.device).ok()?.into_iter().find(|c| c.id == conversation)?;
+    let kind = if conv.kind == "group" { format!("group ({})", conv.privacy.as_deref().unwrap_or("no longer on the node")) } else { "direct conversation".into() };
+    let last = st.mesh_messages(conversation, 50).ok()?.into_iter().rev().find(|m| m.direction == "out");
+    let status = last.map(|m| format!(" Delivery state of the latest message the user sent there: {}{}{}.", m.status, m.status_detail.map(|d| format!(" ({})", d.trim_end_matches('.'))).unwrap_or_default(),
+        if m.attempts > 1 { format!(", attempt {}", m.attempts) } else { String::new() })).unwrap_or_default();
+    let title: String = conv.title.chars().filter(|c| !c.is_control()).take(40).collect();
+    Some(format!("In Messages the user has \"{title}\" open: a {kind}.{status}"))
 }
 
 const ANALOG: [&str; 3] = ["FM", "NFM", "AM"];

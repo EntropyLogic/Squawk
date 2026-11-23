@@ -14,7 +14,7 @@ import { createRepository, isNativeShell, tauriInvoke, type ProfileRepository, t
 import { DmrClient, RadioClient, type ModelInfo, type ProfileSummary } from './services/radio';
 import { DigitalPage } from './dmr/DigitalPage';
 import { AssistantPage } from './assistant/AssistantPage';
-import { AgentClient, type Suggestion, type UiContext } from './services/agent';
+import { AgentClient, type Suggestion, type TuneSuggestion, type UiContext } from './services/agent';
 import { AssistantProvider, useAssistant } from './assistant/session';
 import { Copilot } from './assistant/Copilot';
 import { SourcesClient, type RepeaterHit } from './services/sources';
@@ -25,7 +25,7 @@ import { describeError } from './domain/adapterErrors';
 import { SignalLab } from './sdr/SignalLab';
 import { SdrClient, tauriListen } from './services/sdr';
 import { MeshClient, meshListen } from './services/mesh';
-import { MessagesPage } from './messages/MessagesPage';
+import { MessagesPage, type MessagesRequest } from './messages/MessagesPage';
 import { Shell, NAV, type Command, type Page, type StatusItem } from './shell/Shell';
 import { Badge, EmptyState, Button, Progress, Resizer, usePaneWidth, useToasts } from './ui/kit';
 import { useTheme } from './ui/theme';
@@ -83,7 +83,9 @@ export default function App() {
   const [digitalView, setDigitalView] = useState<string | undefined>();
   const [sdrContext, setSdrContext] = useState<UiContext['sdr']>();
   /** A frequency the user chose to open from an assistant suggestion (the Signal lab only fills it in). */
-  const [tuneRequest, setTuneRequest] = useState<{ hz: number; mode: Suggestion['mode']; nonce: number } | null>(null);
+  const [tuneRequest, setTuneRequest] = useState<{ hz: number; mode: TuneSuggestion['mode']; nonce: number } | null>(null);
+  const [messagesRequest, setMessagesRequest] = useState<MessagesRequest | null>(null);
+  const [meshConversation, setMeshConversation] = useState<string | null>(null);
   /** The radio profile whose channels are open in the editor panel on My radios. */
   const [radioEditor, setRadioEditor] = useState<string | null>(null);
   const editorOpen = page === 'Radios' && radioEditor !== null && radioEditor === profile.id;
@@ -269,13 +271,15 @@ export default function App() {
     ...(sdrContext ? { sdr: sdrContext } : {}),
     ...(homeArea.trim() ? { homeArea: homeArea.trim().slice(0, 60) } : {}),
     amateurTx,
-  }), [page, editorOpen, selectedChannels, digitalView, sdrContext, homeArea, amateurTx]);
+    ...(page === 'Messages' && meshConversation ? { conversationId: meshConversation } : {}),
+  }), [page, editorOpen, selectedChannels, digitalView, sdrContext, homeArea, amateurTx, meshConversation]);
   const contextRef = useRef(uiContext);
   contextRef.current = uiContext;
   const getContext = useCallback(() => contextRef.current, []);
   const selected = profile.channels.filter(c => selectedChannels.includes(c.id));
   const contextLabel = [PAGE_LABEL[page], (page === 'Library' || editorOpen) && selected.length ? (selected.length === 1 ? `“${selected[0].name}” selected` : `${selected.length} channels selected`) : null,
-    page === 'Signal Lab' && sdrContext ? (sdrContext.running ? 'receiver running' : 'receiver stopped') : null, `“${profile.name}”`, homeArea.trim() ? `your area (${homeArea.trim().slice(0, 60)})` : null].filter(Boolean).join(' · ');
+    page === 'Signal Lab' && sdrContext ? (sdrContext.running ? 'receiver running' : 'receiver stopped') : null,
+    page === 'Messages' && meshConversation ? 'the open conversation’s name and delivery state (not its messages)' : null, `“${profile.name}”`, homeArea.trim() ? `your area (${homeArea.trim().slice(0, 60)})` : null].filter(Boolean).join(' · ');
   const prompts = useMemo(() => {
     const one = page === 'Library' && selected.length === 1 ? selected[0] : null;
     switch (page) {
@@ -284,15 +288,24 @@ export default function App() {
       case 'Digital': return ['Explain colour codes and time slots', 'Create a zone called Local Repeaters', 'What is an RX group list for?'];
       case 'Signal Lab': return sdrContext?.listenHz ? ['Save this frequency as a channel', 'What’s the difference between WFM and NFM?', 'Tune to 162.550 MHz in NFM']
         : ['Tune to 162.550 MHz in NFM', 'What’s the difference between WFM and NFM?'];
+      case 'Messages': return meshConversation ? ['Why did my last message fail?', 'Help me write a reply', 'How do private groups work?', 'Who has my node heard recently?']
+        : ['How do private groups work?', 'Who has my node heard recently?', 'Set up a private group called Ridge crew', 'What does “Relayed” mean?'];
       case 'Radios': return ['Which of my radios can Squawk write to?', 'What does a write plan check before writing?', 'What is a codeplug backup?'];
       default: return ['Find repeaters near me', 'Build me a channel list for a road trip', 'Add a receive-only channel at 146.520 MHz called National Calling', 'Which of my radios can Squawk write to?'];
     }
-  }, [page, selected, sdrContext]);
-  const onTune = useCallback((s: Suggestion) => {
-    setTuneRequest({ hz: s.hz, mode: s.mode, nonce: Date.now() });
-    setPage('Signal Lab');
-    notify(`Signal lab set to ${s.label}. Press Start to listen; Squawk only receives.`, 'info');
-  }, [notify]);
+  }, [page, selected, sdrContext, meshConversation]);
+  /** The user pressed one of the assistant's buttons: open the place it names, filled in. Nothing is sent or written. */
+  const onSuggestion = useCallback((s: Suggestion) => {
+    if (s.kind === 'tune') {
+      setTuneRequest({ hz: s.hz, mode: s.mode, nonce: Date.now() });
+      setPage('Signal Lab');
+      notify(`Signal lab set to ${s.label}. Press Start to listen; Squawk only receives.`, 'info');
+      return;
+    }
+    if (!native || !meshClient) { notify('Messages runs in the desktop app.', 'info'); return; }
+    setMessagesRequest({ ...s, nonce: Date.now() });
+    setPage('Messages');
+  }, [notify, native, meshClient]);
 
   // ---- channel lists ----------------------------------------------------------------------
   const refreshLists = useCallback(() => { radioClient?.profiles().then(setLists, () => undefined); }, [radioClient]);
@@ -466,7 +479,7 @@ export default function App() {
     {page === 'Digital' && !switchingBack && <DigitalPage profile={profile} onChange={p => editProfile(p)} dmr={dmrClient} radio={radioClient} notify={notify} onOpenProfile={id => openProfile(id, 'Digital')}
       onStatus={s => setDmrState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version ?? ''}` : s.missing.join('; ') })} onViewChange={setDigitalView} />}
     {page === 'Messages' && (native && meshClient
-      ? <MessagesPage client={meshClient} notify={notify} parrot={BRAND.parrot} />
+      ? <MessagesPage client={meshClient} notify={notify} parrot={BRAND.parrot} request={messagesRequest} onRequestHandled={() => setMessagesRequest(null)} onConversation={setMeshConversation} />
       : <div className="work-fill"><EmptyState icon={<MessagesSquare size={20} />} title="Messages runs in the desktop app">
           Squawk Messages talks to a Meshtastic node by USB through a separate process, which this browser preview cannot reach. Nothing here is sent anywhere.</EmptyState></div>)}
     {page === 'Signal Lab' && (native && sdrClient
@@ -475,7 +488,7 @@ export default function App() {
           actions={<Button disabled icon={<Headphones size={14} />}>Start receiver (desktop app only)</Button>}>
           The Signal lab runs in the desktop app: the receiver works in a separate native process that this browser preview cannot reach. No spectrum is drawn here, so nothing can be mistaken for received data.</EmptyState></div>)}
     {page === 'Assistant' && (native && agentClient && sourcesClient
-      ? <AssistantRoute sources={sourcesClient} onAddChannel={addListenChannel} notify={notify} onTune={onTune} onSourcesChanged={setSourceCount} sourcesRevision={sourcesRevision} />
+      ? <AssistantRoute sources={sourcesClient} onAddChannel={addListenChannel} notify={notify} onSuggestion={onSuggestion} onSourcesChanged={setSourceCount} sourcesRevision={sourcesRevision} />
       : <AssistantDemo profile={profile} plan={plan} onSubmit={submitAssistant} onAccept={acceptPlan} onReject={() => setPlan(null)} />)}
     {page === 'Compatibility' && <Suspense fallback={<div className="work-pad"><Progress label="Loading the compatibility catalogue" indeterminate /></div>}><CompatibilityPage /></Suspense>}
     {page === 'Settings' && <SettingsPage theme={theme} onTheme={setTheme} homeArea={homeArea} onHomeArea={changeHomeArea} autoDirectory={autoDirectory} onAutoDirectory={changeAutoDirectory} amateurTx={amateurTx} onAmateurTx={changeAmateurTx} native={native} storage={storageInfo} backupCount={backupCount} nativeMessage={nativeStatus?.message} onSnapshot={createBackup} onReset={reset}
@@ -500,7 +513,7 @@ export default function App() {
       setTxChannel(null);
     }} />}
   </Shell>
-  <CopilotDock hidden={page === 'Assistant'} parrot={BRAND.parrot} prompts={prompts} contextLabel={contextLabel} onExpand={() => setPage('Assistant')} onTune={onTune}
+  <CopilotDock hidden={page === 'Assistant'} parrot={BRAND.parrot} prompts={prompts} contextLabel={contextLabel} onExpand={() => setPage('Assistant')} onSuggestion={onSuggestion}
     directory={sourcesClient && sourceCount === 0 ? <DirectoryOffer compact client={sourcesClient} notify={notify} downloading={directoryDownloading} onReady={directoryReady} /> : undefined} />
   </AssistantProvider>;
 }

@@ -2,6 +2,27 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: Squawk Messages for Meshtastic (branch `messages`, ADR-009)
+
+**Not verified with a physical Meshtastic node.** Everything below was tested against the simulated mesh.
+
+- **Messages** is a new workspace (⌘5) for a Meshtastic node connected by USB. It works like a familiar inbox: conversations, search, unread counts, threads with day separators, a composer that counts bytes, and a details column. Simulated nodes are labelled "Simulated".
+- **Delivery states** say only what the mesh reported: Sending, Relayed · not confirmed, Delivered, Delivered · confirmed by their key, Delivered to the mesh (groups), and Failed with the reason. There are no read receipts and no online status; people show as "heard 5 min ago".
+- **Only you send.** A message goes out when you press Send or Retry. Squawk never resends on its own. Messages written while disconnected are saved, marked "Not sent", and wait for you. Drafts are kept per conversation.
+- **Groups.** **New group** creates a private group (a new key) or a public one in a free slot on your node. Before writing, it shows the exact change and asks you to confirm; afterwards it shows an invite as a QR code and a link. **Join** reads an invite and refuses if your node's region, preset or frequency slot differ, explaining why. Squawk never changes radio-wide settings, and public groups are always labelled "not private".
+- **Keys stay hidden.** Channel keys appear only inside an invite you open. They are not in the database, logs, the audit log or anything the assistant sees.
+- **The assistant can help.** It can:
+  - explain groups, privacy and delivery;
+  - find people your node has heard;
+  - explain why the open conversation's last message failed;
+  - offer **Open draft to …** (the text goes in the message box; you press Send);
+  - offer **Set up the group …** (the wizard opens filled in; you approve it).
+
+  It cannot send, change groups or touch radio settings, and it never sees message text.
+- **Setup.** `scripts/meshtastic-dev-setup.sh` installs the official Meshtastic Python client (2.7.11, pinned) into a per-user environment. Without it, only the simulator is available.
+- **Not built yet:** TCP and Bluetooth, removing groups, positions and telemetry.
+- Design and hardware acceptance list: `docs/design/MESSAGES.md`. Evidence: `docs/evidence/messages/`.
+
 ## Unreleased: amateur channels transmit too (branch `ui-redesign`, ADR-008)
 
 - **Transmit by default.** New channels on amateur frequencies (10 m to 23 cm, US band edges) transmit as well as receive:

@@ -25,8 +25,17 @@ export interface PlanView {
 }
 export interface GlossaryEntry { topic: string; title: string; text: string }
 export interface RetrievalRef { source: string; kind: 'file' | 'url'; origin: string; importedAt: string | null }
-/** A button offered to the user. "tune": open the Signal lab at `hz` in `mode`; the user starts the receiver. */
-export interface Suggestion { kind: 'tune'; hz: number; mode: 'wfm' | 'nfm' | 'am'; label: string }
+/**
+ * A button offered to the user; nothing happens unless they press it.
+ * - tune: open the Signal lab at `hz` in `mode`; the user starts the receiver.
+ * - draft: open a Messages conversation with `text` in the composer; the user sends it (or not).
+ * - group: open the new-group wizard filled in; the user reviews the change and approves it there.
+ */
+export type Suggestion =
+  | { kind: 'tune'; hz: number; mode: 'wfm' | 'nfm' | 'am'; label: string }
+  | { kind: 'draft'; conversationId: string | null; nodeNum: number | null; to: string; text: string; label: string }
+  | { kind: 'group'; name: string; privacy: 'private' | 'public'; label: string };
+export type TuneSuggestion = Extract<Suggestion, { kind: 'tune' }>;
 export interface AgentTurn {
   reply: string | null; question: string | null; plan: PlanView | null; trace: TraceStep[];
   flags: string[]; sources: GlossaryEntry[]; retrieval: RetrievalRef[]; suggestions: Suggestion[]; model: string; steps: number; elapsedMs: number;
@@ -44,6 +53,8 @@ export interface UiContext {
   homeArea?: string;
   /** Settings › Channels › Transmit on amateur channels (ADR-008): the core may add a repeater's listed input or simplex. */
   amateurTx?: boolean;
+  /** Squawk Messages: the conversation the user has open (the core checks the id; message text is never sent). */
+  conversationId?: string;
 }
 
 export const FLAG_TEXT: Record<string, string> = {

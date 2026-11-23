@@ -6,7 +6,7 @@
  * Send becomes "Save for later": the message is kept here, marked not sent, until the user
  * sends it. Group (channel) changes go through GroupDialogs, which show the exact change first.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { AlertTriangle, Check, CheckCheck, Clock, Globe, Hash, Info, Link2, Lock, MessageSquarePlus, Plug, PlugZap, RefreshCw, Search, Send, ShieldCheck, Unplug, Users, X } from 'lucide-react';
 import { describeError } from '../domain/adapterErrors';
@@ -18,7 +18,11 @@ import { Badge, Button, Callout, Dialog, EmptyState, IconButton, Input, Progress
 import { GroupWizard, InviteDialog, JoinDialog, PrivacyBadge } from './GroupDialogs';
 
 type Notify = (m: string, kind?: 'info' | 'success' | 'error') => void;
-type Modal = { kind: 'new' } | { kind: 'group' } | { kind: 'join' } | { kind: 'invite'; index: number } | null;
+type Modal = { kind: 'new' } | { kind: 'group'; initial?: { name: string; privacy: 'private' | 'public' } } | { kind: 'join' } | { kind: 'invite'; index: number } | null;
+/** From the assistant's buttons: open a conversation with a draft, or the group form filled in. The user still sends or approves. */
+export type MessagesRequest =
+  | { kind: 'draft'; conversationId: string | null; nodeNum: number | null; to: string; text: string; nonce: number }
+  | { kind: 'group'; name: string; privacy: 'private' | 'public'; nonce: number };
 
 const timeOf = (m: Message) => m.direction === 'in' && m.rxTime ? new Date(m.rxTime * 1000) : new Date(m.createdAt);
 const clock = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -40,7 +44,12 @@ function Avatar({ seed, name, group, privacy, size = 36 }: { seed: string; name:
   </span>;
 }
 
-export function MessagesPage({ client, notify, parrot }: { client: MeshClient; notify: Notify; parrot: string }) {
+export function MessagesPage({ client, notify, parrot, request, onRequestHandled, onConversation }: {
+  client: MeshClient; notify: Notify; parrot: string;
+  request?: MessagesRequest | null; onRequestHandled?: () => void;
+  /** The open conversation, for the assistant's context. */
+  onConversation?: (id: string | null) => void;
+}) {
   const [status, setStatus] = useState<MeshStatus | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [nodes, setNodes] = useState<MeshNode[]>([]);
@@ -50,6 +59,7 @@ export function MessagesPage({ client, notify, parrot }: { client: MeshClient; n
   const [modal, setModal] = useState<Modal>(null);
   const [details, setDetails] = useState(true);
   const [lost, setLost] = useState<string | null>(null);
+  const [seed, setSeed] = useState<{ id: string; text: string; nonce: number } | null>(null);
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
 
@@ -89,6 +99,33 @@ export function MessagesPage({ client, notify, parrot }: { client: MeshClient; n
     const c = conversations.find(x => x.id === selected);
     if (c?.unread) void client.read(selected).then(() => client.conversations().then(setConversations));
   }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { onConversation?.(selected); }, [selected, onConversation]);
+  // A seeded draft applies once: after leaving that conversation, its saved draft (if any) is what shows.
+  useEffect(() => { if (seed && selected !== seed.id) setSeed(null); }, [selected, seed]);
+
+  // The assistant's buttons. A draft goes into the composer; the group form opens filled in.
+  // Neither sends nor writes anything: the user presses Send, or reviews and approves the change.
+  useEffect(() => {
+    if (!request || !status) return;
+    onRequestHandled?.();
+    if (request.kind === 'group') {
+      if (!status.connected) { notify('Connect your node to set up a group. Nothing has changed.', 'info'); return; }
+      setModal({ kind: 'group', initial: { name: request.name, privacy: request.privacy } });
+      return;
+    }
+    void (async () => {
+      try {
+        const id = request.conversationId ?? (request.nodeNum != null ? await client.openDirect(request.nodeNum) : null);
+        if (!id) return;
+        await client.draft(id, request.text);
+        await refresh();
+        setSeed({ id, text: request.text, nonce: request.nonce });
+        setSelected(id);
+        notify(`Draft to ${request.to} is in the message box. Read it, then press Send if it is right.`, 'info');
+      } catch (e) { notify(`Could not open the draft: ${describeError(e)}`, 'error'); }
+    })();
+  }, [request, status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nodeByNum = useMemo(() => new Map(nodes.map(n => [n.num, n])), [nodes]);
   const current = conversations.find(c => c.id === selected) ?? null;
@@ -155,7 +192,8 @@ export function MessagesPage({ client, notify, parrot }: { client: MeshClient; n
         ? <ConnectPanel client={client} status={status} parrot={parrot} onConnect={connect} />
         : current
           ? <Thread key={current.id} c={current} messages={messages} nodes={nodeByNum} myNum={device?.num ?? 0} connected={connected && sameDevice}
-              detailsOpen={details} onToggleDetails={() => setDetails(d => !d)} onSend={sendText} onResend={m => void resend(m)} client={client} />
+              detailsOpen={details} onToggleDetails={() => setDetails(d => !d)} onSend={sendText} onResend={m => void resend(m)} client={client}
+              seed={seed?.id === current.id ? seed : null} />
           : <div className="work-fill"><EmptyState icon={<MessageSquarePlus size={20} />} title="No conversation selected">Choose one on the left, or start a new message.</EmptyState></div>}
     </section>
 
@@ -163,7 +201,7 @@ export function MessagesPage({ client, notify, parrot }: { client: MeshClient; n
       onClose={() => setDetails(false)} onInvite={index => setModal({ kind: 'invite', index })} onRenamed={() => void refresh()} notify={notify} />}
 
     {modal?.kind === 'new' && <NewMessageDialog nodes={nodes} onPick={num => void openDirect(num)} onClose={() => setModal(null)} />}
-    {modal?.kind === 'group' && <GroupWizard client={client} status={status} notify={notify} onClose={() => setModal(null)} onCreated={index => void afterGroup(index)} />}
+    {modal?.kind === 'group' && <GroupWizard client={client} status={status} notify={notify} initial={modal.initial} onClose={() => setModal(null)} onCreated={index => void afterGroup(index)} />}
     {modal?.kind === 'join' && <JoinDialog client={client} status={status} notify={notify} onClose={() => setModal(null)} onJoined={index => void afterGroup(index)} />}
     {modal?.kind === 'invite' && <InviteDialog client={client} index={modal.index} onClose={() => setModal(null)} />}
   </div>;
@@ -201,9 +239,11 @@ function ConversationRow({ c, active, onOpen }: { c: Conversation; active: boole
 }
 const heardTextShort = (t: number | null) => heardText(t).replace('heard ', 'Heard ');
 
-function Thread({ c, messages, nodes, myNum, connected, detailsOpen, onToggleDetails, onSend, onResend, client }: {
+function Thread({ c, messages, nodes, myNum, connected, detailsOpen, onToggleDetails, onSend, onResend, client, seed }: {
   c: Conversation; messages: Message[]; nodes: Map<number, MeshNode>; myNum: number; connected: boolean; detailsOpen: boolean;
   onToggleDetails: () => void; onSend: (text: string) => Promise<boolean>; onResend: (m: Message) => void; client: MeshClient;
+  /** A draft from the assistant's button, put in the composer (not sent). */
+  seed: { text: string; nonce: number } | null;
 }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [messages.length]);
@@ -238,7 +278,7 @@ function Thread({ c, messages, nodes, myNum, connected, detailsOpen, onToggleDet
       })}
       <div ref={end} />
     </div>
-    <Composer key={c.id} c={c} connected={connected} myNum={myNum} onSend={onSend} client={client} />
+    <Composer key={`${c.id}:${seed?.nonce ?? 0}`} c={c} initial={seed?.text} connected={connected} myNum={myNum} onSend={onSend} client={client} />
   </div>;
 }
 
@@ -260,13 +300,17 @@ function Bubble({ m, sender, senderSeed, tight, onResend }: { m: Message; sender
   </div>;
 }
 
-function Composer({ c, connected, onSend, client }: { c: Conversation; connected: boolean; myNum: number; onSend: (t: string) => Promise<boolean>; client: MeshClient }) {
-  const [text, setText] = useState(c.draft ?? '');
+function Composer({ c, initial, connected, onSend, client }: { c: Conversation; initial?: string; connected: boolean; myNum: number; onSend: (t: string) => Promise<boolean>; client: MeshClient }) {
+  const [text, setText] = useState(initial ?? c.draft ?? '');
   const [busy, setBusy] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const bytes = utf8Bytes(text.trimEnd());
   const over = bytes > TEXT_LIMIT_BYTES;
   const groupGone = c.kind === 'group' && !c.privacy;
+  // The box grows with its text (typed, restored or drafted by the assistant) and shrinks after sending.
+  useLayoutEffect(() => { const el = area.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 140)}px`; }, [text]);
+  // A draft from the assistant: put the cursor at its end, ready for the user to read and edit.
+  useEffect(() => { if (initial && area.current) { area.current.focus(); area.current.setSelectionRange(initial.length, initial.length); } }, [initial]);
   // Drafts are saved locally while typing.
   useEffect(() => { const t = setTimeout(() => { void client.draft(c.id, text || null); }, 600); return () => clearTimeout(t); }, [text, c.id, client]);
   async function submit() {
@@ -283,7 +327,7 @@ function Composer({ c, connected, onSend, client }: { c: Conversation; connected
     <div className="msg-composer-box">
       <textarea ref={area} className="msg-composer-input" rows={1} value={text} maxLength={600} disabled={groupGone} aria-label={`Message ${c.title}`}
         placeholder={c.kind === 'group' ? `Message ${c.title}` : `Message ${c.title}`} onKeyDown={onKey}
-        onChange={e => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`; }} />
+        onChange={e => setText(e.target.value)} />
       {bytes > TEXT_LIMIT_BYTES - 40 && <span className={cx('msg-composer-count', over && 'is-over')} aria-live="polite">{bytes}/{TEXT_LIMIT_BYTES}</span>}
       <Button variant="primary" className="msg-composer-send" loading={busy} disabled={!text.trim() || over || busy || groupGone} icon={connected ? <Send size={15} /> : <Clock size={15} />}
         onClick={() => void submit()} title={connected ? 'Send (Enter) · Shift+Enter for a new line' : 'Save it here to send later'}>{connected ? 'Send' : 'Save for later'}</Button>

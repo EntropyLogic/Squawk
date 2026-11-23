@@ -77,3 +77,15 @@ This inventory is engineering due diligence, not legal advice.
 - **Fonts (npm runtime, shipped in the web bundle):** `@fontsource-variable/inter` 5.3.0, `@fontsource-variable/space-grotesk` 5.3.0 and `@fontsource/ibm-plex-mono` 5.3.0. The packages and the font files they contain are licensed under the **SIL Open Font License 1.1** (OFL-1.1), which allows bundling with GPL software. The font files are served from the app bundle; nothing is fetched from a font CDN (the CSP and `tests/reachability.test.ts` forbid remote URLs). The OFL notices travel with the packages in `node_modules/*/LICENSE`; a release must include them alongside the app's other notices. The font names are reserved names under the OFL: Squawk ships them unmodified and does not rename or alter them.
 - **No other new dependencies.** Icons are still `lucide-react` (ISC). No UI framework, component library or CSS framework was added; the design system in `src/ui/` is original Squawk code.
 - The approved parrot SVGs in `public/brand` are unchanged (pinned by `tests/fixtures/brand-sha256.json`).
+
+## Squawk Messages (2026-11-23, ADR-009)
+
+- **Meshtastic Python client 2.7.11** (`meshtastic` on PyPI, GPL-3.0-only, the same licence as Squawk).
+  - It is not vendored or bundled. `scripts/meshtastic-dev-setup.sh` installs it per user into `~/.cache/squawk/meshtastic/2.7.11/venv`.
+  - It runs only in the separate worker process `adapters/meshtastic/meshtastic_worker.py`.
+  - Its dependencies and their licences are pinned and recorded in `adapters/meshtastic/requirements.lock`. Each is GPL-3.0 compatible: bleak, charset-normalizer, PyYAML, tabulate, urllib3 and pyobjc (macOS only) are MIT; certifi is MPL-2.0; idna and protobuf are BSD-3-Clause; pyserial is BSD; Pypubsub is BSD-2-Clause; requests is Apache-2.0; packaging is Apache-2.0 or BSD-2-Clause.
+  - A release that bundles them must ship their notices.
+- **Meshtastic protobufs.** The worker contains a small encoder and decoder for the `ChannelSet`, `ChannelSettings` and `LoRaConfig` fields that invite links use. It is original code, written from the field numbers in the official protobufs (GPL-3.0), and a test checks it against them when the library is installed.
+- **qrcode-generator 2.0.4** (npm runtime, MIT, by Kazuhiko Arase). It draws the invite QR code locally; nothing is sent to a QR service. "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
+- **Meshtastic® is a registered trademark of Meshtastic LLC.** Squawk uses the name only to say what it works with. It is not affiliated with or endorsed by the Meshtastic project.
+

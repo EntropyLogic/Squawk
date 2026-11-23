@@ -27,12 +27,14 @@ function radioLine(s: MeshStatus) {
   return `${l.region ?? '?'} · ${l.usePreset === false ? 'custom modem settings' : presetName(l.modemPreset)} · frequency slot ${l.channelNum ?? 0}`;
 }
 
-export function GroupWizard({ client, status, onClose, onCreated, notify }: {
+export function GroupWizard({ client, status, onClose, onCreated, notify, initial }: {
   client: MeshClient; status: MeshStatus; onClose: () => void; onCreated: (index: number) => void; notify: (m: string, kind?: 'info' | 'success' | 'error') => void;
+  /** Filled in from the assistant's suggestion; the user still reviews and approves the change. */
+  initial?: { name: string; privacy: 'private' | 'public' };
 }) {
   const [step, setStep] = useState<'about' | 'review' | 'invite'>('about');
-  const [name, setName] = useState('');
-  const [privacy, setPrivacy] = useState<'private' | 'public'>('private');
+  const [name, setName] = useState(initial?.name ?? '');
+  const [privacy, setPrivacy] = useState<'private' | 'public'>(initial?.privacy ?? 'private');
   const [understood, setUnderstood] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

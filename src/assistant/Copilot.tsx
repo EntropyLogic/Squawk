@@ -25,7 +25,7 @@ function Elapsed({ since }: { since: number }) {
   return <span className="tabular">{Math.max(0, Math.round((now - since) / 1000))} s</span>;
 }
 
-export function Copilot({ session, hidden, parrot, prompts, contextLabel, onExpand, onTune, directory }: {
+export function Copilot({ session, hidden, parrot, prompts, contextLabel, onExpand, onSuggestion, directory }: {
   session: AssistantSession | null;
   /** True on the full Assistant page, which shows the same session. */
   hidden: boolean;
@@ -35,7 +35,7 @@ export function Copilot({ session, hidden, parrot, prompts, contextLabel, onExpa
   /** What Squawk will share with the model, in words ("Channel library · 1 selected channel"). */
   contextLabel: string;
   onExpand: () => void;
-  onTune: (s: Suggestion) => void;
+  onSuggestion: (s: Suggestion) => void;
   /** Shown while the user has no repeater lists: the one-click free directory. */
   directory?: ReactNode;
 }) {
@@ -132,7 +132,7 @@ export function Copilot({ session, hidden, parrot, prompts, contextLabel, onExpa
             <div className="copilot-bubble from-squawk">
               {!x.turn && !x.error && <div className="copilot-thinking"><span className="spinner" /> <span>Working with {session.chosen?.name ?? 'the local model'}… <Elapsed since={x.startedAt} /></span></div>}
               {x.error && <Callout tone="coral">{x.error}</Callout>}
-              {x.turn && <TurnView turn={x.turn} planState={x.planState} onTune={s => { close(false); onTune(s); }}
+              {x.turn && <TurnView turn={x.turn} planState={x.planState} onSuggestion={s => { close(false); onSuggestion(s); }}
                 plan={x.turn.plan ? <PlanCard plan={x.turn.plan} profileName={session.profile.name} state={x.planState} onDecide={approve => { if (x.turn?.plan) void session.decide(i, x.turn.plan, approve); }} /> : undefined} />}
             </div>
           </div>

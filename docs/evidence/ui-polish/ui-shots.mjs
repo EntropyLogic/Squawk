@@ -115,6 +115,10 @@ async function open(native) {
           window.__lastContext = a.context;
           await new Promise(r => setTimeout(r, window.__slowTurn ? 4000 : 400));
           const cur = profiles[window.__lastSaved] ?? Object.values(profiles)[0];
+          if (window.__draftTurn) return { ...data.turn.turn, plan: null, flags: [], sources: [{ topic: 'mesh-delivery', title: 'Message delivery on Meshtastic', text: '' }],
+            reply: 'Your last message to Cleo was not confirmed: your node disconnected before the mesh answered, so Squawk cannot tell whether it arrived. Cleo was last heard about 3 hours ago, 3 hops away. Here is a short follow-up; open it, read it, and press Send if it is right.',
+            suggestions: [{ kind: 'draft', conversationId: 'cv-cleo', nodeNum: 0x5a0b00c3, to: 'Cleo', text: 'Cleo, checking in again. We are at the trailhead until 5. Reply if you get this.', label: 'Open a draft to Cleo' }],
+            trace: [{ step: 1, tool: 'explain_setting', outcome: 'ok', code: null, detail: '' }, { step: 2, tool: 'suggest_draft', outcome: 'ok', code: null, detail: '' }, { step: 3, tool: 'reply', outcome: 'ok', code: null, detail: '' }], steps: 3 };
           if (window.__tuneTurn) return { ...data.turn.turn, plan: null, reply: 'Press the button below to open the Signal lab at 146.520 MHz in NFM. You start the receiver yourself.', suggestions: [{ kind: 'tune', hz: 146520000, mode: 'nfm', label: '146.5200 MHz NFM' }],
             trace: [{ step: 1, tool: 'suggest_tune', outcome: 'ok', code: null, detail: '' }, { step: 2, tool: 'reply', outcome: 'ok', code: null, detail: '' }], steps: 2 };
           return { ...data.turn.turn, suggestions: [], plan: { ...data.turn.turn.plan, profileId: cur.id, baseRevision: cur.revision } };
@@ -415,6 +419,11 @@ const scenes = {
     await p.getByRole('checkbox', { name: /I understand/ }).click(); await p.getByRole('button', { name: /^Add group to/ }).click(); await p.waitForTimeout(700); },
   'native-messages-join-mismatch': async p => { await nav(p, 'Messages'); await p.waitForTimeout(400); await p.getByRole('button', { name: 'Join a group from an invite link' }).click(); await p.waitForTimeout(300);
     await p.locator('#invite-url').fill('https://meshtastic.org/e/?add=true#CgkSAQEaBVZhbGxleQ'); await p.getByRole('button', { name: 'Read invite' }).click(); await p.waitForTimeout(500); },
+  'native-messages-assistant': async p => { await p.evaluate(() => { window.__draftTurn = true; }); await nav(p, 'Messages'); await p.waitForTimeout(400); await p.locator('.conv', { hasText: 'Cleo' }).click(); await p.waitForTimeout(400);
+    await p.keyboard.press('Meta+j'); await p.waitForTimeout(300); await p.getByLabel('Message to Squawk').fill('Why did my message to Cleo not go through? Help me follow up.'); await p.keyboard.press('Enter'); await p.waitForTimeout(1200); },
+  'native-messages-drafted': async p => { await p.evaluate(() => { window.__draftTurn = true; }); await nav(p, 'Messages'); await p.waitForTimeout(400); await p.locator('.conv', { hasText: 'Ana' }).click(); await p.waitForTimeout(300);
+    await p.keyboard.press('Meta+j'); await p.waitForTimeout(300); await p.getByLabel('Message to Squawk').fill('Why did my message to Cleo not go through? Help me follow up.'); await p.keyboard.press('Enter'); await p.waitForTimeout(1200);
+    await p.locator('#copilot-panel').getByRole('button', { name: /Open draft to/ }).click(); await p.waitForTimeout(900); },
   'native-messages-offline': async p => { await p.addInitScript(() => { window.__meshOffline = true; }); await p.reload(); await p.waitForTimeout(700); await nav(p, 'Messages'); await p.waitForTimeout(700); },
   // Library: Add channel opens the repeater search (starts near Your area).
   'native-add-channel-near': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700); },

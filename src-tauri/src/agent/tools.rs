@@ -16,11 +16,13 @@ use std::collections::BTreeSet;
 pub const ACTION_SCHEMA: &str = include_str!("../../../schemas/agent-action-v3.schema.json");
 /// Largest model message accepted (bytes).
 pub const MAX_OUTPUT: usize = 16 * 1024;
-pub const READ_TOOLS: [&str; 8] = ["list_devices", "read_profile", "explain_setting", "validate_profile", "show_diff", "search_repeaters", "find_repeaters", "reference_frequencies"];
+pub const READ_TOOLS: [&str; 10] = ["list_devices", "read_profile", "explain_setting", "validate_profile", "show_diff", "search_repeaters", "find_repeaters", "reference_frequencies", "find_contacts", "list_conversations"];
 pub const PROPOSE_TOOLS: [&str; 4] = ["propose_add_rx_channel", "propose_contact", "propose_zone", "propose_trip_list"];
 pub const FINAL_TOOLS: [&str; 2] = ["reply", "ask_user"];
 /// UI suggestions: shown to the user as buttons; nothing happens unless the user presses one.
-pub const SUGGEST_TOOLS: [&str; 1] = ["suggest_tune"];
+/// suggest_draft / suggest_group (Squawk Messages, ADR-009) open the composer or the group wizard;
+/// the user sends, or reviews and approves, there. The assistant never transmits or writes a node.
+pub const SUGGEST_TOOLS: [&str; 3] = ["suggest_tune", "suggest_draft", "suggest_group"];
 const DMR_ALL_CALL: f64 = 16_777_215.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -102,6 +104,10 @@ pub enum Action {
     ProposeContact(ContactArgs),
     ProposeZone(ZoneArgs),
     SuggestTune(TuneArgs),
+    FindContacts(ContactsArgs),
+    ListConversations,
+    SuggestDraft(DraftArgs),
+    SuggestGroup(GroupArgs),
     FindRepeaters(FindArgs),
     ReferenceFrequencies(String),
     ProposeTrip(TripArgs),
@@ -116,6 +122,7 @@ impl Action {
             Action::ValidateProfile => "validate_profile", Action::ShowDiff => "show_diff", Action::SearchRepeaters(_) => "search_repeaters", Action::ProposeChannel(_) => "propose_add_rx_channel",
             Action::ProposeContact(_) => "propose_contact", Action::ProposeZone(_) => "propose_zone", Action::SuggestTune(_) => "suggest_tune", Action::FindRepeaters(_) => "find_repeaters",
             Action::ReferenceFrequencies(_) => "reference_frequencies", Action::ProposeTrip(_) => "propose_trip_list", Action::Reply(_) => "reply", Action::AskUser(_) => "ask_user",
+            Action::FindContacts(_) => "find_contacts", Action::ListConversations => "list_conversations", Action::SuggestDraft(_) => "suggest_draft", Action::SuggestGroup(_) => "suggest_group",
         }
     }
 }
@@ -123,7 +130,7 @@ impl Action {
 fn args<T: serde::de::DeserializeOwned>(tool: &str, v: &Value) -> Result<T, ToolError> {
     if let Some(o) = v.as_object() {
         if tool == "propose_add_rx_channel" && o.keys().any(|k| k.to_ascii_lowercase().starts_with("tx") || k == "offset" || k == "duplex" || k == "power") {
-            return Err(terr("proposal.tx-not-allowed", "The assistant can only add receive-only channels. Transmit frequency, offset, duplex and power are set by the user in the channel library."));
+            return Err(terr("proposal.tx-not-allowed", "Never send transmit settings. Squawk adds them itself from data (a listed repeater input, or simplex) when the user's setting allows; offset, duplex and power are the user's to set."));
         }
     }
     serde_json::from_value(v.clone()).map_err(|e| terr("args.invalid", format!("{tool}: {}", e.to_string().chars().take(200).collect::<String>())))
@@ -162,6 +169,10 @@ pub fn parse_action(text: &str) -> Result<Action, ToolError> {
                 "propose_add_rx_channel" => Action::ProposeChannel(args(t, &a)?),
                 "propose_contact" => Action::ProposeContact(args(t, &a)?),
                 "suggest_tune" => Action::SuggestTune(args(t, &a)?),
+                "find_contacts" => Action::FindContacts(args(t, &a)?),
+                "list_conversations" => { args::<NoArgs>(t, &a)?; Action::ListConversations }
+                "suggest_draft" => Action::SuggestDraft(args(t, &a)?),
+                "suggest_group" => Action::SuggestGroup(args(t, &a)?),
                 "find_repeaters" => Action::FindRepeaters(args(t, &a)?),
                 "reference_frequencies" => Action::ReferenceFrequencies(args::<RefArgs>(t, &a)?.set),
                 "propose_trip_list" => Action::ProposeTrip(args(t, &a)?),
@@ -231,17 +242,50 @@ pub struct Workspace {
     context_values: Vec<f64>,
     /// Buttons offered to the user (never executed by the model).
     pub suggestions: Vec<Suggestion>,
+    /// Squawk Messages, if a node has ever been connected.
+    mesh: Option<MeshView>,
 }
 
 /// What a repeater record says about transmitting to it: the input, and its access tone or DCS code.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ListedTx { pub input_hz: i64, pub access_tone_hz: Option<f64>, pub dcs_code: Option<i64> }
 
-/// A suggestion shown to the user as a button. `kind` "tune": open the Signal lab at `hz`
-/// with `mode`; the user starts or retunes the receiver themselves.
+/// A suggestion shown to the user as a button; nothing happens unless the user presses it.
+///  - tune: open the Signal lab at `hz` with `mode`; the user starts the receiver.
+///  - draft: open a Messages conversation with `text` in the composer; the user sends it.
+///  - group: open the new-group wizard with a name and privacy; the user reviews and approves.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Suggestion { pub kind: &'static str, pub hz: u64, pub mode: String, pub label: String }
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Suggestion {
+    #[serde(rename_all = "camelCase")]
+    Tune { hz: u64, mode: String, label: String },
+    #[serde(rename_all = "camelCase")]
+    Draft { conversation_id: Option<String>, node_num: Option<i64>, to: String, text: String, label: String },
+    #[serde(rename_all = "camelCase")]
+    Group { name: String, privacy: String, label: String },
+}
+
+impl Suggestion {
+    /// The button's text.
+    pub fn label(&self) -> &str {
+        match self { Suggestion::Tune { label, .. } | Suggestion::Draft { label, .. } | Suggestion::Group { label, .. } => label }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContactsArgs { #[serde(default)] pub query: Option<String> }
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DraftArgs { pub to: String, pub text: String }
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroupArgs { pub name: String, pub privacy: String }
+
+/// What the assistant may see of Squawk Messages: names, ids, last heard, hops, group names
+/// and privacy, unread counts. Never message text, never keys.
+#[derive(Debug, Clone, Default)]
+pub struct MeshView { pub nodes: Vec<crate::store::mesh::MeshNode>, pub conversations: Vec<crate::store::mesh::Conversation>, pub channels: Vec<crate::store::mesh::MeshChannel> }
 
 /// Numbers written by the user, with kHz/GHz readings, for value provenance.
 pub fn numbers_in(text: &str) -> Vec<f64> {
@@ -270,7 +314,65 @@ fn norm(s: &str) -> String { s.trim().to_lowercase() }
 impl Workspace {
     pub fn new(base: RadioProfile, max_proposals: usize, salt: impl Into<String>) -> Workspace {
         Workspace { draft: base.clone(), base, proposals: vec![], sources: vec![], max_proposals, salt: salt.into(), user_text: String::new(), user_numbers: vec![], other_profiles: vec![], retrieved: vec![],
-            listed_tx: vec![], amateur_tx: false, context_values: vec![], suggestions: vec![] }
+            listed_tx: vec![], amateur_tx: false, context_values: vec![], suggestions: vec![], mesh: None }
+    }
+
+    /// Squawk Messages data the assistant may read (see MeshView).
+    pub fn with_mesh(mut self, mesh: Option<MeshView>) -> Workspace { self.mesh = mesh; self }
+
+    /// find_contacts: people this node has heard (names, ids, last heard, hops; no positions).
+    pub fn find_contacts(&self, a: &ContactsArgs) -> Outcome {
+        let Some(m) = &self.mesh else { return Outcome::Data(json!({ "contacts": [], "note": "No Meshtastic node has been connected yet. The user connects one in Messages." })) };
+        let q = a.query.as_deref().map(str::trim).unwrap_or_default().to_lowercase();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        let hits: Vec<Value> = m.nodes.iter().filter(|n| q.is_empty() || [n.alias.as_deref(), n.long_name.as_deref(), n.short_name.as_deref(), Some(n.id.as_str())].into_iter().flatten().any(|x| x.to_lowercase().contains(&q)))
+            .take(30).map(|n| json!({ "name": crate::store::mesh::display_name(n), "id": n.id, "heardMinutesAgo": n.last_heard.map(|t| ((now - t).max(0)) / 60),
+                "hopsAway": n.hops_away, "directMessagesEncrypted": n.has_public_key })).collect();
+        Outcome::Data(json!({ "contacts": hits, "note": "Last heard is when their radio was last heard, not whether they are online. There are no read receipts." }))
+    }
+
+    /// list_conversations: titles, kinds, privacy and unread counts (no message text).
+    pub fn list_conversations(&self) -> Outcome {
+        let Some(m) = &self.mesh else { return Outcome::Data(json!({ "conversations": [], "note": "No Meshtastic node has been connected yet." })) };
+        Outcome::Data(json!({ "conversations": m.conversations.iter().take(50).map(|c| json!({ "title": c.title, "kind": c.kind, "privacy": c.privacy, "unread": c.unread, "lastAt": c.last_at })).collect::<Vec<_>>(),
+            "groups": m.channels.iter().filter(|c| c.role != "DISABLED").map(|c| json!({ "slot": c.index, "name": if c.name.is_empty() { "Primary channel".to_string() } else { c.name.clone() }, "privacy": c.privacy })).collect::<Vec<_>>() }))
+    }
+
+    /// suggest_draft: a button that opens the conversation with this text in the composer.
+    /// The user reads it and presses Send (or not); the assistant never sends.
+    pub fn suggest_draft(&mut self, a: &DraftArgs) -> Outcome {
+        let Some(m) = &self.mesh else { return Outcome::Rejected(terr("mesh.none", "No Meshtastic node has been connected yet; tell the user to connect one in Messages.")) };
+        let text = a.text.trim();
+        if text.is_empty() || text.len() > 200 || text.chars().any(|c| c.is_control() && c != '\n') {
+            return Outcome::Rejected(terr("args.invalid", "text must be 1–200 bytes (one Meshtastic packet) without control characters"));
+        }
+        let to = norm(&a.to);
+        let conv = m.conversations.iter().find(|c| norm(&c.title) == to || c.subtitle.as_deref().is_some_and(|s| norm(s) == to));
+        let node = m.nodes.iter().find(|n| [n.alias.as_deref(), n.long_name.as_deref(), n.short_name.as_deref(), Some(n.id.as_str())].into_iter().flatten().any(|x| norm(x) == to));
+        let (conversation_id, node_num, name) = match (conv, node) {
+            (Some(c), _) => (Some(c.id.clone()), c.peer_num, c.title.clone()),
+            (None, Some(n)) => (None, Some(n.num), crate::store::mesh::display_name(n)),
+            (None, None) => return Outcome::Rejected(terr("mesh.unknown-recipient", format!("No contact or group is called \"{}\". Use find_contacts or list_conversations for exact names, or ask_user.", a.to.chars().take(40).collect::<String>()))),
+        };
+        if self.suggestions.len() >= 3 { return Outcome::Rejected(terr("limit.suggestions", "at most three suggestions per request")); }
+        let label = format!("Open a draft to {name}");
+        self.suggestions.push(Suggestion::Draft { conversation_id, node_num, to: name.clone(), text: text.to_string(), label: label.clone() });
+        Outcome::Data(json!({ "suggested": label, "note": "The user sees a button that opens the draft; they read it and press Send themselves. Nothing has been sent." }))
+    }
+
+    /// suggest_group: a button that opens the new-group wizard filled in. The wizard shows the
+    /// exact change and the user approves it there; the assistant never writes a node.
+    pub fn suggest_group(&mut self, a: &GroupArgs) -> Outcome {
+        let name = a.name.trim();
+        if name.is_empty() || name.len() > 11 || name.chars().any(char::is_control) { return Outcome::Rejected(terr("args.invalid", "Meshtastic group names are 1–11 bytes")); }
+        if !matches!(a.privacy.as_str(), "private" | "public") { return Outcome::Rejected(terr("args.invalid", "privacy is private or public")); }
+        if let Some(m) = &self.mesh {
+            if m.channels.iter().any(|c| c.role != "DISABLED" && c.name.eq_ignore_ascii_case(name)) { return Outcome::Rejected(terr("mesh.group-exists", "a group with that name is already on the node")); }
+        }
+        if self.suggestions.len() >= 3 { return Outcome::Rejected(terr("limit.suggestions", "at most three suggestions per request")); }
+        let label = format!("Set up the group “{name}” ({})", a.privacy);
+        self.suggestions.push(Suggestion::Group { name: name.to_string(), privacy: a.privacy.clone(), label: label.clone() });
+        Outcome::Data(json!({ "suggested": label, "note": "The user sees a button that opens the group wizard; it shows the exact change and they approve it there. Nothing has changed on the node." }))
     }
 
     /// The user's "transmit on amateur channels" setting (ADR-008).
@@ -302,8 +404,8 @@ impl Workspace {
         if self.suggestions.len() >= 3 { return Outcome::Rejected(terr("limit.suggestions", "at most three suggestions per request")); }
         let hz = (a.mhz * 1e6).round() as u64;
         let label = format!("{:.4} MHz {}", hz as f64 / 1e6, mode.to_uppercase());
-        if !self.suggestions.iter().any(|s| s.hz == hz && s.mode == mode) {
-            self.suggestions.push(Suggestion { kind: "tune", hz, mode: mode.clone(), label: label.clone() });
+        if !self.suggestions.iter().any(|s| matches!(s, Suggestion::Tune { hz: h, mode: m, .. } if *h == hz && *m == mode)) {
+            self.suggestions.push(Suggestion::Tune { hz, mode: mode.clone(), label: label.clone() });
         }
         Outcome::Data(json!({ "suggested": label, "note": "The user now sees a button that opens the Signal lab at this frequency. Nothing has been opened or tuned yet: tell the user to press the button and then Start; never say you opened, tuned or started anything. Squawk only receives. Now reply to the user." }))
     }
@@ -742,5 +844,74 @@ mod tests {
         assert_eq!(v["channelsShown"], 1);
         assert_eq!(v["radioIdsCount"], 1);
         assert!(!v.to_string().contains("1234567"), "the user's own DMR ID is not shown to the model");
+    }
+
+    fn mesh() -> MeshView {
+        use crate::store::mesh::{Conversation, MeshChannel, MeshNode};
+        let node = |num: i64, long: &str, short: &str, alias: Option<&str>| MeshNode { num, id: format!("!{num:08x}"), long_name: Some(long.into()), short_name: Some(short.into()),
+            hw_model: Some("HELTEC_V3".into()), last_heard: Some(1_700_000_000), snr: Some(5.0), hops_away: Some(1), has_public_key: true, alias: alias.map(String::from) };
+        let conv = |id: &str, kind: &str, title: &str, peer: Option<i64>, idx: Option<i64>| Conversation { id: id.into(), device_id: "d1".into(), kind: kind.into(), peer_num: peer,
+            channel_index: idx, channel_name: None, title: title.into(), subtitle: None, privacy: Some("private".into()), last_text: Some("secret plans".into()),
+            last_direction: Some("in".into()), last_at: None, unread: 2, draft: None, last_heard: None };
+        MeshView {
+            nodes: vec![node(0x5a0b00a1, "Ana Trail", "ANA", None), node(0x5a0b00b2, "Ben Ridge", "BEN", Some("Benny"))],
+            conversations: vec![conv("k1", "direct", "Ana Trail", Some(0x5a0b00a1), None), conv("k2", "group", "Trailhead", None, Some(1))],
+            channels: vec![MeshChannel { index: 0, role: "PRIMARY".into(), name: String::new(), privacy: Some("public".into()) },
+                MeshChannel { index: 1, role: "SECONDARY".into(), name: "Trailhead".into(), privacy: Some("private".into()) },
+                MeshChannel { index: 2, role: "DISABLED".into(), name: String::new(), privacy: None }],
+        }
+    }
+
+    #[test]
+    fn mesh_lookups_are_read_only_and_leave_out_message_text() {
+        let w = ws().with_mesh(Some(mesh()));
+        let Outcome::Data(v) = w.find_contacts(&ContactsArgs { query: Some("ben".into()) }) else { panic!() };
+        assert_eq!(v["contacts"].as_array().unwrap().len(), 1);
+        assert_eq!(v["contacts"][0]["name"], "Benny", "the user's alias wins");
+        assert!(v["note"].as_str().unwrap().contains("not whether they are online"));
+        let Outcome::Data(all) = w.find_contacts(&ContactsArgs { query: None }) else { panic!() };
+        assert_eq!(all["contacts"].as_array().unwrap().len(), 2);
+        let Outcome::Data(c) = w.list_conversations() else { panic!() };
+        assert_eq!(c["conversations"].as_array().unwrap().len(), 2);
+        assert_eq!(c["groups"].as_array().unwrap().len(), 2, "empty slots are not groups");
+        assert!(!c.to_string().contains("secret plans"), "message text is not sent to the model");
+        assert!(w.suggestions.is_empty());
+        // Nothing connected yet: an empty answer, not an error.
+        let Outcome::Data(none) = ws().find_contacts(&ContactsArgs { query: None }) else { panic!() };
+        assert!(none["contacts"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn draft_suggestions_resolve_a_real_recipient_and_never_send() {
+        let mut w = ws().with_mesh(Some(mesh()));
+        let ok = DraftArgs { to: "ana trail".into(), text: "Meet at the trailhead at 9?".into() };
+        assert!(matches!(w.suggest_draft(&ok), Outcome::Data(_)));
+        assert!(matches!(&w.suggestions[0], Suggestion::Draft { conversation_id: Some(id), node_num: Some(0x5a0b00a1), .. } if id == "k1"), "{:?}", w.suggestions);
+        // A node with no conversation yet: opened by number.
+        assert!(matches!(w.suggest_draft(&DraftArgs { to: "Benny".into(), text: "hi".into() }), Outcome::Data(_)));
+        assert!(matches!(&w.suggestions[1], Suggestion::Draft { conversation_id: None, node_num: Some(0x5a0b00b2), to, .. } if to == "Benny"));
+        // A group by name.
+        assert!(matches!(w.suggest_draft(&DraftArgs { to: "Trailhead".into(), text: "On my way".into() }), Outcome::Data(_)));
+        assert!(matches!(&w.suggestions[2], Suggestion::Draft { conversation_id: Some(id), node_num: None, .. } if id == "k2"));
+        let mut w = ws().with_mesh(Some(mesh()));
+        assert_eq!(rejected(w.suggest_draft(&DraftArgs { to: "Zed".into(), text: "hi".into() })), "mesh.unknown-recipient", "never an invented recipient");
+        assert_eq!(rejected(w.suggest_draft(&DraftArgs { to: "Ana Trail".into(), text: "x".repeat(201) })), "args.invalid", "one packet at most");
+        assert_eq!(rejected(w.suggest_draft(&DraftArgs { to: "Ana Trail".into(), text: "é".repeat(101) })), "args.invalid", "the limit is in bytes");
+        assert_eq!(rejected(ws().suggest_draft(&DraftArgs { to: "Ana Trail".into(), text: "hi".into() })), "mesh.none");
+        assert!(w.suggestions.is_empty());
+    }
+
+    #[test]
+    fn group_suggestions_are_checked_but_change_nothing() {
+        let mut w = ws().with_mesh(Some(mesh()));
+        assert!(matches!(w.suggest_group(&GroupArgs { name: "Hikers".into(), privacy: "private".into() }), Outcome::Data(_)));
+        assert!(matches!(&w.suggestions[0], Suggestion::Group { name, privacy, .. } if name == "Hikers" && privacy == "private"));
+        assert_eq!(rejected(w.suggest_group(&GroupArgs { name: "Twelve bytes".into(), privacy: "private".into() })), "args.invalid");
+        assert_eq!(rejected(w.suggest_group(&GroupArgs { name: "Hikers".into(), privacy: "secret".into() })), "args.invalid");
+        assert_eq!(rejected(w.suggest_group(&GroupArgs { name: "trailhead".into(), privacy: "public".into() })), "mesh.group-exists");
+        assert_eq!(w.suggestions.len(), 1);
+        let v = serde_json::to_value(&w.suggestions[0]).unwrap();
+        assert_eq!(v["kind"], "group", "the UI tells suggestion kinds apart");
+        assert!(v.get("psk").is_none() && !v.to_string().to_lowercase().contains("key"), "a suggestion never carries a key: {v}");
     }
 }
