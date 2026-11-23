@@ -6,6 +6,8 @@ All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radi
 
 - **Lists.** The Channel library now shows one channel list at a time, such as "Home" or "Road trip". A bar above it switches lists, renames the open one, and has **New list** and **Send list to a radio…**. Squawk reopens the list you used last.
 - **New list.** Give it a name and, optionally, the radio it is for (no radio needed). Tick **Start with essentials for my area** to fill it with your area's best NOAA weather channel and a backup, the calling frequencies for your bands, and the nearest repeaters from your lists. Everything is previewed and grouped into zones before it is created, and every channel is receive-only.
+- **Side by side.** A new list opens next to the one you're in, so you can copy channels across: select them and **Copy to “…”**, or drag rows between the two lists. **Side by side** shows any other list there, and **Make main** swaps the two.
+- **Deleting a channel** now also removes it from its zones. Before, the list stopped saving after that.
 - **Fits your radio?** For a list made for a radio, the bar shows "N of M memories" and how many channels won't fit, with a **Won't fit** filter and the reason in the inspector. The limits come from the model's CHIRP driver, and Send to radio uses the same checks.
 - **Reset to sample** now resets the starter profile, not whichever list is open.
 - Design: `docs/design/CHANNEL-LISTS.md`. Evidence: `docs/evidence/channel-lists/`.

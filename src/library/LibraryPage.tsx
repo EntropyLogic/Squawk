@@ -4,9 +4,9 @@
  * undo/redo live in the app). Transmit frequencies are never inferred: a channel transmits
  * only when the operator sets a TX frequency in the dialog, and that is flagged for review.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
-import { Check, ChevronDown, CircleSlash, Copy, Radio as RadioIcon, Database, Download, FileJson, FileSpreadsheet, Filter, HardDriveDownload, Layers, PanelRightClose, PanelRightOpen, Plus, Redo2, Save, ShieldCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, CircleSlash, Copy, Radio as RadioIcon, Database, Download, FileJson, FileSpreadsheet, Filter, HardDriveDownload, Layers, PanelRightClose, PanelRightOpen, Plus, Redo2, Save, ShieldCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { Channel, Mode, RadioProfile, Squelch, ValidationIssue } from '../domain/types';
 import { MODES } from '../domain/types';
 import { CTCSS_TONES, describeSquelch } from '../domain/standards';
@@ -15,6 +15,8 @@ import { Badge, Button, Callout, Checkbox, Dialog, EmptyState, Field, Freq, Icon
 import type { MenuItem } from '../ui/kit';
 import { AddChannelDialog, type RepeaterSearch } from './AddChannelDialog';
 import { ListBar, type ListBarProps } from './ListBar';
+import { isChannelDrag, readChannelDrag, startChannelDrag } from './ListPanel';
+import { removeChannels } from '../domain/listCopy';
 import type { FitReport } from '../domain/fit';
 
 const DISCLAIMER = 'Validation is not legal or hardware compatibility approval.';
@@ -67,6 +69,12 @@ export interface LibraryProps {
   repeaterSearch?: RepeaterSearch;
   /** The list bar (which list, rename, radio and fit, New list); desktop app only. */
   list?: Omit<ListBarProps, 'onShowWontFit'>;
+  /** A second list shown beside this one (in place of the inspector). */
+  beside?: ReactNode;
+  /** Where "Copy to …" sends selected channels (the list beside). */
+  copyTarget?: { name: string; onCopy: (channels: Channel[]) => void };
+  /** Channels dragged here from the list beside. */
+  onDropChannels?: (channels: Channel[]) => void;
 }
 
 export function LibraryPage(p: LibraryProps) {
@@ -85,6 +93,8 @@ export function LibraryPage(p: LibraryProps) {
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
   const [inspector, setInspector] = useState(!p.embedded);
   const [inspectorW, setInspectorW] = usePaneWidth('squawk.inspector.w', 320, 260, 560);
+  const [besideW, setBesideW] = usePaneWidth('squawk.beside.w', 520, 340, 900);
+  const [dropping, setDropping] = useState(false);
   // ⌘I shows or hides the inspector (the library is the only page with one).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'i') { e.preventDefault(); setInspector(v => !v); } };
@@ -161,7 +171,7 @@ export function LibraryPage(p: LibraryProps) {
     setFocus(copy.id);
   };
   const remove = (ids: string[]) => {
-    commit(profile.channels.filter(c => !ids.includes(c.id)), `Removed ${ids.length} channel${ids.length === 1 ? '' : 's'}. Undo with ⌘Z.`);
+    p.onChange({ ...profile, ...removeChannels(profile, ids), revision: profile.revision + 1, updatedAt: new Date().toISOString() }, `Removed ${ids.length} channel${ids.length === 1 ? '' : 's'}. Undo with ⌘Z.`);
     setSelected(new Set()); setConfirmDelete(null);
   };
 
@@ -200,6 +210,7 @@ export function LibraryPage(p: LibraryProps) {
       { label: c.txMHz === null ? 'Set transmit frequency…' : 'Make receive-only', onSelect: () => c.txMHz === null ? p.onSetTransmit(c) : patch(id, { txMHz: null }) },
       { label: ids.length > 1 ? `Send ${ids.length} channels to a radio…` : 'Send to a radio…', icon: <RadioIcon size={14} />, disabled: !p.onSendToRadio,
         onSelect: () => p.onSendToRadio?.(profile.channels.filter(x => ids.includes(x.id))) },
+      ...(p.copyTarget ? [{ label: `Copy ${ids.length > 1 ? `${ids.length} channels ` : ''}to “${p.copyTarget.name}”`, icon: <ArrowRight size={14} />, onSelect: () => p.copyTarget!.onCopy(profile.channels.filter(x => ids.includes(x.id))) }] : []),
       { label: 'Duplicate', icon: <Copy size={14} />, onSelect: () => duplicate(id) },
       { label: 'Copy receive frequency', onSelect: () => { void navigator.clipboard?.writeText(c.rxMHz.toFixed(5)); p.notify(`Copied ${c.rxMHz.toFixed(5)} MHz.`); } },
       'separator',
@@ -240,7 +251,7 @@ export function LibraryPage(p: LibraryProps) {
       {!p.embedded && <IconButton label="Save a snapshot (a frozen revision you can return to)" icon={<Save size={16} />} onClick={p.onSnapshot} />}
       <Button size="sm" icon={<Plus size={14} />} onClick={startAdd} title={p.repeaterSearch ? 'Find a repeater in your lists, or add a blank receive-only channel' : 'Adds a receive-only channel; set a transmit frequency yourself if you need one'}><span className="hide-narrow">Add channel</span></Button>
       {p.radioBound && !p.embedded && <Button size="sm" variant="primary" icon={<ShieldCheck size={14} />} onClick={p.onPreviewWrite} title="Review every change before anything is written to the radio">Preview write…</Button>}
-      <IconButton label={inspector ? 'Hide inspector (⌘I)' : 'Show inspector (⌘I)'} icon={inspector ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />} pressed={inspector} onClick={() => setInspector(i => !i)} />
+      {!p.beside && <IconButton label={inspector ? 'Hide inspector (⌘I)' : 'Show inspector (⌘I)'} icon={inspector ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />} pressed={inspector} onClick={() => setInspector(i => !i)} />}
     </div>
 
     {selCount > 0 && <div className="bulk-bar" role="toolbar" aria-label="Bulk edit">
@@ -250,6 +261,7 @@ export function LibraryPage(p: LibraryProps) {
       <Select size="sm" value="" aria-label="Set receive tone for selected" style={{ width: 140 }} onChange={e => { const v = e.target.value; if (!v) return; patchMany(selected, c => { const n = { ...c }; if (v === 'none') delete n.rxSquelch; else n.rxSquelch = { type: 'ctcss', hz: Number(v) }; return n; }, `Updated the receive tone on ${selCount} channels.`); }}>
         <option value="">Set RX tone…</option><option value="none">No tone</option>{CTCSS_TONES.map(t => <option key={t} value={String(t)}>{t.toFixed(1)} Hz</option>)}</Select>
       <Button size="sm" variant="ghost" onClick={() => patchMany(selected, c => ({ ...c, scanSkip: true }), `Skipping ${selCount} channels when scanning.`)}>Skip in scan</Button>
+      {p.copyTarget && <Button size="sm" variant="secondary" icon={<ArrowRight size={14} />} onClick={() => p.copyTarget!.onCopy(profile.channels.filter(c => selected.has(c.id)))}>Copy to “{p.copyTarget.name}”</Button>}
       <Button size="sm" variant="ghost" icon={<RadioIcon size={14} />} disabled={!p.onSendToRadio} title={p.onSendToRadio ? 'Add copies to one of your radio profiles, ready for the write preview' : 'Sending to a radio needs the desktop app'}
         onClick={() => p.onSendToRadio?.(profile.channels.filter(c => selected.has(c.id)))}>Send to radio…</Button>
       <Button size="sm" variant="ghost" icon={<Trash2 size={14} />} onClick={() => setConfirmDelete([...selected])}>Delete…</Button>
@@ -258,7 +270,10 @@ export function LibraryPage(p: LibraryProps) {
     </div>}
 
     <div className="library-body">
-      <div className="table-wrap library-grid" ref={tableRef} tabIndex={0} onKeyDown={onKey} aria-label="Channels" role="region">
+      <div className={cx('table-wrap library-grid', dropping && 'is-drop')} ref={tableRef} tabIndex={0} onKeyDown={onKey} aria-label="Channels" role="region"
+        onDragOver={e => { if (p.onDropChannels && isChannelDrag(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropping(true); } }}
+        onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false); }}
+        onDrop={e => { setDropping(false); const d = readChannelDrag(e); if (d && d.from !== profile.id && p.onDropChannels) { e.preventDefault(); p.onDropChannels(d.channels); } }}>
         {profile.channels.length === 0 ? <EmptyState icon={<Database size={20} />} title="No channels yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={startAdd}>{p.repeaterSearch ? 'Add a channel' : 'Add receive-only channel'}</Button>}>
           Read or import a radio on My radios, ask the assistant, or add a receive-only channel here.</EmptyState> :
         visible.length === 0 ? <EmptyState icon={<Filter size={20} />} title="No channels match" actions={<Button onClick={() => { setQ(''); setTxFilter('all'); setModeFilter(''); }}>Clear filters</Button>}>Nothing matches the current filters.</EmptyState> :
@@ -273,7 +288,8 @@ export function LibraryPage(p: LibraryProps) {
               ...g.rows.map(c => {
                 const iss = issuesById.get(c.id) ?? [];
                 const err = iss.some(i => i.level === 'error');
-                return <tr key={c.id} id={`row-${c.id}`} className={cx(selected.has(c.id) && 'is-selected', focus === c.id && 'is-focused')} onClick={e => onRowClick(e, c.id)} onMouseDown={e => { if (e.shiftKey) e.preventDefault(); /* no text selection on range-select */ }}
+                return <tr key={c.id} id={`row-${c.id}`} className={cx(selected.has(c.id) && 'is-selected', focus === c.id && 'is-focused')}
+                  draggable={!!p.copyTarget} onDragStart={e => { if (p.copyTarget) startChannelDrag(e, profile.id, selected.has(c.id) ? profile.channels.filter(x => selected.has(x.id)) : [c]); }} onClick={e => onRowClick(e, c.id)} onMouseDown={e => { if (e.shiftKey) e.preventDefault(); /* no text selection on range-select */ }}
                   onContextMenu={e => { e.preventDefault(); if (!selected.has(c.id)) selectOnly(c.id); setMenu({ x: e.clientX, y: e.clientY, id: c.id }); }} aria-selected={selected.has(c.id)}>
                   <td className="col-check"><input type="checkbox" aria-label={`Select ${c.name}`} checked={selected.has(c.id)} onChange={() => toggle(c.id)} /></td>
                   <td className="num faint mono">{c.slot ?? '—'}</td>
@@ -302,8 +318,10 @@ export function LibraryPage(p: LibraryProps) {
         </div>}
       </div>
 
-      {inspector && <Resizer pane="after" value={inspectorW} onChange={setInspectorW} min={260} max={560} initial={320} label="Resize the inspector" />}
-      {inspector && <aside className="inspector library-inspector" aria-label="Channel inspector" style={{ width: inspectorW }}>
+      {p.beside && <Resizer pane="after" value={besideW} onChange={setBesideW} min={340} max={900} initial={520} label="Resize the list beside" />}
+      {p.beside && <div className="list-panel-wrap" style={{ width: besideW }}>{p.beside}</div>}
+      {inspector && !p.beside && <Resizer pane="after" value={inspectorW} onChange={setInspectorW} min={260} max={560} initial={320} label="Resize the inspector" />}
+      {inspector && !p.beside && <aside className="inspector library-inspector" aria-label="Channel inspector" style={{ width: inspectorW }}>
         {selCount > 1 ? <MultiInspector channels={profile.channels.filter(c => selected.has(c.id))} onMakeRx={() => patchMany(selected, c => ({ ...c, txMHz: null }), `Made ${selCount} channels receive-only.`)} onClear={() => setSelected(new Set())} /> :
          focused ? <ChannelInspector key={focused.id} c={focused} issues={[...(issuesById.get(focused.id) ?? []), ...(fit?.problems.has(focused.id) ? [{ code: 'fit', level: 'warning' as const, detail: `Won’t fit on ${p.list?.modelLabel ?? 'this radio'}: ${fit.problems.get(focused.id)}.` }] : [])]} zone={zoneOf.get(focused.id)} patch={ch => patch(focused.id, ch)}
            onSetTransmit={() => p.onSetTransmit(focused)} onOpenDigital={p.onOpenDigital} onDuplicate={() => duplicate(focused.id)} onDelete={() => setConfirmDelete([focused.id])} /> :

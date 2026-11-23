@@ -351,3 +351,25 @@ pre.restore { white-space: pre-wrap; font: 12px/1.55 var(--font-mono); backgroun
 .new-list-preview ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .new-list-preview li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-sm); }
 .new-list-preview li .faint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A second list beside the main one. */
+.list-panel-wrap { flex: none; min-width: 0; display: flex; border-left: 1px solid var(--border); background: var(--surface); }
+.list-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; transition: box-shadow .12s var(--ease); }
+.list-panel.is-drop, .library-grid.is-drop { box-shadow: inset 0 0 0 2px var(--accent); }
+.list-panel-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--divider); }
+.list-panel-title { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; font: 600 var(--fs-md)/1.3 var(--font-display); color: var(--text); max-width: 100%; }
+.list-panel-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-panel-title:not(:disabled) { cursor: pointer; }
+.list-panel-sub { margin-top: 2px; }
+.warn-text { color: var(--warn); font-weight: 600; }
+.list-panel-bulk { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 14px; background: var(--accent-soft); border-bottom: 1px solid var(--divider); }
+.list-panel-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.list-panel-rows { list-style: none; margin: 0; padding: 0; }
+.list-panel-row { display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-bottom: 1px solid var(--divider); cursor: grab; }
+.list-panel-row:hover { background: var(--surface-2); }
+.list-panel-row.is-selected { background: var(--accent-soft); }
+.list-panel-row input { flex: none; width: 15px; height: 15px; accent-color: var(--accent); margin: 0; }
+.list-panel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-panel-mode { flex: none; }
+.list-panel-row .freq { flex: none; }
+.list-panel-hint { padding: 10px 14px; margin: 0; }
+.library-grid tbody tr[draggable="true"] { cursor: grab; }

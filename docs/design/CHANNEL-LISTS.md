@@ -30,6 +30,11 @@ You can build channels before you have, or connect, a radio. The Channel library
   - no memory left.
 
   The limits come from the model's CHIRP driver. DMR models and drivers that report no limits show "limits unknown".
+- **Side by side.** **Create** opens the new list *beside* the main list, in place of the inspector; the main list stays as it was. **Side by side** in the list bar opens your most recent other list there.
+  - **Copying:** select rows and use **Copy to “…”** (bulk bar or right-click), or drag rows between the two, in either direction.
+  - **Copies:** a copy gets a new id and keeps the channel's own settings. Memory slots and links to contacts, group lists and radio IDs in the other list are dropped (`src/domain/listCopy.ts`). A transmit frequency is kept only if the user set one, and channels already in the target are skipped.
+  - **The panel:** it has its own radio fit, **Add channel** (the same search), **Remove**, a switcher, **Make main** (swaps the two) and close.
+  - **Saving:** edits to the list beside are saved straight away as revisions, one at a time, with the expected head. If another change got there first, the panel reloads.
 - **Start-up:** Squawk reopens the list you used last (`squawk.lastList`), falling back to the starter profile if that list is gone. Radio profiles are never reopened this way.
 
 ## Rules kept
@@ -37,6 +42,7 @@ You can build channels before you have, or connect, a radio. The Channel library
 - **Writing.** Lists are never written directly. Writing still needs a radio profile from a read or an image import, Send to radio, the write preview, typed approval and the allowlist.
 - **Storage.** New lists are saved by the existing `profile_save` (a new id `list-…`, with no expected head). The core validates them like any profile. `profiles_list` now also returns each profile's radio model and channel count.
 - **Reset.** "Reset to sample" resets the starter profile, not whichever list is open. It used to save the starter over the open profile's head.
+- **Deleting channels.** Deleting a channel in the library now also removes it from its zones. Before, the zone pointed at a missing channel, the profile failed validation and stopped saving. Every essentials list puts its channels in zones, so trimming one would have hit this.
 
 ## Not built yet
 

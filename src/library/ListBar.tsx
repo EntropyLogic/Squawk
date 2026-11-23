@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
-import { Check, ChevronDown, ListPlus, Pencil, Radio as RadioIcon, Send } from 'lucide-react';
+import { Check, ChevronDown, Columns2, ListPlus, Pencil, Radio as RadioIcon, Send } from 'lucide-react';
 import type { ProfileSummary } from '../services/radio';
 import type { FitReport } from '../domain/fit';
 import { Badge, Button, Input, Menu, type MenuItem } from '../ui/kit';
@@ -26,6 +26,8 @@ export interface ListBarProps {
   /** Choose the radio model (lists only). */
   onChooseModel?: () => void;
   onSendList?: () => void;
+  /** Show another list beside this one (absent while one is shown). */
+  onSideBySide?: () => void;
   onShowWontFit: () => void;
 }
 
@@ -64,6 +66,7 @@ export function ListBar(p: ListBarProps) {
       {p.fit === 'unknown' && p.modelLabel && <span className="small faint" title="The radio's driver does not report its limits (or the CHIRP driver is not set up)">limits unknown</span>}
     </span>
     <span className="spacer" />
+    {p.onSideBySide && <Button size="sm" variant="ghost" icon={<Columns2 size={14} />} onClick={p.onSideBySide} title="Show another list beside this one, to copy channels between them">Side by side</Button>}
     <Button size="sm" variant="ghost" icon={<ListPlus size={14} />} onClick={p.onNew}>New list</Button>
     {p.onSendList && !p.radioBound && <Button size="sm" variant="ghost" icon={<Send size={14} />} onClick={p.onSendList} title="Copy this list's channels into one of your radios, ready for the write preview">Send list to a radio…</Button>}
     {menu && <Menu label="Channel lists" at={menu} items={items} onClose={() => setMenu(null)} />}

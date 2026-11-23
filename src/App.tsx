@@ -32,6 +32,10 @@ import { SendToRadioDialog } from './library/SendToRadio';
 import { ListModelDialog, NewListDialog, useModelFeatures } from './library/NewListDialog';
 import { modelName } from './radio/ModelPicker';
 import { fitReport } from './domain/fit';
+import { ListPanel } from './library/ListPanel';
+import { AddChannelDialog } from './library/AddChannelDialog';
+import { copyIntoList, removeChannels, sameChannel } from './domain/listCopy';
+import { parseProfile } from './domain/profileCodec';
 import { OverviewPage } from './pages/OverviewPage';
 // Loaded on demand: it carries the 574-model CHIRP catalogue, which the rest of the app never needs.
 const CompatibilityPage = lazy(() => import('./pages/CompatibilityPage').then(m => ({ default: m.CompatibilityPage })));
@@ -288,21 +292,78 @@ export default function App() {
   const listModel = profile.targetRadioModel && models?.some(m => m.id === profile.targetRadioModel) ? profile.targetRadioModel : '';
   const { features: listFeatures, loading: listFeaturesLoading } = useModelFeatures(radioBound ? null : radioClient, listModel);
   const listFit = useMemo(() => listFeatures ? fitReport(profile.channels, listFeatures) : null, [listFeatures, profile.channels]);
-  const modelLabel = (() => {
-    const id = profile.targetRadioModel;
+  const labelFor = (id: string | null | undefined) => {
     if (!id || id === DEMO_PROFILE.targetRadioModel) return null;
     const m = models?.find(x => x.id === id);
     return m ? modelName(m) : id.replace(/^qdmr:/, '').replace(/_/g, ' ');
-  })();
+  };
+  const modelLabel = labelFor(profile.targetRadioModel);
+  /** A new list opens beside the one you are in, so channels can be copied across. */
   async function createList(p: RadioProfile) {
-    if (!repo?.create) return;
-    await repo.flush?.();
-    const r = await repo.create(p);
-    libraryReturn.current = null;
-    setProfile(r.profile); setPlan(null); resetHistory(); setRadioEditor(null); setNewList(false); setPage('Library');
-    rememberList(r.profile.id); refreshLists();
-    notify(r.profile.channels.length ? `Created “${r.profile.name}” with ${r.profile.channels.length} receive-only channels. Trim it, add more, and send it to a radio when you have one.` : `Created “${r.profile.name}”. Add channels with Add channel or the assistant.`, 'success');
+    if (!radioClient) return;
+    await radioClient.saveProfile(p, null);
+    setNewList(false); setPage('Library'); setBeside(p); refreshLists();
+    notify(`Created “${p.name}”${p.channels.length ? ` with ${p.channels.length} receive-only channels` : ''}, beside “${profile.name}”. Drag or copy channels across, or choose Make main to work in it.`, 'success');
   }
+
+  // ---- a second list beside the main one ---------------------------------------------------
+  const [beside, setBeside] = useState<RadioProfile | null>(null);
+  const besideRef = useRef<RadioProfile | null>(null);
+  besideRef.current = beside;
+  const besideQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const [besideAdding, setBesideAdding] = useState(false);
+  const newChannelId = () => `sq-${Math.random().toString(36).slice(2, 10)}`;
+  async function openBeside(id: string, mainId = profile.id) {
+    if (!radioClient || id === mainId) return;
+    try {
+      const parsed = parseProfile(await radioClient.loadProfile(id));
+      if (!parsed.ok) throw { code: 'NOT_FOUND', message: 'That list could not be loaded.' };
+      setBeside(parsed.value);
+    } catch (e) { notify(`Could not open that list: ${describeError(e)}`, 'error'); }
+  }
+  /** Edits to the list beside are saved straight away, one at a time, as new revisions. */
+  function updateBeside(make: (cur: RadioProfile) => { next: RadioProfile; message: string } | null) {
+    if (!radioClient) return;
+    besideQueue.current = besideQueue.current.then(async () => {
+      const cur = besideRef.current;
+      const out = cur ? make(cur) : null;
+      if (!cur || !out) return;
+      const next = { ...out.next, revision: cur.revision + 1, updatedAt: new Date().toISOString() };
+      const bad = validateProfile(next).filter(i => i.level === 'error');
+      if (bad.length) { notify(`“${cur.name}” was not changed: ${bad[0].detail}`, 'error'); return; }
+      try { await radioClient.saveProfile(next, cur.revision); besideRef.current = next; setBeside(next); notify(out.message, 'success'); refreshLists(); }
+      catch (e) { notify(`“${cur.name}” was not changed: ${describeError(e)}`, 'error'); void openBeside(cur.id); }
+    }).catch(() => undefined);
+  }
+  const copiedText = (n: number, already: number, to: string) => `Copied ${n} channel${n === 1 ? '' : 's'} to “${to}”${already ? `; ${already} ${already === 1 ? 'was' : 'were'} already there` : ''}. No transmit settings were added.`;
+  function copyToBeside(chs: Channel[]) {
+    updateBeside(cur => {
+      const r = copyIntoList(cur, chs, newChannelId);
+      if (!r.copied.length) { notify(`Already in “${cur.name}”.`); return null; }
+      return { next: r.next, message: copiedText(r.copied.length, r.already, cur.name) };
+    });
+  }
+  function copyToMain(chs: Channel[]) {
+    const r = copyIntoList(profile, chs, newChannelId);
+    if (!r.copied.length) { notify(`Already in “${profile.name}”.`); return; }
+    editProfile(r.next, copiedText(r.copied.length, r.already, profile.name));
+  }
+  async function makeBesideMain() {
+    if (!beside) return;
+    const other = profile.id, target = beside.id;
+    setBeside(null);
+    await openProfile(target, 'Library', true);
+    await openBeside(other, target);
+  }
+  function openSideBySide() {
+    const other = lists.find(l => !l.id.startsWith('radio-') && l.id !== profile.id);
+    if (other) void openBeside(other.id); else setNewList(true);
+  }
+  // The main grid switched to the list that was beside it: one copy of it is enough.
+  useEffect(() => { if (beside && beside.id === profile.id) setBeside(null); }, [beside, profile.id]);
+  const besideModel = beside?.targetRadioModel && models?.some(m => m.id === beside.targetRadioModel) ? beside.targetRadioModel : '';
+  const { features: besideFeatures, loading: besideFeaturesLoading } = useModelFeatures(beside ? radioClient : null, besideModel);
+  const besideFit = useMemo(() => beside && besideFeatures ? fitReport(beside.channels, besideFeatures) : null, [beside, besideFeatures]);
   function renameList(name: string) {
     editProfile({ ...profile, name, revision: profile.revision + 1, updatedAt: new Date().toISOString() }, `Renamed the list to “${name}”.`);
     setLists(ls => ls.map(l => l.id === profile.id ? { ...l, name } : l));
@@ -318,6 +379,7 @@ export default function App() {
     onSwitch: (id: string) => void openProfile(id, 'Library'), onNew: () => setNewList(true), onRename: renameList,
     onChooseModel: !radioBound && models?.length ? () => setChoosingModel(true) : undefined,
     onSendList: radioClient && profile.channels.length ? () => { void repo?.flush?.(); setSendChannels(profile.channels); } : undefined,
+    onSideBySide: beside ? undefined : openSideBySide,
   } : undefined;
 
   const libraryProps = {
@@ -378,7 +440,14 @@ export default function App() {
       onEditProfile={id => void editInRadios(id)} onCloseEditor={() => { setRadioEditor(null); void restoreLibraryProfile('Radios'); }}
       editor={editorOpen ? { id: profile.id, name: profile.name, revision: profile.revision, model: profile.targetRadioModel ?? null, node: <LibraryPage {...libraryProps} embedded />, onPreviewWrite: () => void previewWrite() } : null}
       onStatus={s => setChirpState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version?.slice(0, 7) ?? ''}` : s.missing.join('; ') })} />}
-    {page === 'Library' && !switchingBack && <LibraryPage {...libraryProps} onNavigate={setPage} />}
+    {page === 'Library' && !switchingBack && <LibraryPage {...libraryProps} onNavigate={setPage}
+      beside={beside ? <ListPanel profile={beside} mainName={profile.name} modelLabel={labelFor(beside.targetRadioModel)}
+        fit={besideFit ?? (besideModel && besideFeaturesLoading ? 'loading' : null)}
+        lists={lists.filter(l => !l.id.startsWith('radio-') && l.id !== profile.id && l.id !== beside.id)}
+        onSwitch={id => void openBeside(id)} onClose={() => setBeside(null)} onMakeMain={() => void makeBesideMain()}
+        onCopyToMain={copyToMain} onDrop={copyToBeside} onAdd={sourcesClient ? () => setBesideAdding(true) : undefined}
+        onRemove={ids => updateBeside(cur => ({ next: { ...cur, ...removeChannels(cur, ids) }, message: `Removed ${ids.length} channel${ids.length === 1 ? '' : 's'} from “${cur.name}”.` }))} /> : undefined}
+      copyTarget={beside ? { name: beside.name, onCopy: copyToBeside } : undefined} onDropChannels={beside ? copyToMain : undefined} />}
     {page === 'Digital' && !switchingBack && <DigitalPage profile={profile} onChange={p => editProfile(p)} dmr={dmrClient} radio={radioClient} notify={notify} onOpenProfile={id => openProfile(id, 'Digital')}
       onStatus={s => setDmrState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version ?? ''}` : s.missing.join('; ') })} onViewChange={setDigitalView} />}
     {page === 'Signal Lab' && (native && sdrClient
@@ -399,6 +468,10 @@ export default function App() {
       ]} />}
     {newList && <NewListDialog radio={radioClient} sources={sourcesClient} models={models} homeArea={homeArea} onHomeArea={changeHomeArea} existingNames={lists.map(l => l.name)}
       onCreate={createList} onClose={() => setNewList(false)} notify={notify} directoryDownloading={directoryDownloading} onDirectoryReady={directoryReady} />}
+    {besideAdding && beside && sourcesClient && <AddChannelDialog search={{ client: sourcesClient, homeArea, downloading: directoryDownloading, onDirectoryReady: directoryReady }}
+      existing={beside.channels} notify={notify} onClose={() => setBesideAdding(false)}
+      onAdd={(cs, message) => updateBeside(cur => ({ next: { ...cur, channels: [...cur.channels, ...cs.filter(c => !cur.channels.some(x => sameChannel(x, c)))] }, message: message.replace('Added', `Added to “${cur.name}”:`) }))}
+      onBlank={() => { setBesideAdding(false); updateBeside(cur => ({ next: { ...cur, channels: [...cur.channels, { id: newChannelId(), name: 'New RX', rxMHz: 146.52, txMHz: null, mode: 'FM', source: 'manual' }] }, message: `Added a blank receive-only channel to “${cur.name}”. Make it the main list to edit it.` })); }} />}
     {choosingModel && models && <ListModelDialog models={models} value={listModel} onSave={setListRadio} onClose={() => setChoosingModel(false)} />}
     {sendChannels && radioClient && <SendToRadioDialog channels={sendChannels} radio={radioClient} currentProfileId={profile.id} notify={notify}
       onClose={() => setSendChannels(null)}

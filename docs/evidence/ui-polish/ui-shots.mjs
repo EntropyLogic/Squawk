@@ -273,6 +273,30 @@ const scenes = {
     await p.getByRole('button', { name: 'Use this radio' }).click(); await p.waitForTimeout(900); await p.locator('.fit-flag').click(); await p.waitForTimeout(400);
     await p.locator('.library-grid tbody tr').first().click(); await p.waitForTimeout(300);
     console.log('native-list-wontfit', JSON.stringify(await p.evaluate(() => ({ bar: document.querySelector('.list-bar')?.textContent, rows: [...document.querySelectorAll('.library-grid tbody tr')].map(r => r.textContent.slice(0, 40)), flag: document.querySelector('.fit-x')?.getAttribute('aria-label') })))); },
+  // Side by side: a new list opens beside the main one; channels copy across.
+  'native-list-beside': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'New list', exact: true }).click(); await p.waitForTimeout(400);
+    await p.locator('#new-list-name').fill('Home'); await p.getByLabel('Your area (town, state)').fill('Springfield, IL'); await p.locator('#new-list-model').click(); await p.waitForTimeout(300);
+    await p.getByRole('combobox', { name: /^Search \d+ models/ }).fill('UV-5R'); await p.waitForTimeout(200); await p.keyboard.press('Enter'); await p.waitForTimeout(1400);
+    await p.getByRole('button', { name: /^Create list/ }).click(); await p.waitForTimeout(1200); },
+  'native-list-beside-copied': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'New list', exact: true }).click(); await p.waitForTimeout(400);
+    await p.locator('#new-list-name').fill('Home'); await p.getByLabel('Your area (town, state)').fill('Springfield, IL'); await p.waitForTimeout(1400);
+    await p.getByRole('button', { name: /^Create list/ }).click(); await p.waitForTimeout(1200);
+    // Copy two main channels across with the bulk button, and drag one more.
+    await p.getByRole('checkbox', { name: 'Select UHF Calling (RX)' }).click(); await p.getByRole('checkbox', { name: 'Select DMR Example (RX)' }).click(); await p.waitForTimeout(200);
+    await p.getByRole('toolbar', { name: 'Bulk edit' }).getByRole('button', { name: /^Copy to/ }).click(); await p.waitForTimeout(800);
+    await p.evaluate(() => {
+      // HTML5 drag and drop with a real DataTransfer: dragstart on the row, dragover and drop on the panel.
+      const row = [...document.querySelectorAll('.library-grid tbody tr')].find(r => r.querySelector('input.cell-input')?.value === 'Weather RX');
+      const panel = document.querySelector('.list-panel'); const dt = new DataTransfer();
+      row.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      panel.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      panel.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    }); await p.waitForTimeout(800);
+    console.log('native-list-beside-copied', JSON.stringify(await p.evaluate(() => ({ panel: document.querySelector('.list-panel-sub')?.textContent, rows: [...document.querySelectorAll('.list-panel-row .list-panel-name')].map(e => e.textContent), main: document.querySelectorAll('.library-grid tbody tr').length })))); },
+  'native-list-beside-main': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'New list', exact: true }).click(); await p.waitForTimeout(400);
+    await p.locator('#new-list-name').fill('Home'); await p.getByRole('checkbox', { name: /Start with essentials/ }).click(); await p.getByRole('button', { name: 'Create empty list' }).click(); await p.waitForTimeout(1000);
+    await p.getByRole('button', { name: 'Make main', exact: true }).click(); await p.waitForTimeout(1200);
+    console.log('native-list-beside-main', JSON.stringify(await p.evaluate(() => ({ main: document.querySelector('.list-name')?.textContent, beside: document.querySelector('.list-panel-title')?.textContent })))); },
   // Library: Add channel opens the repeater search (starts near Your area).
   'native-add-channel-near': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700); },
   'native-add-channel-added': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700);
