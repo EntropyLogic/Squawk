@@ -5,6 +5,7 @@
  * only when the operator sets a TX frequency in the dialog, and that is flagged for review.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { ArrowRight, Check, ChevronDown, CircleSlash, Copy, Radio as RadioIcon, Database, Download, FileJson, FileSpreadsheet, Filter, HardDriveDownload, Layers, PanelRightClose, PanelRightOpen, Plus, Redo2, Save, ShieldCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { Channel, Mode, RadioProfile, Squelch, ValidationIssue } from '../domain/types';
@@ -76,10 +77,11 @@ export interface LibraryProps {
   /** Start with the inspector closed (both lists do, side by side). */
   inspectorClosed?: boolean;
   /**
-   * Side by side: the inspector is one shared drawer over the right edge (App decides which
-   * list it shows). onActivate: a row in this list was clicked, so an open drawer follows it.
+   * Side by side: channel details are one shared column to the right of both lists (App owns
+   * it and decides which list it shows). This list draws its inspector into `container` when
+   * `open`. onActivate: a row in this list was clicked, so the details follow it.
    */
-  drawer?: { open: boolean; anyOpen: boolean; onOpen: () => void; onClose: () => void; onActivate: () => void };
+  drawer?: { open: boolean; anyOpen: boolean; container: HTMLElement | null; onOpen: () => void; onClose: () => void; onActivate: () => void };
   /** Where "Copy to …" sends selected channels (the other list). */
   copyTarget?: { name: string; onCopy: (channels: Channel[]) => void };
   /** Channels dragged here from the other list. */
@@ -337,15 +339,16 @@ export function LibraryPage(p: LibraryProps) {
       </div>
 
       {inspector && !p.drawer && <Resizer pane="after" value={inspectorW} onChange={setInspectorW} min={260} max={560} initial={320} label="Resize the inspector" />}
-      {inspector && <aside className={cx('inspector library-inspector', p.drawer && 'is-drawer')} aria-label={p.drawer ? `Channel details: ${profile.name}` : 'Channel inspector'} style={p.drawer ? undefined : { width: inspectorW }}
+      {inspector && (() => { const aside = <aside className={cx('inspector library-inspector', p.drawer && 'is-shared')} aria-label={p.drawer ? `Channel details: ${profile.name}` : 'Channel inspector'} style={p.drawer ? undefined : { width: inspectorW }}
         onKeyDown={e => { if (p.drawer && e.key === 'Escape') { e.stopPropagation(); p.drawer.onClose(); } }}>
-        {p.drawer && <div className="drawer-head"><span className="small muted grow">In “{profile.name}”</span><IconButton label="Close details (Esc)" icon={<X size={15} />} onClick={p.drawer.onClose} /></div>}
+        {p.drawer && <div className="drawer-head"><span className="small muted grow">In “{profile.name}”</span><IconButton label="Hide details (Esc)" icon={<X size={15} />} onClick={p.drawer.onClose} /></div>}
         {selCount > 1 ? <MultiInspector channels={profile.channels.filter(c => selected.has(c.id))} onMakeRx={() => patchMany(selected, c => ({ ...c, txMHz: null }), `Made ${selCount} channels receive-only.`)} onClear={() => setSelected(new Set())} /> :
          focused ? <ChannelInspector key={focused.id} c={focused} issues={[...(issuesById.get(focused.id) ?? []), ...(fit?.problems.has(focused.id) ? [{ code: 'fit', level: 'warning' as const, detail: `Won’t fit on ${p.listBar?.modelLabel ?? 'this radio'}: ${fit.problems.get(focused.id)}.` }] : [])]} zone={zoneOf.get(focused.id)} patch={ch => patch(focused.id, ch)}
            onSetTransmit={() => p.onSetTransmit(focused)} onOpenDigital={p.onOpenDigital} onDuplicate={() => duplicate(focused.id)} onDelete={() => setConfirmDelete([focused.id])} /> :
          <EmptyState icon={<Database size={20} />} title="No channel selected">Select a row to see and edit every field.</EmptyState>}
         <div className="dock-space" aria-hidden="true" />
-      </aside>}
+      </aside>;
+      return p.drawer ? (p.drawer.container ? createPortal(aside, p.drawer.container) : null) : aside; })()}
     </div>
 
     <div className="page-foot">

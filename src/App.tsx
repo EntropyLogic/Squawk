@@ -346,11 +346,15 @@ export default function App() {
   const besideModel = beside?.targetRadioModel && models?.some(m => m.id === beside.targetRadioModel) ? beside.targetRadioModel : '';
   const { features: besideFeatures, loading: besideFeaturesLoading } = useModelFeatures(beside ? radioClient : null, besideModel);
   const besideFit = useMemo(() => beside && besideFeatures ? fitReport(beside.channels, besideFeatures) : null, [beside, besideFeatures]);
-  const [besideW, setBesideW] = usePaneWidth('squawk.beside.w', 640, 420, 1100);
-  /** Side by side, channel details are one drawer over the right edge, for whichever list you click in. */
-  const [details, setDetails] = useState<{ open: boolean; side: 'main' | 'beside' }>({ open: false, side: 'main' });
+  /**
+   * Side by side, channel details are one column to the right of both lists (open by default,
+   * like the single list's inspector), showing the channel you last selected in either list.
+   */
+  const [details, setDetails] = useState<{ open: boolean; side: 'main' | 'beside' }>({ open: true, side: 'main' });
+  const [detailsSlot, setDetailsSlot] = useState<HTMLDivElement | null>(null);
+  const [detailsW, setDetailsW] = usePaneWidth('squawk.details.w', 340, 280, 520);
   const drawerFor = (which: 'main' | 'beside') => ({
-    open: details.open && details.side === which, anyOpen: details.open,
+    open: details.open && details.side === which, anyOpen: details.open, container: detailsSlot,
     onOpen: () => setDetails({ open: true, side: which }),
     onClose: () => setDetails(d => ({ ...d, open: false })),
     onActivate: () => setDetails(d => d.open && d.side !== which ? { open: true, side: which } : d),
@@ -438,8 +442,7 @@ export default function App() {
     {page === 'Library' && !switchingBack && (beside
       ? <div className="library-split">
           <LibraryPage {...libraryProps} onNavigate={setPage} inspectorClosed drawer={drawerFor('main')} copyTarget={{ name: beside.name, onCopy: copyToBeside }} onDropChannels={copyToMain} />
-          <Resizer pane="after" value={besideW} onChange={setBesideW} min={420} max={1100} initial={640} label="Resize the list beside" />
-          <div className="library-split-side" style={{ width: besideW }}>
+          <div className="library-split-side">
             <LibraryPage key={beside.id} side="beside" inspectorClosed drawer={drawerFor('beside')} profile={beside} onChange={side.edit} canUndo={side.canUndo} canRedo={side.canRedo} onUndo={side.undo} onRedo={side.redo}
               radioBound={false} onPreviewWrite={() => undefined} onSnapshot={() => undefined} onExport={() => exportProfile(beside)}
               onSetTransmit={c => { setTxFor('beside'); setTxChannel(c); }} onOpenDigital={() => notify(`Make “${beside.name}” the main list to edit its DMR settings in the Digital studio.`)}
@@ -453,6 +456,8 @@ export default function App() {
                 onSendList: radioClient && beside.channels.length ? () => { void side.flush(); setSendChannels(beside.channels); } : undefined,
                 onMakeMain: () => void makeBesideMain(), onClose: () => void side.close() }} />
           </div>
+          {details.open && <Resizer pane="after" value={detailsW} onChange={setDetailsW} min={280} max={520} initial={340} label="Resize channel details" />}
+          <div className="library-split-details" ref={setDetailsSlot} style={{ width: detailsW }} hidden={!details.open} />
         </div>
       : <LibraryPage {...libraryProps} onNavigate={setPage} />)}
     {page === 'Digital' && !switchingBack && <DigitalPage profile={profile} onChange={p => editProfile(p)} dmr={dmrClient} radio={radioClient} notify={notify} onOpenProfile={id => openProfile(id, 'Digital')}
