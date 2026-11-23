@@ -42,6 +42,8 @@ export interface UiContext {
   sdr?: { running: boolean; simulated: boolean; listenHz: number | null; mode: string | null };
   /** The town the user typed in Settings ("Springfield, IL"), for "repeaters near me". Stays on this computer. */
   homeArea?: string;
+  /** Settings › Channels › Transmit on amateur channels (ADR-008): the core may add a repeater's listed input or simplex. */
+  amateurTx?: boolean;
 }
 
 export const FLAG_TEXT: Record<string, string> = {

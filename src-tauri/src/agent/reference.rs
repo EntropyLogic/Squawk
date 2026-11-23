@@ -25,6 +25,11 @@ pub const REFERENCE: [RefFreq; 11] = [
     RefFreq { set: "calling", name: "6m Call 52.525", mhz: 52.525, mode: "FM", origin: "ARRL band plan (US), 6 m", note: CALL },
 ];
 
+/// Amateur bands (MHz, US edges), the same as src/domain/bands.ts. New amateur channels may
+/// transmit (ADR-008); everything else stays receive-only.
+pub const AMATEUR_BANDS_MHZ: [(f64, f64); 7] = [(28.0, 29.7), (50.0, 54.0), (144.0, 148.0), (222.0, 225.0), (420.0, 450.0), (902.0, 928.0), (1240.0, 1300.0)];
+pub fn is_amateur(mhz: f64) -> bool { AMATEUR_BANDS_MHZ.iter().any(|(a, b)| mhz >= *a && mhz <= *b) }
+
 pub fn set(name: &str) -> Vec<&'static RefFreq> {
     REFERENCE.iter().filter(|r| name == "all" || r.set == name).collect()
 }

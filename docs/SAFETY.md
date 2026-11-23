@@ -24,7 +24,7 @@ The browser preview cannot write (`canWriteToPhysicalRadio()` stays `false`), an
 - Hardware writes are initiated by a separate **human approval** controller after preview, not by model tool-calls. No unattended approvals.
 - Do not automatically infer transmit frequency, offsets, tones, digital ID, time-slot, licensing privileges or legally permissible channels.
   - **Owner-approved exception (ADR-008):** new channels on amateur frequencies default to simplex, or to a repeater's listed input and access tone. The operator is responsible for transmitting only within their privileges.
-  - **Limits of the exception:** non-amateur channels and assistant drafts stay receive-only. Every transmitting memory is listed in the write preview before a write.
+  - **Limits of the exception:** non-amateur channels stay receive-only. The model never supplies transmit values; the core adds them to assistant proposals only from listed or user-given data. Every transmitting memory is listed in the write preview before a write.
 - Assistant may suggest research but must never claim AI guesses have been verified by a live repeater or authoritative regulator without source checking.
 - Use adversarial prompt-injection tests, including hostile content embedded in repeater names or radio metadata.
 - Sensitive local contacts, callsigns, geographic data and device IDs should stay local unless user explicitly requests and approves external lookup.

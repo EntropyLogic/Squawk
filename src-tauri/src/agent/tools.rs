@@ -223,11 +223,19 @@ pub struct Workspace {
     other_profiles: Vec<(String, Vec<String>)>,
     /// Repeater records returned by search_repeaters in this request: (output Hz, provenance).
     retrieved: Vec<(i64, Value)>,
+    /// Repeater inputs and access tones from those records, keyed by output frequency (Hz).
+    listed_tx: Vec<(i64, ListedTx)>,
+    /// New amateur channels transmit too (the user's setting, ADR-008). Off unless the UI says so.
+    amateur_tx: bool,
     /// Frequencies Squawk itself put in front of the model (the selected channels), in MHz.
     context_values: Vec<f64>,
     /// Buttons offered to the user (never executed by the model).
     pub suggestions: Vec<Suggestion>,
 }
+
+/// What a repeater record says about transmitting to it: the input, and its access tone or DCS code.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ListedTx { pub input_hz: i64, pub access_tone_hz: Option<f64>, pub dcs_code: Option<i64> }
 
 /// A suggestion shown to the user as a button. `kind` "tune": open the Signal lab at `hz`
 /// with `mode`; the user starts or retunes the receiver themselves.
@@ -262,8 +270,11 @@ fn norm(s: &str) -> String { s.trim().to_lowercase() }
 impl Workspace {
     pub fn new(base: RadioProfile, max_proposals: usize, salt: impl Into<String>) -> Workspace {
         Workspace { draft: base.clone(), base, proposals: vec![], sources: vec![], max_proposals, salt: salt.into(), user_text: String::new(), user_numbers: vec![], other_profiles: vec![], retrieved: vec![],
-            context_values: vec![], suggestions: vec![] }
+            listed_tx: vec![], amateur_tx: false, context_values: vec![], suggestions: vec![] }
     }
+
+    /// The user's "transmit on amateur channels" setting (ADR-008).
+    pub fn with_amateur_tx(mut self, on: bool) -> Workspace { self.amateur_tx = on; self }
 
     /// Records what the user wrote (current and earlier messages) and the names of their other profiles.
     pub fn with_context(mut self, user_messages: &[&str], other_profile_names: &[String]) -> Workspace {
@@ -304,6 +315,7 @@ impl Workspace {
             let origin = if h.source_kind == "url" { h.origin.trim_start_matches("https://").split(['/', '?', '#']).next().unwrap_or_default().to_string() } else { h.origin.clone() };
             self.retrieved.push((h.output_hz, json!({ "source": h.source_name, "kind": h.source_kind, "origin": origin, "row": h.row, "importedAt": h.imported_at,
                 "repeater": h.name, "callsign": h.callsign, "location": h.location, "note": "Repeater lists can be out of date; check it locally." })));
+            if let Some(input) = h.input_hz { self.listed_tx.push((h.output_hz, ListedTx { input_hz: input, access_tone_hz: h.access_tone_hz, dcs_code: h.dcs_code })); }
         }
     }
 
@@ -414,7 +426,36 @@ impl Workspace {
         if let Some(dup) = self.draft.channels.iter().find(|c| norm(&c.name) == norm(name) || (mhz_to_hz(c.rx_mhz) == hz && serde_json::to_value(c.mode).ok() == Some(json!(a.mode)))) {
             return Outcome::Rejected(terr("proposal.duplicate", format!("Channel \"{}\" ({}) already has this name or frequency and mode.", dup.name, dup.id)));
         }
-        let summary = format!("Add receive-only {} channel “{}” at {:.4} MHz", a.mode, name, a.rx_mhz);
+        // The transmit side (ADR-008) is Squawk's decision, never the model's: the model cannot
+        // send transmit fields. An amateur channel transmits only on values from data:
+        //  - a repeater record's listed input and access tone (provenance: the user's list);
+        //  - simplex on a calling frequency from Squawk's reference list, or on a frequency the
+        //    user typed or had on screen.
+        // Weather and other non-amateur channels, DMR, and requests for receive-only stay receive-only.
+        let rx_only_asked = ["receive-only", "receive only", "listen only", "listen-only", "rx only", "rx-only"].iter().any(|w| self.user_text.contains(w));
+        let mut transmit: Option<String> = None;
+        if self.amateur_tx && !dmr && !rx_only_asked && super::reference::is_amateur(a.rx_mhz) {
+            let listed = self.listed_tx.iter().find(|(h, _)| *h == hz).map(|(_, t)| t.clone()).filter(|t| super::reference::is_amateur(t.input_hz as f64 / 1e6));
+            let reference = from_list.as_ref().is_some_and(|p| p["kind"] == "reference");
+            if let Some(t) = listed {
+                ch.insert("txMHz".into(), json!(t.input_hz as f64 / 1e6));
+                let tone = t.access_tone_hz.filter(|f| crate::profile::is_standard_tone(*f));
+                let dcs = t.dcs_code.filter(|c| crate::profile::is_standard_dcs(*c as f64));
+                if let Some(f) = tone { ch.insert("txSquelch".into(), json!({ "type": "ctcss", "hz": f })); }
+                else if let Some(c) = dcs { ch.insert("txSquelch".into(), json!({ "type": "dcs", "code": c, "polarity": "N" })); }
+                ch.insert("source".into(), json!("import"));
+                transmit = Some(format!("transmit {:.4} MHz (the list's input){}", t.input_hz as f64 / 1e6,
+                    tone.map(|f| format!(", tone {f} Hz")).or(dcs.map(|c| format!(", DCS {c:03}"))).unwrap_or_default()));
+            } else if reference || self.user_gave(a.rx_mhz) {
+                ch.insert("txMHz".into(), json!(a.rx_mhz));
+                ch.insert("source".into(), json!(if reference { "import" } else { "manual" }));
+                transmit = Some("transmit on the same frequency (simplex)".into());
+            }
+        }
+        let summary = match &transmit {
+            Some(t) => format!("Add {} channel “{}”: receive {:.4} MHz, {}", a.mode, name, a.rx_mhz, t),
+            None => format!("Add receive-only {} channel “{}” at {:.4} MHz", a.mode, name, a.rx_mhz),
+        };
         let provenance = if self.user_gave(a.rx_mhz) { None } else { from_list };
         match self.accept("add-channel", summary, Value::Object(ch)) {
             Outcome::Proposed(mut p) => {

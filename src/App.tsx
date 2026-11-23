@@ -267,7 +267,8 @@ export default function App() {
     ...(page === 'Digital' && digitalView ? { digitalView } : {}),
     ...(sdrContext ? { sdr: sdrContext } : {}),
     ...(homeArea.trim() ? { homeArea: homeArea.trim().slice(0, 60) } : {}),
-  }), [page, editorOpen, selectedChannels, digitalView, sdrContext, homeArea]);
+    amateurTx,
+  }), [page, editorOpen, selectedChannels, digitalView, sdrContext, homeArea, amateurTx]);
   const contextRef = useRef(uiContext);
   contextRef.current = uiContext;
   const getContext = useCallback(() => contextRef.current, []);

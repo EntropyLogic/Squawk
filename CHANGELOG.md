@@ -15,7 +15,8 @@ All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radi
 - **Transmit dialog:** it has **Same as receive (simplex)**.
 - **Repeater lists:** the panel's **Listen** button is now **Add**.
 - **Warnings:** the Channel library no longer counts "transmit needs review" as an issue. Every transmitting memory is still listed in the write preview.
-- **Unchanged:** the assistant still proposes receive-only channels, and writing still needs the preview, typed approval and the allowlist.
+- **Assistant suggestions transmit too.** With the setting on, a repeater the assistant suggests, including in trip lists, transmits on the input and access tone from your list. Calling frequencies and frequencies you typed are simplex. The plan card says what each channel transmits on. Squawk adds these values itself; the model can't supply transmit settings, and weather, DMR and "receive-only" requests stay receive-only.
+- **Unchanged:** writing still needs the preview, typed approval and the allowlist.
 
 ## Unreleased: channel lists without a radio (branch `ui-redesign`)
 

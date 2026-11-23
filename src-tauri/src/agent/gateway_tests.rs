@@ -358,7 +358,7 @@ async fn context_is_resolved_against_the_open_profile_and_tune_suggestions_need_
     let invented = r#"{"action":{"tool":"suggest_tune","args":{"mhz":99.9,"mode":"wfm"}}}"#;
     let (svc, store, script) = setup(&[invented, tune_ctx, r#"{"action":{"tool":"reply","message":"Press the button to open the Signal lab."}}"#]).await;
     let ctx = UiContext { page: Some("Library".into()), selected_channel_ids: Some(vec!["c1".into(), "nope".into()]), digital_view: Some("<script>".into()),
-        sdr: Some(SdrContext { running: false, simulated: false, listen_hz: Some(98_300_000), mode: Some("wfm".into()) }), home_area: Some("Springfield, IL".into()) };
+        sdr: Some(SdrContext { running: false, simulated: false, listen_hz: Some(98_300_000), mode: Some("wfm".into()) }), home_area: Some("Springfield, IL".into()), amateur_tx: None };
     let turn = svc.run_with_context(&store, "p1", LOCAL, "tune the SDR to this channel", Some(&ctx)).await.unwrap();
     let bodies = script.chat_bodies.lock().unwrap().clone();
     let msgs = bodies[0]["messages"].as_array().unwrap();
@@ -446,4 +446,56 @@ async fn find_repeaters_works_near_a_town_and_records_provenance_for_listening()
     assert!(result.contains("T0ALX") && result.contains("T0OSA") && !result.contains("T0STP") && !result.contains("T0DLH"), "{result}");
     let plan = turn.plan.expect("plan");
     assert_eq!(plan.proposals[0].provenance.as_ref().unwrap()["callsign"], "T0OSA");
+}
+
+/// ADR-008: with the user's "transmit on amateur channels" setting, the core (never the model)
+/// adds the transmit side from data: a repeater's listed input and tone, or simplex on calling
+/// frequencies and frequencies the user gave. Weather stays receive-only.
+#[tokio::test]
+async fn with_the_amateur_setting_repeaters_transmit_on_their_listed_input_and_weather_stays_receive_only() {
+    let trip = r#"{"action":{"tool":"propose_trip_list","args":{"profileId":"p1","from":"Alexandria, Minnesota","to":"St. Paul, Minnesota"}}}"#;
+    let on = UiContext { amateur_tx: Some(true), ..Default::default() };
+    let (svc, store, _script) = setup(&[trip, DONE]).await;
+    crate::sources::import_file(&store, "Minnesota test list", "synthetic test data", true, "mn.csv", MN_LIST.as_bytes()).unwrap();
+    let turn = svc.run_with_context(&store, "p1", LOCAL, "Build me a channel list for a trip from Alexandria, Minnesota to St. Paul, Minnesota", Some(&on)).await.unwrap();
+    let plan = turn.plan.expect("plan");
+    let ch = |n: &str| plan.proposals.iter().find(|p| p.entity["name"] == n).unwrap_or_else(|| panic!("{n}"));
+    // T0ALX: output 145.110, listed input 144.510, tone 127.3.
+    assert_eq!((ch("T0ALX").entity["txMHz"].as_f64(), &ch("T0ALX").entity["txSquelch"], ch("T0ALX").entity["source"].as_str()), (Some(144.51), &json!({ "type": "ctcss", "hz": 127.3 }), Some("import")));
+    assert!(ch("T0ALX").summary.contains("transmit 144.5100 MHz (the list's input), tone 127.3 Hz"), "{}", ch("T0ALX").summary);
+    assert_eq!(ch("T0OSA").entity["txMHz"].as_f64(), Some(146.13), "input without a tone");
+    assert_eq!(ch("T0OSA").entity.get("txSquelch"), None);
+    assert_eq!(ch("70cm Call 446.000").entity["txMHz"].as_f64(), Some(446.0), "calling: simplex");
+    for wx in plan.proposals.iter().filter(|p| p.entity["name"].as_str().is_some_and(|n| n.starts_with("WX"))) {
+        assert_eq!(wx.entity["txMHz"], Value::Null, "weather is never transmit");
+        assert_eq!(wx.entity["source"], "agent-draft");
+    }
+    // The store accepts it (the core's own check refuses only assistant drafts with transmit).
+    let applied = svc.apply(&store, &plan.id).unwrap();
+    assert_eq!(applied.channels.iter().find(|c| c.name == "T0ALX").unwrap().tx_mhz, Some(144.51));
+    assert!(applied.channels.iter().filter(|c| c.source == crate::profile::Source::AgentDraft).all(|c| c.tx_mhz.is_none()));
+
+    // Without the setting (or with no context at all), the same request stays receive-only.
+    let (svc2, store2, _) = setup(&[trip, DONE]).await;
+    crate::sources::import_file(&store2, "Minnesota test list", "synthetic test data", true, "mn.csv", MN_LIST.as_bytes()).unwrap();
+    let off = svc2.run(&store2, "p1", LOCAL, "trip from Alexandria, Minnesota to St. Paul, Minnesota").await.unwrap().plan.unwrap();
+    assert!(off.proposals.iter().filter(|p| p.kind == "add-channel").all(|p| p.entity["txMHz"] == Value::Null));
+}
+
+#[tokio::test]
+async fn a_frequency_the_user_typed_is_simplex_unless_they_ask_for_receive_only() {
+    let on = UiContext { amateur_tx: Some(true), ..Default::default() };
+    let add = r#"{"action":{"tool":"propose_add_rx_channel","args":{"profileId":"p1","name":"Simplex 55","rxMHz":146.55,"mode":"FM"}}}"#;
+    let (svc, store, _) = setup(&[add, DONE]).await;
+    let p = svc.run_with_context(&store, "p1", LOCAL, "Add a channel at 146.550 MHz called Simplex 55", Some(&on)).await.unwrap().plan.unwrap();
+    assert_eq!((p.proposals[0].entity["txMHz"].as_f64(), p.proposals[0].entity["source"].as_str()), (Some(146.55), Some("manual")));
+    assert!(p.proposals[0].summary.contains("simplex"));
+    let (svc2, store2, _) = setup(&[add, DONE]).await;
+    let p2 = svc2.run_with_context(&store2, "p1", LOCAL, "Add a receive-only channel at 146.550 MHz called Simplex 55", Some(&on)).await.unwrap().plan.unwrap();
+    assert_eq!((p2.proposals[0].entity["txMHz"].clone(), p2.proposals[0].entity["source"].as_str()), (Value::Null, Some("agent-draft")));
+    // The model still cannot send transmit settings of its own.
+    let sneaky = r#"{"action":{"tool":"propose_add_rx_channel","args":{"profileId":"p1","name":"Simplex 55","rxMHz":146.55,"txMHz":147.15,"mode":"FM"}}}"#;
+    let (svc3, store3, _) = setup(&[sneaky, DONE]).await;
+    let t3 = svc3.run_with_context(&store3, "p1", LOCAL, "Add a channel at 146.550 MHz called Simplex 55", Some(&on)).await.unwrap();
+    assert!(t3.plan.is_none() && t3.trace.iter().any(|s| s.code.as_deref() == Some("proposal.tx-not-allowed")), "{:?}", t3.trace);
 }

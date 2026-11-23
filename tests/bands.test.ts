@@ -21,3 +21,14 @@ describe('amateur bands and the transmit default', () => {
     expect(withReceive(ch(146.94, null), 146.97)).toEqual({ rxMHz: 146.97 });
   });
 });
+
+describe('amateur band edges', () => {
+  it('match the core (the assistant uses the same bands)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { AMATEUR_BANDS } = await import('../src/domain/bands');
+    const rust = readFileSync(new URL('../src-tauri/src/agent/reference.rs', import.meta.url), 'utf8');
+    const list = /AMATEUR_BANDS_MHZ: \[\(f64, f64\); \d+\] = \[([^\]]+)\]/.exec(rust)![1];
+    const core = [...list.matchAll(/\(([\d.]+), ([\d.]+)\)/g)].map(m => [Number(m[1]), Number(m[2])]);
+    expect(core).toEqual(AMATEUR_BANDS.map(b => [b.lo, b.hi]));
+  });
+});
