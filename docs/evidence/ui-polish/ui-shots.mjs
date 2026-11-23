@@ -43,7 +43,7 @@ async function open(native) {
         case 'profile_save': profiles[a.profile.id] = a.profile; window.__lastSaved = a.profile.id; window.__lastSavedName = a.profile.channels?.[1]?.name; return { profileId: a.profile.id, headRevision: a.profile.revision, created: false };
         case 'profile_snapshot': return { profileId: a.id, revision: profiles[a.id]?.revision ?? 1, sha256: 'a'.repeat(64), actor: 'user', createdAt: '2026-11-22T10:00:00Z' };
         case 'profile_revisions': return [];
-        case 'profiles_list': return Object.values(profiles).map(p => ({ id: p.id, name: p.name, headRevision: p.revision, updatedAt: p.updatedAt }));
+        case 'profiles_list': return Object.values(profiles).map(p => ({ id: p.id, name: p.name, headRevision: p.revision, updatedAt: p.updatedAt, targetRadioModel: p.targetRadioModel ?? null, channelCount: p.channels.length }));
         case 'audit_recent': return data.audit;
         case 'backups_list': return data.backups;
         case 'backup_export': return { fileName: 'backup.img', imageB64: '', sha256: 'b'.repeat(64), restoreInstructions: 'mock' };
@@ -253,6 +253,26 @@ const scenes = {
   },
   'native-compatibility': async p => { await nav(p, 'Compatibility'); },
   'native-settings': async p => { await nav(p, 'Settings'); },
+  // Channel lists: a new list made without a radio, with essentials for the area and a radio model.
+  'native-list-new': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'New list', exact: true }).click(); await p.waitForTimeout(400);
+    await p.getByLabel('Your area (town, state)').fill('Springfield, IL'); await p.waitForTimeout(1200); },
+  'native-list-new-model': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'New list', exact: true }).click(); await p.waitForTimeout(400);
+    await p.getByLabel('Your area (town, state)').fill('Springfield, IL'); await p.locator('#new-list-model').click(); await p.waitForTimeout(300);
+    await p.getByRole('combobox', { name: /^Search \d+ models/ }).fill('UV-5R'); await p.waitForTimeout(200); await p.keyboard.press('Enter'); await p.waitForTimeout(1400);
+    await p.getByRole('checkbox', { name: '6m' }).click().catch(() => {}); await p.waitForTimeout(900); },
+  'native-list-created': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'New list', exact: true }).click(); await p.waitForTimeout(400);
+    await p.locator('#new-list-name').fill('Home'); await p.getByLabel('Your area (town, state)').fill('Springfield, IL'); await p.locator('#new-list-model').click(); await p.waitForTimeout(300);
+    await p.getByRole('combobox', { name: /^Search \d+ models/ }).fill('UV-5R'); await p.waitForTimeout(200); await p.keyboard.press('Enter'); await p.waitForTimeout(1400);
+    await p.getByRole('button', { name: /^Create list/ }).click(); await p.waitForTimeout(1200);
+    console.log('native-list-created', JSON.stringify(await p.evaluate(() => ({ bar: document.querySelector('.list-bar')?.textContent, rows: document.querySelectorAll('.library-grid tbody tr:not(.group-row)').length, lastList: localStorage.getItem('squawk.lastList') })))); },
+  'native-list-switcher': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'New list', exact: true }).click(); await p.waitForTimeout(400);
+    await p.locator('#new-list-name').fill('Road trip'); await p.getByRole('checkbox', { name: /Start with essentials/ }).click(); await p.getByRole('button', { name: 'Create empty list' }).click(); await p.waitForTimeout(1200);
+    await p.locator('.list-switch').click(); await p.waitForTimeout(400); },
+  'native-list-wontfit': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Choose a radio' }).click(); await p.waitForTimeout(300);
+    await p.locator('#list-model').click(); await p.waitForTimeout(200); await p.getByRole('combobox', { name: /^Search \d+ models/ }).fill('UV-5R'); await p.waitForTimeout(200); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
+    await p.getByRole('button', { name: 'Use this radio' }).click(); await p.waitForTimeout(900); await p.locator('.fit-flag').click(); await p.waitForTimeout(400);
+    await p.locator('.library-grid tbody tr').first().click(); await p.waitForTimeout(300);
+    console.log('native-list-wontfit', JSON.stringify(await p.evaluate(() => ({ bar: document.querySelector('.list-bar')?.textContent, rows: [...document.querySelectorAll('.library-grid tbody tr')].map(r => r.textContent.slice(0, 40)), flag: document.querySelector('.fit-x')?.getAttribute('aria-label') })))); },
   // Library: Add channel opens the repeater search (starts near Your area).
   'native-add-channel-near': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700); },
   'native-add-channel-added': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700);

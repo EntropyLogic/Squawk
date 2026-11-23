@@ -319,3 +319,19 @@ fn v3_database_constraints_hold_even_if_validation_is_bypassed() {
     let n: i64 = db.query_row("SELECT COUNT(*) FROM group_list_contacts", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 1);
 }
+
+#[test]
+fn profile_list_shows_each_profiles_model_and_channel_count() {
+    let mut store = Store::open_in_memory().unwrap();
+    let p = base();
+    store.save_profile(&p, None, RevisionActor::User).unwrap();
+    let mut list = p.clone();
+    list.id = "list-test1".into();
+    list.name = "Road trip".into();
+    list.target_radio_model = Some("Baofeng_BF-F8HP".into());
+    store.save_profile(&list, None, RevisionActor::User).unwrap();
+    let all = store.list_profiles().unwrap();
+    let got = all.iter().find(|s| s.id == "list-test1").unwrap();
+    assert_eq!((got.name.as_str(), got.target_radio_model.as_deref(), got.channel_count), ("Road trip", Some("Baofeng_BF-F8HP"), p.channels.len() as i64));
+    assert_eq!(all.iter().find(|s| s.id == p.id).unwrap().channel_count, p.channels.len() as i64);
+}

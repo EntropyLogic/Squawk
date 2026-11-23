@@ -7,19 +7,13 @@
  * never adds one.
  */
 import type { Channel, RadioProfile } from './types';
+import { fitNotes, fitProblem, type SendFeatures } from './fit';
 
-/** The parts of a CHIRP radio's features this needs (null when unknown, e.g. DMR codeplugs). */
-export interface SendFeatures { memoryBounds: [number, number]; validModes: string[]; validBands: [number, number][]; validNameLength: number }
+export type { SendFeatures } from './fit';
 
 export interface SendRow { source: Channel; slot?: number; skip?: string; notes: string[] }
 
 const hz = (mhz: number) => Math.round(mhz * 1e6);
-
-/** CHIRP reports bands in Hz; accept MHz too in case a driver reports it that way. */
-function inBands(mhz: number, bands: [number, number][]) {
-  if (!bands.length) return true;
-  return bands.some(([a, b]) => b > 1e5 ? hz(mhz) >= a && hz(mhz) <= b : mhz >= a && mhz <= b);
-}
 
 export function planSend(channels: Channel[], target: RadioProfile, features: SendFeatures | null): SendRow[] {
   const used = new Set(target.channels.map(c => c.slot).filter((s): s is number => typeof s === 'number'));
@@ -30,16 +24,15 @@ export function planSend(channels: Channel[], target: RadioProfile, features: Se
     const same = (t: Channel) => hz(t.rxMHz) === hz(ch.rxMHz) && t.mode === ch.mode && (t.txMHz === null ? null : hz(t.txMHz)) === (ch.txMHz === null ? null : hz(ch.txMHz));
     const dup = target.channels.find(same) ?? planned.find(same);
     if (dup) return { source: ch, skip: dup.slot !== undefined ? `already on this radio (memory ${dup.slot})` : 'already on this radio', notes: [] };
-    if (features && !features.validModes.includes(ch.mode)) return { source: ch, skip: `this radio has no ${ch.mode} mode`, notes: [] };
-    if (features && !inBands(ch.rxMHz, features.validBands)) return { source: ch, skip: `${ch.rxMHz.toFixed(4)} MHz is outside this radio's receive range`, notes: [] };
-    if (features && ch.txMHz !== null && !inBands(ch.txMHz, features.validBands)) return { source: ch, skip: 'its transmit frequency is outside this radio’s range', notes: [] };
+    const problem = features ? fitProblem(ch, features) : null;
+    if (problem) return { source: ch, skip: problem, notes: [] };
     while (used.has(cursor) && cursor <= hi) cursor++;
     if (cursor > hi) return { source: ch, skip: 'no free memory left on this radio', notes: [] };
     const slot = cursor;
     used.add(slot);
     planned.push(ch);
     const notes: string[] = [];
-    if (features && features.validNameLength > 0 && ch.name.length > features.validNameLength) notes.push(`the radio keeps ${features.validNameLength} characters of the name`);
+    if (features) notes.push(...fitNotes(ch, features));
     if (ch.txMHz !== null) notes.push('has a transmit frequency you set; the write preview flags it for review');
     return { source: ch, slot, notes };
   });

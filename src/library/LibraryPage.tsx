@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
-import { Check, ChevronDown, Copy, Radio as RadioIcon, Database, Download, FileJson, FileSpreadsheet, Filter, HardDriveDownload, Layers, PanelRightClose, PanelRightOpen, Plus, Redo2, Save, ShieldCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { Check, ChevronDown, CircleSlash, Copy, Radio as RadioIcon, Database, Download, FileJson, FileSpreadsheet, Filter, HardDriveDownload, Layers, PanelRightClose, PanelRightOpen, Plus, Redo2, Save, ShieldCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { Channel, Mode, RadioProfile, Squelch, ValidationIssue } from '../domain/types';
 import { MODES } from '../domain/types';
 import { CTCSS_TONES, describeSquelch } from '../domain/standards';
@@ -14,12 +14,14 @@ import { validateChannel } from '../domain/validation';
 import { Badge, Button, Callout, Checkbox, Dialog, EmptyState, Field, Freq, IconButton, Input, InspectorSection, Menu, SearchInput, Segmented, Select, cx, Resizer, usePaneWidth } from '../ui/kit';
 import type { MenuItem } from '../ui/kit';
 import { AddChannelDialog, type RepeaterSearch } from './AddChannelDialog';
+import { ListBar, type ListBarProps } from './ListBar';
+import type { FitReport } from '../domain/fit';
 
 const DISCLAIMER = 'Validation is not legal or hardware compatibility approval.';
 const mkId = () => `sq-${Math.random().toString(36).slice(2, 10)}`;
 const toneValue = (s: Squelch | undefined) => s === undefined ? '' : s.type === 'ctcss' ? String(s.hz) : 'dcs';
 const toneFrom = (v: string, current: Squelch | undefined): Squelch | undefined => v === '' ? undefined : v === 'dcs' ? current : { type: 'ctcss', hz: Number(v) };
-type TxFilter = 'all' | 'tx' | 'rx' | 'issues';
+type TxFilter = 'all' | 'tx' | 'rx' | 'issues' | 'fit';
 type Group = 'none' | 'band' | 'mode' | 'zone';
 const GROUP_LABEL: Record<Group, string> = { none: 'No grouping', band: 'By band', mode: 'By mode', zone: 'By zone' };
 
@@ -63,6 +65,8 @@ export interface LibraryProps {
   notify: (m: string) => void;
   /** Repeater search in the add-channel dialog (desktop app only; without it, Add makes a blank channel). */
   repeaterSearch?: RepeaterSearch;
+  /** The list bar (which list, rename, radio and fit, New list); desktop app only. */
+  list?: Omit<ListBarProps, 'onShowWontFit'>;
 }
 
 export function LibraryPage(p: LibraryProps) {
@@ -89,6 +93,9 @@ export function LibraryPage(p: LibraryProps) {
   }, []);
   const tableRef = useRef<HTMLDivElement>(null);
 
+  const fit: FitReport | null = p.list && typeof p.list.fit === 'object' ? p.list.fit : null;
+  const wontFit = fit?.problems.size ?? 0;
+  useEffect(() => { if (txFilter === 'fit' && !wontFit) setTxFilter('all'); }, [txFilter, wontFit]);
   const issuesById = useMemo(() => new Map(profile.channels.map(c => [c.id, validateChannel(c)])), [profile.channels]);
   const zoneOf = useMemo(() => {
     const m = new Map<string, string>();
@@ -102,10 +109,11 @@ export function LibraryPage(p: LibraryProps) {
       if (txFilter === 'tx' && c.txMHz === null) return false;
       if (txFilter === 'rx' && c.txMHz !== null) return false;
       if (txFilter === 'issues' && !(issuesById.get(c.id) ?? []).length) return false;
+      if (txFilter === 'fit' && !fit?.problems.has(c.id)) return false;
       const hay = `${c.name} ${c.rxMHz.toFixed(5)} ${c.txMHz?.toFixed(5) ?? ''} ${c.mode} ${c.slot ?? ''}`.toLowerCase();
       return words.every(w => hay.includes(w));
     });
-  }, [profile.channels, q, modeFilter, txFilter, issuesById]);
+  }, [profile.channels, q, modeFilter, txFilter, issuesById, fit]);
   const groups = useMemo(() => {
     if (group === 'none') return [{ key: '', rows: visible }];
     const m = new Map<string, Channel[]>();
@@ -216,9 +224,11 @@ export function LibraryPage(p: LibraryProps) {
   const allVisibleSelected = visible.length > 0 && visible.every(c => selected.has(c.id));
 
   return <div className={cx('work-fill library', p.embedded && 'embedded')}>
+    {p.list && !p.embedded && <ListBar {...p.list} onShowWontFit={() => setTxFilter('fit')} />}
     <div className="page-toolbar library-toolbar">
       <div className="lib-search"><SearchInput size="sm" placeholder="Filter by name, frequency or slot" value={q} onChange={e => setQ(e.target.value)} aria-label="Filter channels" /></div>
-      <Segmented label="Transmit filter" value={txFilter} onChange={setTxFilter} options={[{ id: 'all', label: 'All' }, { id: 'tx', label: 'Transmit' }, { id: 'rx', label: 'RX only' }, { id: 'issues', label: `Issues${issueCount ? ` ${issueCount}` : ''}` }]} />
+      <Segmented label="Transmit filter" value={txFilter} onChange={setTxFilter} options={[{ id: 'all', label: 'All' }, { id: 'tx', label: 'Transmit' }, { id: 'rx', label: 'RX only' }, { id: 'issues', label: `Issues${issueCount ? ` ${issueCount}` : ''}` },
+        ...(wontFit ? [{ id: 'fit' as const, label: `Won’t fit ${wontFit}` }] : [])]} />
       <Select size="sm" value={modeFilter} onChange={e => setModeFilter(e.target.value as '' | Mode)} aria-label="Mode filter" style={{ width: 118 }}><option value="">All modes</option>{MODES.map(m => <option key={m}>{m}</option>)}</Select>
       <Button size="sm" variant={group === 'none' ? 'ghost' : 'secondary'} icon={<Layers size={14} />} onClick={e => openToolMenu(e, 'group')} aria-haspopup="menu" title="Group rows by band, mode or zone">
         <span className="hide-narrow">{group === 'none' ? 'Group' : GROUP_LABEL[group]}</span><ChevronDown size={13} /></Button>
@@ -275,7 +285,8 @@ export function LibraryPage(p: LibraryProps) {
                   <td><ToneSelect value={c.rxSquelch} label={`${c.name} receive tone`} onChange={s => patch(c.id, { rxSquelch: s })} /></td>
                   <td className="col-skip"><input type="checkbox" aria-label={`${c.name} skip when scanning`} checked={!!c.scanSkip} onChange={e => patch(c.id, { scanSkip: e.target.checked || undefined })} /></td>
                   <td className="faint small col-source">{c.source}</td>
-                  <td>{iss.length > 0 && <span className={cx('dot', err ? 'dot-coral' : 'dot-amber')} role="img" aria-label={iss.map(i => i.detail).join('; ')} title={iss.map(i => i.detail).join('\n')} />}</td>
+                  <td>{iss.length > 0 && <span className={cx('dot', err ? 'dot-coral' : 'dot-amber')} role="img" aria-label={iss.map(i => i.detail).join('; ')} title={iss.map(i => i.detail).join('\n')} />}
+                    {fit?.problems.has(c.id) && <span className="fit-x" role="img" aria-label={`Won't fit: ${fit.problems.get(c.id)}`} title={`Won’t fit on this radio: ${fit.problems.get(c.id)}`}><CircleSlash size={13} /></span>}</td>
                 </tr>;
               })])}
           </tbody>
@@ -294,7 +305,7 @@ export function LibraryPage(p: LibraryProps) {
       {inspector && <Resizer pane="after" value={inspectorW} onChange={setInspectorW} min={260} max={560} initial={320} label="Resize the inspector" />}
       {inspector && <aside className="inspector library-inspector" aria-label="Channel inspector" style={{ width: inspectorW }}>
         {selCount > 1 ? <MultiInspector channels={profile.channels.filter(c => selected.has(c.id))} onMakeRx={() => patchMany(selected, c => ({ ...c, txMHz: null }), `Made ${selCount} channels receive-only.`)} onClear={() => setSelected(new Set())} /> :
-         focused ? <ChannelInspector key={focused.id} c={focused} issues={issuesById.get(focused.id) ?? []} zone={zoneOf.get(focused.id)} patch={ch => patch(focused.id, ch)}
+         focused ? <ChannelInspector key={focused.id} c={focused} issues={[...(issuesById.get(focused.id) ?? []), ...(fit?.problems.has(focused.id) ? [{ code: 'fit', level: 'warning' as const, detail: `Won’t fit on ${p.list?.modelLabel ?? 'this radio'}: ${fit.problems.get(focused.id)}.` }] : [])]} zone={zoneOf.get(focused.id)} patch={ch => patch(focused.id, ch)}
            onSetTransmit={() => p.onSetTransmit(focused)} onOpenDigital={p.onOpenDigital} onDuplicate={() => duplicate(focused.id)} onDelete={() => setConfirmDelete([focused.id])} /> :
          <EmptyState icon={<Database size={20} />} title="No channel selected">Select a row to see and edit every field.</EmptyState>}
         <div className="dock-space" aria-hidden="true" />

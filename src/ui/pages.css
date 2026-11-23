@@ -327,3 +327,27 @@ pre.restore { white-space: pre-wrap; font: 12px/1.55 var(--font-mono); backgroun
 .lookup-weather .lookup-row { padding: 6px 2px; }
 .badge-weather svg { flex: none; }
 .lookup-weather .lookup-row.is-best strong { color: var(--weather); }
+
+/* Channel lists: the bar above the library, the New list dialog, won't-fit marks. */
+.list-bar { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px var(--s-4); border-bottom: 1px solid var(--divider); background: var(--surface); flex-wrap: wrap; }
+.list-switch { padding: 0 6px; gap: 4px; }
+.list-name { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 6px; border-radius: var(--r-md); font: 600 var(--fs-lg)/1.2 var(--font-display); color: var(--text); cursor: text; max-width: 340px; }
+.list-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-name svg { color: var(--text-3); opacity: 0; transition: opacity .12s var(--ease); flex: none; }
+.list-name:hover svg, .list-name:focus-visible svg { opacity: 1; }
+.list-name:hover { background: var(--surface-2); }
+.list-name-input { width: 280px; font-weight: 600; }
+.list-model { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.fit-flag { border: 0; background: none; padding: 0; cursor: pointer; }
+.fit-x { display: inline-flex; margin-left: 4px; color: var(--warn); vertical-align: middle; }
+.new-list { display: flex; flex-direction: column; gap: 14px; }
+.new-list-model { display: flex; flex-direction: column; gap: 6px; }
+.new-list-model .btn { align-self: flex-start; }
+.new-list-essentials { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--divider); padding-top: 12px; }
+.new-list-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.new-list-row .lookup-near-field { flex: 1 1 260px; }
+.new-list-preview { max-height: min(300px, 38vh); overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-lg); padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); }
+.new-list-preview h4 { margin: 4px 0 2px; font-size: var(--fs-sm); font-weight: 600; }
+.new-list-preview ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.new-list-preview li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-sm); }
+.new-list-preview li .faint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

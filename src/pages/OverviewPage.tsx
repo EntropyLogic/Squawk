@@ -126,7 +126,7 @@ export function OverviewPage({ profile, native, radio, sdr, onNavigate, onOpenPr
       <Pane title="Other profiles" id="recent" bodyClass="" actions={native ? <span className="faint small">{(profiles ?? []).length} stored</span> : <Badge tone="amber">Browser storage</Badge>}>
         {!native ? <p className="pane-note">The browser preview keeps one demo profile in this browser. The desktop app stores every profile, revision and radio backup in its local database.</p> :
           profiles === null ? <p className="pane-note">Loading…</p> :
-          recent.length === 0 ? <p className="pane-note">No other profiles yet. Reading or importing a radio creates one.</p> :
+          recent.length === 0 ? <p className="pane-note">No other profiles yet. Make a channel list with New list in the Channel library, or read or import a radio.</p> :
           recent.map(p => <button type="button" className="list-row list-button" key={p.id} onClick={() => onOpenProfile(p.id)} title="Open this profile">
             <Radio size={16} className="faint" /><div className="grow"><div className="title">{p.name}</div><div className="sub">revision {p.headRevision} · {ago(p.updatedAt)}</div></div>
             <span className="faint small">Open</span>

@@ -52,8 +52,7 @@ export function SendToRadioDialog({ channels, radio, currentProfileId, onClose, 
       if (!parsed.ok) throw { code: 'INTEGRITY', message: 'That radio profile could not be loaded.' };
       let features: SendFeatures | null = null;
       if (t.binding.adapterId === 'chirp') {
-        const caps = await radio.capabilities(t.binding.model);
-        if (caps?.features) features = { memoryBounds: caps.features.memoryBounds, validModes: caps.features.validModes, validBands: caps.features.validBands, validNameLength: caps.features.validNameLength };
+        features = await radio.fitFeatures(t.binding.model);
       }
       if (live) setLoaded({ id: choice, profile: parsed.value, features });
     })().catch(e => live && setProblem(describeError(e)));

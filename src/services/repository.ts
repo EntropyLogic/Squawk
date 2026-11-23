@@ -30,6 +30,8 @@ export interface ProfileRepository {
   /** Native only: id of the profile being edited, and switching to another stored profile. */
   readonly activeProfileId: string;
   switchTo?(profileId: string): Promise<LoadResult>;
+  /** Native only: stores a new profile (a channel list) and switches to it. */
+  create?(profile: RadioProfile): Promise<LoadResult>;
   flush?(): Promise<void>;
 }
 
@@ -136,8 +138,20 @@ export class NativeSqliteRepository implements ProfileRepository {
     return { profile: parsed.value, source: 'stored' };
   }
 
+  /** Saves a brand-new profile (its id must not exist yet), then edits it. */
+  async create(profile: RadioProfile): Promise<LoadResult> {
+    const parsed = parseProfile(profile);
+    const issues = parsed.ok ? validateProfile(parsed.value).filter(i => i.level === 'error') : parsed.issues;
+    if (issues.length) throw { code: 'INVALID_PROFILE', message: issues[0].detail };
+    await this.chain.catch(() => undefined);
+    await this.invoke('profile_save', { profile, expectedHead: null });
+    return this.switchTo(profile.id);
+  }
+
   async load(): Promise<LoadResult> {
     const stored = await this.invoke<unknown>('profile_load', { id: this.profileId });
+    // The list opened last time is gone (or never existed): open the starter profile instead.
+    if ((stored === null || stored === undefined) && this.profileId !== DEMO_PROFILE.id) { this.profileId = DEMO_PROFILE.id; return this.load(); }
     if (stored !== null && stored !== undefined) {
       const parsed = parseProfile(stored);
       if (!parsed.ok) throw { code: 'INTEGRITY', message: 'The native store returned a profile that does not match the profile schema.' };
@@ -194,6 +208,8 @@ export class NativeSqliteRepository implements ProfileRepository {
   /** History is append-only, so "reset" saves the starter content as a NEW head revision. */
   async reset(current: RadioProfile): Promise<RadioProfile> {
     await this.chain.catch(() => undefined);
+    // The sample is the starter profile: reset that one, not whichever list is open.
+    if (this.profileId !== DEMO_PROFILE.id) current = (await this.switchTo(DEMO_PROFILE.id)).profile;
     const next = { ...starter(), revision: Math.max(current.revision, this.head ?? 0) + 1, updatedAt: new Date().toISOString() };
     const status = await this.save(next);
     if (status.state !== 'saved') throw status.state === 'error' ? status.error : { code: 'INVALID_PROFILE', message: 'starter profile failed validation' };
@@ -219,6 +235,7 @@ export async function tauriInvoke(): Promise<Invoke> {
   return (command, args) => invoke(command, args);
 }
 
-export async function createRepository(): Promise<ProfileRepository> {
-  return isNativeShell() ? new NativeSqliteRepository(await tauriInvoke()) : new BrowserDemoRepository();
+/** `preferredProfileId`: the list to reopen (falls back to the starter profile if it is gone). */
+export async function createRepository(preferredProfileId?: string | null): Promise<ProfileRepository> {
+  return isNativeShell() ? new NativeSqliteRepository(await tauriInvoke(), preferredProfileId || DEMO_PROFILE.id) : new BrowserDemoRepository();
 }

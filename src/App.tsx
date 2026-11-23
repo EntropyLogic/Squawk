@@ -11,7 +11,7 @@ import type { AgentPlan, Channel, RadioProfile } from './domain/types';
 import { validateProfile } from './domain/validation';
 import { exportProfile } from './services/storage';
 import { createRepository, isNativeShell, tauriInvoke, type ProfileRepository, type SaveStatus, type StorageInfo } from './services/repository';
-import { DmrClient, RadioClient } from './services/radio';
+import { DmrClient, RadioClient, type ModelInfo, type ProfileSummary } from './services/radio';
 import { DigitalPage } from './dmr/DigitalPage';
 import { AssistantPage } from './assistant/AssistantPage';
 import { AgentClient, type Suggestion, type UiContext } from './services/agent';
@@ -29,6 +29,9 @@ import { Badge, EmptyState, Button, Progress, useToasts } from './ui/kit';
 import { useTheme } from './ui/theme';
 import { LibraryPage } from './library/LibraryPage';
 import { SendToRadioDialog } from './library/SendToRadio';
+import { ListModelDialog, NewListDialog, useModelFeatures } from './library/NewListDialog';
+import { modelName } from './radio/ModelPicker';
+import { fitReport } from './domain/fit';
 import { OverviewPage } from './pages/OverviewPage';
 // Loaded on demand: it carries the 574-model CHIRP catalogue, which the rest of the app never needs.
 const CompatibilityPage = lazy(() => import('./pages/CompatibilityPage').then(m => ({ default: m.CompatibilityPage })));
@@ -79,6 +82,11 @@ export default function App() {
   const editorOpen = page === 'Radios' && radioEditor !== null && radioEditor === profile.id;
   /** Channels the user chose to send to a radio profile (the dialog is open while set). */
   const [sendChannels, setSendChannels] = useState<Channel[] | null>(null);
+  /** Channel lists (desktop app): every stored profile, the New list dialog, the radio-model dialog. */
+  const [lists, setLists] = useState<ProfileSummary[]>([]);
+  const [newList, setNewList] = useState(false);
+  const [choosingModel, setChoosingModel] = useState(false);
+  const [models, setModels] = useState<ModelInfo[] | null>(null);
 
   // ---- undo / redo (library edits) -----------------------------------------------------
   const past = useRef<RadioProfile[]>([]);
@@ -116,7 +124,7 @@ export default function App() {
     let live = true;
     (async () => {
       try {
-        const r = await createRepository();
+        const r = await createRepository(readLastList());
         if (isNativeShell()) { const invoke = await tauriInvoke(); setRadioClient(new RadioClient(invoke)); setDmrClient(new DmrClient(invoke)); setAgentClient(new AgentClient(invoke)); setSourcesClient(new SourcesClient(invoke)); setSdrClient(new SdrClient(invoke, await tauriListen())); }
         const loaded = await r.load();
         if (!live) return;
@@ -159,6 +167,7 @@ export default function App() {
       const r = await repo.switchTo(profileId);
       setProfile(r.profile); setPlan(null); setPage(target); resetHistory();
       if (!quiet) notify(`Editing “${r.profile.name}”. Changes stay in the local database until you preview and approve a write.`);
+      if (!profileId.startsWith('radio-')) rememberList(profileId);
       repo.listSnapshots().then(list => setBackupCount(list.length)).catch(() => undefined);
     } catch (error) { notify(`Could not open that profile: ${describeError(error)}`, 'error'); }
   }
@@ -196,7 +205,7 @@ export default function App() {
     if (!repo) return;
     try {
       const initial = await repo.reset(profile);
-      setProfile(initial); setPlan(null); resetHistory();
+      setProfile(initial); setPlan(null); resetHistory(); rememberList(initial.id);
       notify(native ? 'Starter sample saved as a new revision; earlier revisions are kept.' : 'Starter demo profile reset; existing demo snapshots preserved.', 'success');
     } catch (error) { notify(`Reset failed: ${describeError(error)}`, 'error'); }
   }
@@ -271,18 +280,60 @@ export default function App() {
     notify(`Signal lab set to ${s.label}. Press Start to listen; Squawk only receives.`, 'info');
   }, [notify]);
 
+  // ---- channel lists ----------------------------------------------------------------------
+  const refreshLists = useCallback(() => { radioClient?.profiles().then(setLists, () => undefined); }, [radioClient]);
+  useEffect(() => { if (page === 'Library') refreshLists(); }, [page, refreshLists, profile.id]);
+  // The radio model list (CHIRP), for choosing the radio a list is for: loaded once, when needed.
+  useEffect(() => { if (native && radioClient && models === null && (page === 'Library' || newList)) radioClient.models().then(setModels, () => setModels([])); }, [native, radioClient, models, page, newList]);
+  const listModel = profile.targetRadioModel && models?.some(m => m.id === profile.targetRadioModel) ? profile.targetRadioModel : '';
+  const { features: listFeatures, loading: listFeaturesLoading } = useModelFeatures(radioBound ? null : radioClient, listModel);
+  const listFit = useMemo(() => listFeatures ? fitReport(profile.channels, listFeatures) : null, [listFeatures, profile.channels]);
+  const modelLabel = (() => {
+    const id = profile.targetRadioModel;
+    if (!id || id === DEMO_PROFILE.targetRadioModel) return null;
+    const m = models?.find(x => x.id === id);
+    return m ? modelName(m) : id.replace(/^qdmr:/, '').replace(/_/g, ' ');
+  })();
+  async function createList(p: RadioProfile) {
+    if (!repo?.create) return;
+    await repo.flush?.();
+    const r = await repo.create(p);
+    libraryReturn.current = null;
+    setProfile(r.profile); setPlan(null); resetHistory(); setRadioEditor(null); setNewList(false); setPage('Library');
+    rememberList(r.profile.id); refreshLists();
+    notify(r.profile.channels.length ? `Created “${r.profile.name}” with ${r.profile.channels.length} receive-only channels. Trim it, add more, and send it to a radio when you have one.` : `Created “${r.profile.name}”. Add channels with Add channel or the assistant.`, 'success');
+  }
+  function renameList(name: string) {
+    editProfile({ ...profile, name, revision: profile.revision + 1, updatedAt: new Date().toISOString() }, `Renamed the list to “${name}”.`);
+    setLists(ls => ls.map(l => l.id === profile.id ? { ...l, name } : l));
+  }
+  function setListRadio(model: string) {
+    editProfile({ ...profile, targetRadioModel: model || null, revision: profile.revision + 1, updatedAt: new Date().toISOString() },
+      model ? `“${profile.name}” is now for the ${models?.find(m => m.id === model) ? modelName(models.find(m => m.id === model)!) : model}. Channels it can't hold are marked.` : `“${profile.name}” is no longer for a particular radio.`);
+  }
+  const listBar = native && repo?.create ? {
+    name: profile.name, currentId: profile.id, radioBound, modelLabel,
+    lists: lists.filter(l => !l.id.startsWith('radio-') || l.id === profile.id),
+    fit: radioBound ? null : listFit ?? (listModel && listFeaturesLoading ? 'loading' as const : modelLabel ? 'unknown' as const : null),
+    onSwitch: (id: string) => void openProfile(id, 'Library'), onNew: () => setNewList(true), onRename: renameList,
+    onChooseModel: !radioBound && models?.length ? () => setChoosingModel(true) : undefined,
+    onSendList: radioClient && profile.channels.length ? () => { void repo?.flush?.(); setSendChannels(profile.channels); } : undefined,
+  } : undefined;
+
   const libraryProps = {
     profile, onChange: editProfile, canUndo: past.current.length > 0, canRedo: future.current.length > 0, onUndo: undo, onRedo: redo,
     radioBound, onPreviewWrite: previewWrite, onSnapshot: createBackup, onExport: () => exportProfile(profile), onSetTransmit: setTxChannel,
     onOpenDigital: () => setPage('Digital'), notify, onSelectionChange: setSelectedChannels,
     onSendToRadio: native && radioClient ? (chs: Channel[]) => { void repo?.flush?.(); setSendChannels(chs); } : undefined,
     repeaterSearch: sourcesClient ? { client: sourcesClient, homeArea, downloading: directoryDownloading, onDirectoryReady: directoryReady } : undefined,
+    list: listBar,
   };
 
   // ---- shell: commands, status, context ------------------------------------------------------
   const commands: Command[] = [
     ...NAV.flatMap(g => g.items).map(i => ({ id: `go-${i.id}`, group: 'Go to', label: i.label, shortcut: `⌘${i.key}`, run: () => setPage(i.id) })),
     { id: 'go-settings', group: 'Go to', label: 'Settings', shortcut: '⌘,', run: () => setPage('Settings') },
+    ...(listBar ? [{ id: 'new-list', group: 'Profile', label: 'New channel list…', run: () => setNewList(true) }] : []),
     { id: 'snapshot', group: 'Profile', label: 'Save a snapshot of this profile', run: createBackup },
     { id: 'export', group: 'Profile', label: 'Export this profile as JSON', run: () => exportProfile(profile) },
     ...(radioBound ? [{ id: 'preview', group: 'Profile', label: 'Preview a write to the radio', run: previewWrite }] : []),
@@ -346,6 +397,9 @@ export default function App() {
         { name: 'Ollama', purpose: 'Local assistant model, reached on this computer only', state: native ? 'Shown on the parrot (⌘J)' : 'Desktop app only', tone: 'neutral' },
         { name: 'SoapySDR', purpose: 'SDR receivers, receive only, in a separate process', state: native ? (sdrBadge?.label ?? 'Idle') : 'Desktop app only', tone: 'neutral' },
       ]} />}
+    {newList && <NewListDialog radio={radioClient} sources={sourcesClient} models={models} homeArea={homeArea} onHomeArea={changeHomeArea} existingNames={lists.map(l => l.name)}
+      onCreate={createList} onClose={() => setNewList(false)} notify={notify} directoryDownloading={directoryDownloading} onDirectoryReady={directoryReady} />}
+    {choosingModel && models && <ListModelDialog models={models} value={listModel} onSave={setListRadio} onClose={() => setChoosingModel(false)} />}
     {sendChannels && radioClient && <SendToRadioDialog channels={sendChannels} radio={radioClient} currentProfileId={profile.id} notify={notify}
       onClose={() => setSendChannels(null)}
       onSent={(id, preview) => { setSendChannels(null); if (preview) { setRadioEditor(null); setPreviewRequest(id); setPage('Radios'); } }} />}
@@ -361,6 +415,10 @@ export default function App() {
 }
 
 const AREA_KEY = 'squawk.homeArea';
+/** The channel list open last time (lists only, never a radio's profile), reopened at start-up. */
+const LIST_KEY = 'squawk.lastList';
+const readLastList = () => { try { return localStorage.getItem(LIST_KEY); } catch { return null; } };
+const rememberList = (id: string) => { try { localStorage.setItem(LIST_KEY, id); } catch { /* convenience only */ } };
 const PAGE_LABEL: Record<Page, string> = { Overview: 'Overview', Radios: 'My radios', Library: 'Channel library', Digital: 'Digital studio', 'Signal Lab': 'Signal lab', Assistant: 'Assistant', Compatibility: 'Compatibility', Settings: 'Settings' };
 
 /** The full Assistant workspace, on the shared session. */

@@ -93,7 +93,12 @@ pub struct RevisionMeta { pub profile_id: String, pub revision: i64, pub sha256:
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct ProfileSummary { pub id: String, pub name: String, pub head_revision: i64, pub updated_at: String }
+pub struct ProfileSummary {
+    pub id: String, pub name: String, pub head_revision: i64, pub updated_at: String,
+    /// The radio model the profile is for (read from a radio, or chosen for a list).
+    pub target_radio_model: Option<String>,
+    pub channel_count: i64,
+}
 
 #[derive(Debug, Clone)]
 pub struct NewBackup<'a> {
@@ -330,8 +335,9 @@ impl Store {
     }
 
     pub fn list_profiles(&self) -> Result<Vec<ProfileSummary>, StoreError> {
-        let mut stmt = self.conn.prepare("SELECT id, name, head_revision, updated_at FROM profiles ORDER BY updated_at DESC")?;
-        let rows = stmt.query_map([], |r| Ok(ProfileSummary { id: r.get(0)?, name: r.get(1)?, head_revision: r.get(2)?, updated_at: r.get(3)? }))?;
+        let mut stmt = self.conn.prepare("SELECT p.id, p.name, p.head_revision, p.updated_at, p.target_radio_model, (SELECT COUNT(*) FROM channels c WHERE c.profile_id = p.id)
+             FROM profiles p ORDER BY p.updated_at DESC")?;
+        let rows = stmt.query_map([], |r| Ok(ProfileSummary { id: r.get(0)?, name: r.get(1)?, head_revision: r.get(2)?, updated_at: r.get(3)?, target_radio_model: r.get(4)?, channel_count: r.get(5)? }))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 

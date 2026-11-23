@@ -2,6 +2,14 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: channel lists without a radio (branch `ui-redesign`)
+
+- **Lists.** The Channel library now shows one channel list at a time, such as "Home" or "Road trip". A bar above it switches lists, renames the open one, and has **New list** and **Send list to a radio…**. Squawk reopens the list you used last.
+- **New list.** Give it a name and, optionally, the radio it is for (no radio needed). Tick **Start with essentials for my area** to fill it with your area's best NOAA weather channel and a backup, the calling frequencies for your bands, and the nearest repeaters from your lists. Everything is previewed and grouped into zones before it is created, and every channel is receive-only.
+- **Fits your radio?** For a list made for a radio, the bar shows "N of M memories" and how many channels won't fit, with a **Won't fit** filter and the reason in the inspector. The limits come from the model's CHIRP driver, and Send to radio uses the same checks.
+- **Reset to sample** now resets the starter profile, not whichever list is open.
+- Design: `docs/design/CHANNEL-LISTS.md`. Evidence: `docs/evidence/channel-lists/`.
+
 ## Unreleased: repeater finder and trip lists (branch `ui-redesign`)
 
 - **Free repeater directory.** On first start, Squawk downloads the free HearHam directory once: about 24,000 repeaters worldwide with locations, about 10 MB, no account or key.

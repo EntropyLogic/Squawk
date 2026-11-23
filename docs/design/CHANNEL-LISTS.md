@@ -1,0 +1,47 @@
+# Channel lists
+
+You can build channels before you have, or connect, a radio. The Channel library shows one **list** at a time. A list is a named profile not tied to a radio, such as "Home" or "Road trip", and it can optionally be made for a radio model. Radios keep their own profiles (read from the radio, on My radios). Channels move between the two only when you ask:
+- **Send to radio** copies channels from a list into a radio's profile;
+- **Open in library** shows a radio's channels in the library.
+
+## Using it
+
+- **The list bar**, above the library, holds:
+  - **List ▾** to switch lists;
+  - the list name (click to rename);
+  - the radio it is for, and how well the list fits it;
+  - **New list**;
+  - **Send list to a radio…**.
+- **New list** asks for:
+  - a name;
+  - optionally, the radio it is for (the CHIRP model list, no radio needed);
+  - **Start with essentials for my area**: the area (prefilled from Settings › Your area), the bands, and whether to include weather, calling frequencies and nearby repeaters (up to N per band).
+
+  It previews every channel, grouped into the zones it will create, before **Create**. Unticking essentials makes an empty list.
+- **Essentials** (`src/domain/essentials.ts`) come only from data Squawk already has:
+  - **Weather:** the NOAA transmitter that serves the area best, plus one receivable backup, from the core's NOAA table.
+  - **Calling:** the simplex calling frequencies for the chosen bands (`src/domain/reference.ts`, kept identical to the core's list by a test).
+  - **Repeaters:** the closest analog repeaters per band from the user's own repeater lists, via `repeaters_lookup`.
+
+  Every channel is receive-only. Zones are "Weather", "Calling" and one "<band> repeaters" zone per band.
+- **Radio fit** (`src/domain/fit.ts`, shared with Send to radio). With a radio chosen, the bar shows "N of M memories" and either "All fit" or "K won't fit". A **Won't fit** filter, a row mark and the inspector give the reason:
+  - a mode the radio lacks;
+  - outside its bands;
+  - no memory left.
+
+  The limits come from the model's CHIRP driver. DMR models and drivers that report no limits show "limits unknown".
+- **Start-up:** Squawk reopens the list you used last (`squawk.lastList`), falling back to the starter profile if that list is gone. Radio profiles are never reopened this way.
+
+## Rules kept
+
+- **Writing.** Lists are never written directly. Writing still needs a radio profile from a read or an image import, Send to radio, the write preview, typed approval and the allowlist.
+- **Storage.** New lists are saved by the existing `profile_save` (a new id `list-…`, with no expected head). The core validates them like any profile. `profiles_list` now also returns each profile's radio model and channel count.
+- **Reset.** "Reset to sample" resets the starter profile, not whichever list is open. It used to save the starter over the open profile's head.
+
+## Not built yet
+
+- Removing a list. Deletes are blocked in the store, so this needs a "hidden" flag and a migration.
+- Zones and reordering in the library.
+- CSV import.
+- Copying a list as a starting point.
+- Offering your lists right after a radio is read.

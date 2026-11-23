@@ -6,6 +6,7 @@
  */
 import type { RadioProfile } from '../domain/types';
 import type { Invoke } from './repository';
+import type { SendFeatures } from '../domain/fit';
 
 export interface ModelInfo { id: string; vendor: string; model: string; variant: string; cloneMode: boolean }
 export interface Features {
@@ -42,7 +43,7 @@ export interface WriteOutcome {
 }
 export const WRITE_STAGES: Record<string, string> = { checking: 'Checking the radio still matches your backup', writing: 'Writing', verifying: 'Reading back to verify' };
 export interface ConversionPreview { sourceModel: string; targetModel: string; findings: Finding[]; dropped: string[]; changed: string[]; added: string[]; candidateSize: number | null }
-export interface ProfileSummary { id: string; name: string; headRevision: number; updatedAt: string }
+export interface ProfileSummary { id: string; name: string; headRevision: number; updatedAt: string; targetRadioModel?: string | null; channelCount?: number }
 /** One entry of the core's tamper-evident audit log. */
 export interface AuditEntry { seq: number; at: string; actor: string; action: string; target: string | null; outcome: 'ok' | 'rejected' | 'error'; detail: unknown; entryHash: string }
 
@@ -67,6 +68,11 @@ export class RadioClient {
   status() { return this.invoke<ChirpStatus>('chirp_status'); }
   models() { return this.invoke<ModelInfo[]>('chirp_models'); }
   capabilities(model: string) { return this.invoke<Capabilities>('chirp_capabilities', { model }); }
+  /** A CHIRP model's limits for fitting channels (no radio needed), or null if the driver does not say. */
+  async fitFeatures(model: string): Promise<SendFeatures | null> {
+    const f = (await this.capabilities(model).catch(() => null))?.features;
+    return f ? { memoryBounds: f.memoryBounds, validModes: f.validModes, validBands: f.validBands, validNameLength: f.validNameLength } : null;
+  }
   /** A stored profile by id (null when missing). */
   loadProfile(id: string) { return this.invoke<unknown>('profile_load', { id }); }
   /** Saves a profile revision; the core re-parses and re-validates it and refuses a stale head. */

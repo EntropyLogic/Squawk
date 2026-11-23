@@ -13,13 +13,10 @@ import { WEATHER, weatherAt, weatherChannel, weatherMatches, type WeatherChannel
 import { BANDS, type Lookup, type LookupHit, type SourcesClient, type WeatherPick } from '../services/sources';
 import { DirectoryOffer } from '../assistant/RepeaterDirectory';
 import { Badge, Button, Callout, Dialog, Freq, Input, SearchInput, Select } from '../ui/kit';
+import { KM_PER_MI, MILES, UNIT, distance } from '../ui/units';
 
-const MILES = typeof navigator !== 'undefined' && /^en-(US|LR|MM)\b/i.test(navigator.language);
-const KM_PER_MI = 1.609344;
-const UNIT = MILES ? 'mi' : 'km';
 /** Search distances, in the unit shown. */
 const RADII = MILES ? [10, 25, 50] : [15, 40, 80];
-const distance = (km: number) => MILES ? `${(km / KM_PER_MI).toFixed(km < 16 ? 1 : 0)} mi` : `${km.toFixed(km < 10 ? 1 : 0)} km`;
 const LIMIT = 60;
 const mkId = () => `rpt-${Math.random().toString(36).slice(2, 10)}`;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
