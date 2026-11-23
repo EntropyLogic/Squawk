@@ -4,7 +4,7 @@
  * undo/redo live in the app). Transmit frequencies are never inferred: a channel transmits
  * only when the operator sets a TX frequency in the dialog, and that is flagged for review.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { ArrowRight, Check, ChevronDown, CircleSlash, Copy, Radio as RadioIcon, Database, Download, FileJson, FileSpreadsheet, Filter, HardDriveDownload, Layers, PanelRightClose, PanelRightOpen, Plus, Redo2, Save, ShieldCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { Channel, Mode, RadioProfile, Squelch, ValidationIssue } from '../domain/types';
@@ -15,7 +15,7 @@ import { Badge, Button, Callout, Checkbox, Dialog, EmptyState, Field, Freq, Icon
 import type { MenuItem } from '../ui/kit';
 import { AddChannelDialog, type RepeaterSearch } from './AddChannelDialog';
 import { ListBar, type ListBarProps } from './ListBar';
-import { isChannelDrag, readChannelDrag, startChannelDrag } from './ListPanel';
+import { isChannelDrag, readChannelDrag, startChannelDrag } from './channelDrag';
 import { removeChannels } from '../domain/listCopy';
 import { isAmateur, simplexTx, withReceive } from '../domain/bands';
 import { amateurTxDefault } from '../services/prefs';
@@ -70,12 +70,14 @@ export interface LibraryProps {
   /** Repeater search in the add-channel dialog (desktop app only; without it, Add makes a blank channel). */
   repeaterSearch?: RepeaterSearch;
   /** The list bar (which list, rename, radio and fit, New list); desktop app only. */
-  list?: Omit<ListBarProps, 'onShowWontFit'>;
-  /** A second list shown beside this one (in place of the inspector). */
-  beside?: ReactNode;
-  /** Where "Copy to …" sends selected channels (the list beside). */
+  listBar?: Omit<ListBarProps, 'onShowWontFit'>;
+  /** 'beside': the second list in a side-by-side view (no snapshot, no ⌘I; the main list owns the shortcuts). */
+  side?: 'main' | 'beside';
+  /** Start with the inspector closed (both lists do, side by side). */
+  inspectorClosed?: boolean;
+  /** Where "Copy to …" sends selected channels (the other list). */
   copyTarget?: { name: string; onCopy: (channels: Channel[]) => void };
-  /** Channels dragged here from the list beside. */
+  /** Channels dragged here from the other list. */
   onDropChannels?: (channels: Channel[]) => void;
 }
 
@@ -93,19 +95,18 @@ export function LibraryPage(p: LibraryProps) {
   const [adding, setAdding] = useState(false);
   const openToolMenu = (e: ReactMouseEvent<HTMLButtonElement>, kind: 'group' | 'export') => { const r = e.currentTarget.getBoundingClientRect(); setToolMenu({ x: r.left, y: r.bottom + 4, kind }); };
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
-  const [inspector, setInspector] = useState(!p.embedded);
+  const [inspector, setInspector] = useState(!p.embedded && !p.inspectorClosed);
   const [inspectorW, setInspectorW] = usePaneWidth('squawk.inspector.w', 320, 260, 560);
-  const [besideW, setBesideW] = usePaneWidth('squawk.beside.w', 520, 340, 900);
   const [dropping, setDropping] = useState(false);
   // ⌘I shows or hides the inspector (the library is the only page with one).
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'i') { e.preventDefault(); setInspector(v => !v); } };
+    const onKey = (e: KeyboardEvent) => { if (p.side !== 'beside' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'i') { e.preventDefault(); setInspector(v => !v); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   const tableRef = useRef<HTMLDivElement>(null);
 
-  const fit: FitReport | null = p.list && typeof p.list.fit === 'object' ? p.list.fit : null;
+  const fit: FitReport | null = p.listBar && typeof p.listBar.fit === 'object' ? p.listBar.fit : null;
   const wontFit = fit?.problems.size ?? 0;
   useEffect(() => { if (txFilter === 'fit' && !wontFit) setTxFilter('all'); }, [txFilter, wontFit]);
   // "Transmit needs review" is not an issue here: transmit channels are the default for amateur
@@ -240,7 +241,7 @@ export function LibraryPage(p: LibraryProps) {
   const allVisibleSelected = visible.length > 0 && visible.every(c => selected.has(c.id));
 
   return <div className={cx('work-fill library', p.embedded && 'embedded')}>
-    {p.list && !p.embedded && <ListBar {...p.list} onShowWontFit={() => setTxFilter('fit')} />}
+    {p.listBar && !p.embedded && <ListBar {...p.listBar} onShowWontFit={() => setTxFilter('fit')} />}
     <div className="page-toolbar library-toolbar">
       <div className="lib-search"><SearchInput size="sm" placeholder="Filter by name, frequency or slot" value={q} onChange={e => setQ(e.target.value)} aria-label="Filter channels" /></div>
       <Segmented label="Transmit filter" value={txFilter} onChange={setTxFilter} options={[{ id: 'all', label: 'All' }, { id: 'tx', label: 'Transmit' }, { id: 'rx', label: 'RX only' }, { id: 'issues', label: `Issues${issueCount ? ` ${issueCount}` : ''}` },
@@ -253,10 +254,10 @@ export function LibraryPage(p: LibraryProps) {
       <IconButton label="Redo (⇧⌘Z)" icon={<Redo2 size={16} />} disabled={!p.canRedo} onClick={p.onRedo} />
       <span className="spacer" />
       {!p.embedded && <IconButton label="Export the channel list" icon={<Download size={16} />} onClick={e => openToolMenu(e, 'export')} aria-haspopup="menu" />}
-      {!p.embedded && <IconButton label="Save a snapshot (a frozen revision you can return to)" icon={<Save size={16} />} onClick={p.onSnapshot} />}
-      <Button size="sm" icon={<Plus size={14} />} onClick={startAdd} title={p.repeaterSearch ? 'Find a repeater in your lists, or add a blank channel' : 'Adds a channel at 146.520 MHz to edit in the inspector'}><span className="hide-narrow">Add channel</span></Button>
+      {!p.embedded && p.side !== 'beside' && <IconButton label="Save a snapshot (a frozen revision you can return to)" icon={<Save size={16} />} onClick={p.onSnapshot} />}
+      <Button size="sm" icon={<Plus size={14} />} onClick={startAdd} aria-label="Add channel" title={p.repeaterSearch ? 'Find a repeater in your lists, or add a blank channel' : 'Adds a channel at 146.520 MHz to edit in the inspector'}><span className="hide-narrow">Add channel</span></Button>
       {p.radioBound && !p.embedded && <Button size="sm" variant="primary" icon={<ShieldCheck size={14} />} onClick={p.onPreviewWrite} title="Review every change before anything is written to the radio">Preview write…</Button>}
-      {!p.beside && <IconButton label={inspector ? 'Hide inspector (⌘I)' : 'Show inspector (⌘I)'} icon={inspector ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />} pressed={inspector} onClick={() => setInspector(i => !i)} />}
+      {<IconButton label={inspector ? `Hide inspector${p.side === 'beside' ? '' : ' (⌘I)'}` : `Show inspector${p.side === 'beside' ? '' : ' (⌘I)'}`} icon={inspector ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />} pressed={inspector} onClick={() => setInspector(i => !i)} />}
     </div>
 
     {selCount > 0 && <div className="bulk-bar" role="toolbar" aria-label="Bulk edit">
@@ -325,12 +326,10 @@ export function LibraryPage(p: LibraryProps) {
         </div>}
       </div>
 
-      {p.beside && <Resizer pane="after" value={besideW} onChange={setBesideW} min={340} max={900} initial={520} label="Resize the list beside" />}
-      {p.beside && <div className="list-panel-wrap" style={{ width: besideW }}>{p.beside}</div>}
-      {inspector && !p.beside && <Resizer pane="after" value={inspectorW} onChange={setInspectorW} min={260} max={560} initial={320} label="Resize the inspector" />}
-      {inspector && !p.beside && <aside className="inspector library-inspector" aria-label="Channel inspector" style={{ width: inspectorW }}>
+      {inspector && <Resizer pane="after" value={inspectorW} onChange={setInspectorW} min={260} max={560} initial={320} label="Resize the inspector" />}
+      {inspector && <aside className="inspector library-inspector" aria-label="Channel inspector" style={{ width: inspectorW }}>
         {selCount > 1 ? <MultiInspector channels={profile.channels.filter(c => selected.has(c.id))} onMakeRx={() => patchMany(selected, c => ({ ...c, txMHz: null }), `Made ${selCount} channels receive-only.`)} onClear={() => setSelected(new Set())} /> :
-         focused ? <ChannelInspector key={focused.id} c={focused} issues={[...(issuesById.get(focused.id) ?? []), ...(fit?.problems.has(focused.id) ? [{ code: 'fit', level: 'warning' as const, detail: `Won’t fit on ${p.list?.modelLabel ?? 'this radio'}: ${fit.problems.get(focused.id)}.` }] : [])]} zone={zoneOf.get(focused.id)} patch={ch => patch(focused.id, ch)}
+         focused ? <ChannelInspector key={focused.id} c={focused} issues={[...(issuesById.get(focused.id) ?? []), ...(fit?.problems.has(focused.id) ? [{ code: 'fit', level: 'warning' as const, detail: `Won’t fit on ${p.listBar?.modelLabel ?? 'this radio'}: ${fit.problems.get(focused.id)}.` }] : [])]} zone={zoneOf.get(focused.id)} patch={ch => patch(focused.id, ch)}
            onSetTransmit={() => p.onSetTransmit(focused)} onOpenDigital={p.onOpenDigital} onDuplicate={() => duplicate(focused.id)} onDelete={() => setConfirmDelete([focused.id])} /> :
          <EmptyState icon={<Database size={20} />} title="No channel selected">Select a row to see and edit every field.</EmptyState>}
         <div className="dock-space" aria-hidden="true" />

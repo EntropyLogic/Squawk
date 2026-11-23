@@ -292,21 +292,30 @@ const scenes = {
     await p.locator('#new-list-name').fill('Home'); await p.getByLabel('Your area (town, state)').fill('Springfield, IL'); await p.waitForTimeout(1400);
     await p.getByRole('button', { name: /^Create list/ }).click(); await p.waitForTimeout(1200);
     // Copy two main channels across with the bulk button, and drag one more.
-    await p.getByRole('checkbox', { name: 'Select UHF Calling (RX)' }).click(); await p.getByRole('checkbox', { name: 'Select DMR Example (RX)' }).click(); await p.waitForTimeout(200);
-    await p.getByRole('toolbar', { name: 'Bulk edit' }).getByRole('button', { name: /^Copy to/ }).click(); await p.waitForTimeout(800);
+    const main = p.locator('.library-split > .library');
+    await main.getByRole('checkbox', { name: 'Select UHF Calling (RX)' }).click(); await main.getByRole('checkbox', { name: 'Select DMR Example (RX)' }).click(); await p.waitForTimeout(200);
+    await main.getByRole('toolbar', { name: 'Bulk edit' }).getByRole('button', { name: /^Copy to/ }).click(); await p.waitForTimeout(800);
     await p.evaluate(() => {
       // HTML5 drag and drop with a real DataTransfer: dragstart on the row, dragover and drop on the panel.
-      const row = [...document.querySelectorAll('.library-grid tbody tr')].find(r => r.querySelector('input.cell-input')?.value === 'Weather RX');
-      const panel = document.querySelector('.list-panel'); const dt = new DataTransfer();
+      const row = [...document.querySelectorAll('.library-split > .library .library-grid tbody tr')].find(r => r.querySelector('input.cell-input')?.value === 'Weather RX');
+      const panel = document.querySelector('.library-split-side .library-grid'); const dt = new DataTransfer();
       row.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
       panel.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
       panel.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
     }); await p.waitForTimeout(800);
-    console.log('native-list-beside-copied', JSON.stringify(await p.evaluate(() => ({ panel: document.querySelector('.list-panel-sub')?.textContent, rows: [...document.querySelectorAll('.list-panel-row .list-panel-name')].map(e => e.textContent), main: document.querySelectorAll('.library-grid tbody tr').length })))); },
+    console.log('native-list-beside-copied', JSON.stringify(await p.evaluate(() => ({ beside: [...document.querySelectorAll('.library-split-side .library-grid tbody tr')].map(r => `${r.querySelector('input.cell-input')?.value} | ${r.children[4]?.textContent}`), main: document.querySelectorAll('.library-split > .library .library-grid tbody tr').length, headers: [...document.querySelectorAll('.library-split-side .library-grid thead th')].map(t => t.textContent).filter(Boolean) })))); },
   'native-list-beside-main': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'New list', exact: true }).click(); await p.waitForTimeout(400);
     await p.locator('#new-list-name').fill('Home'); await p.getByRole('checkbox', { name: /Start with essentials/ }).click(); await p.getByRole('button', { name: 'Create empty list' }).click(); await p.waitForTimeout(1000);
     await p.getByRole('button', { name: 'Make main', exact: true }).click(); await p.waitForTimeout(1200);
-    console.log('native-list-beside-main', JSON.stringify(await p.evaluate(() => ({ main: document.querySelector('.list-name')?.textContent, beside: document.querySelector('.list-panel-title')?.textContent })))); },
+    console.log('native-list-beside-main', JSON.stringify(await p.evaluate(() => ({ main: document.querySelector('.library-split > .library .list-name')?.textContent, beside: document.querySelector('.library-split-side .list-name')?.textContent })))); },
+  'native-list-beside-edit': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'New list', exact: true }).click(); await p.waitForTimeout(400);
+    await p.locator('#new-list-name').fill('Home'); await p.getByRole('checkbox', { name: /Start with essentials/ }).click(); await p.getByRole('button', { name: 'Create empty list' }).click(); await p.waitForTimeout(1000);
+    const side = p.locator('.library-split-side');
+    await side.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(500); await p.getByRole('button', { name: 'Blank channel' }).click(); await p.waitForTimeout(300);
+    await side.locator('input.cell-input').first().fill('Simplex 52'); await p.waitForTimeout(900);
+    await side.getByRole('button', { name: /Undo/ }).click(); await p.waitForTimeout(900);
+    console.log('native-list-beside-edit', JSON.stringify(await p.evaluate(() => ({ name: document.querySelector('.library-split-side input.cell-input')?.value, saved: (() => { const id = localStorage.getItem('squawk.beside.last'); return id; })(), rows: document.querySelectorAll('.library-split-side .library-grid tbody tr').length }))));
+    console.log('native-list-beside-saved', JSON.stringify(await p.evaluate(() => window.__lastSaved))); },
   // Library: Add channel opens the repeater search (starts near Your area).
   'native-add-channel-near': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700); },
   'native-add-channel-added': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700);

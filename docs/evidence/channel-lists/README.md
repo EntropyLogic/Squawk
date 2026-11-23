@@ -6,8 +6,9 @@ Rendered on 2026-11-23 with `docs/evidence/ui-polish/ui-shots.mjs` (IPC mocked).
 | --- | --- |
 | `native-list-new.png` | New list with essentials for the area: weather (best + backup), calling frequencies and nearby repeaters, previewed by zone. |
 | `native-list-new-model.png` | The same with a radio chosen (Baofeng UV-5R): its limits are shown, and bands it cannot receive (1.25 m, 6 m) are disabled. |
-| `native-list-beside.png` | **Create** opens the new list "Home" beside the main list: "for Baofeng UV-5R · 10 of 128 memories · all fit", with 10 receive-only channels. |
+| `native-list-beside.png` | **Create** opens the new list "Home" beside the main list, as a second full Channel library grid with the same columns: "for Baofeng UV-5R · 10 of 128 memories · all fit", with 10 receive-only channels. |
 | `native-list-beside-copied.png` | Copying across: two channels selected in the main list and **Copy to “Home”** (one was already there, so it was skipped), then a row dragged across. |
+| `native-list-beside-edit.png` | Editing in the list beside: Add channel › Blank channel (simplex, with its own inspector), rename, then Undo. Its selection bar copies to the main list. |
 | `native-list-beside-main.png` | **Make main** swaps them: "Home" in the main grid, the starter list beside it. |
 | `native-list-switcher.png` | List ▾ switches between lists (radio profiles are not listed); an empty list made with essentials off. |
 | `native-list-wontfit.png` | The starter list set to a UV-5R: "1 won't fit" and the Won't fit filter. The inspector says why ("this radio has no DMR mode"). |

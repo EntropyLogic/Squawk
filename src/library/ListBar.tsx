@@ -4,10 +4,10 @@
  */
 import { useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
-import { Check, ChevronDown, Columns2, ListPlus, Pencil, Radio as RadioIcon, Send } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronDown, Columns2, ListPlus, Pencil, Radio as RadioIcon, Send, X } from 'lucide-react';
 import type { ProfileSummary } from '../services/radio';
 import type { FitReport } from '../domain/fit';
-import { Badge, Button, Input, Menu, type MenuItem } from '../ui/kit';
+import { Badge, Button, IconButton, Input, Menu, type MenuItem } from '../ui/kit';
 
 export interface ListBarProps {
   name: string;
@@ -21,13 +21,17 @@ export interface ListBarProps {
   /** Fit against that radio: a report, 'loading', or 'unknown' (no limits known). */
   fit: FitReport | 'loading' | 'unknown' | null;
   onSwitch: (id: string) => void;
-  onNew: () => void;
+  /** New list (the main list's bar only). */
+  onNew?: () => void;
   onRename: (name: string) => void;
   /** Choose the radio model (lists only). */
   onChooseModel?: () => void;
   onSendList?: () => void;
   /** Show another list beside this one (absent while one is shown). */
   onSideBySide?: () => void;
+  /** The list beside: swap it into the main grid, or close it. */
+  onMakeMain?: () => void;
+  onClose?: () => void;
   onShowWontFit: () => void;
 }
 
@@ -42,8 +46,7 @@ export function ListBar(p: ListBarProps) {
   };
   const items: MenuItem[] = [
     ...p.lists.map(l => ({ label: `${l.name} · ${l.channelCount ?? 0} channel${l.channelCount === 1 ? '' : 's'}`, icon: l.id === p.currentId ? <Check size={14} /> : <span style={{ width: 14 }} />, onSelect: () => { if (l.id !== p.currentId) p.onSwitch(l.id); } })),
-    'separator',
-    { label: 'New list…', icon: <ListPlus size={14} />, onSelect: p.onNew },
+    ...(p.onNew ? ['separator' as const, { label: 'New list…', icon: <ListPlus size={14} />, onSelect: p.onNew }] : []),
   ];
   const fit = typeof p.fit === 'object' && p.fit ? p.fit : null;
   const wontFit = fit?.problems.size ?? 0;
@@ -67,8 +70,10 @@ export function ListBar(p: ListBarProps) {
     </span>
     <span className="spacer" />
     {p.onSideBySide && <Button size="sm" variant="ghost" icon={<Columns2 size={14} />} onClick={p.onSideBySide} title="Show another list beside this one, to copy channels between them">Side by side</Button>}
-    <Button size="sm" variant="ghost" icon={<ListPlus size={14} />} onClick={p.onNew}>New list</Button>
-    {p.onSendList && !p.radioBound && <Button size="sm" variant="ghost" icon={<Send size={14} />} onClick={p.onSendList} title="Copy this list's channels into one of your radios, ready for the write preview">Send list to a radio…</Button>}
+    {p.onNew && <Button size="sm" variant="ghost" icon={<ListPlus size={14} />} onClick={p.onNew}>New list</Button>}
+    {p.onSendList && !p.radioBound && <Button size="sm" variant="ghost" icon={<Send size={14} />} onClick={p.onSendList} title="Copy this list's channels into one of your radios, ready for the write preview">Send to a radio…</Button>}
+    {p.onMakeMain && <Button size="sm" variant="ghost" icon={<ArrowLeftRight size={14} />} onClick={p.onMakeMain} title="Swap the two lists">Make main</Button>}
+    {p.onClose && <IconButton label="Close the list beside" icon={<X size={16} />} onClick={p.onClose} />}
     {menu && <Menu label="Channel lists" at={menu} items={items} onClose={() => setMenu(null)} />}
   </div>;
 }

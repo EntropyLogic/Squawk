@@ -32,11 +32,10 @@ You can build channels before you have, or connect, a radio. The Channel library
   - no memory left.
 
   The limits come from the model's CHIRP driver. DMR models and drivers that report no limits show "limits unknown".
-- **Side by side.** **Create** opens the new list *beside* the main list, in place of the inspector; the main list stays as it was. **Side by side** in the list bar opens your most recent other list there.
+- **Side by side.** **Create** opens the new list *beside* the main list, and **Side by side** in the list bar opens your most recent other list there. Both halves are the same Channel library page, with the same columns, inline editing, inspector, filters, grouping, Add channel, bulk actions, export, and undo and redo. The right-hand list has its own list bar, with **Make main** and **Close**. Its edits are kept in its own history (`src/library/useSideList.ts`) and saved 400 ms after the last change. Shortcuts (⌘Z, ⌘I) and snapshots belong to the main list.
   - **Copying:** select rows and use **Copy to “…”** (bulk bar or right-click), or drag rows between the two, in either direction.
   - **Copies:** a copy gets a new id and keeps the channel's own settings. Memory slots and links to contacts, group lists and radio IDs in the other list are dropped (`src/domain/listCopy.ts`). A transmit frequency is kept only if the user set one, and channels already in the target are skipped.
-  - **The panel:** it has its own radio fit, **Add channel** (the same search), **Remove**, a switcher, **Make main** (swaps the two) and close.
-  - **Saving:** edits to the list beside are saved straight away as revisions, one at a time, with the expected head. If another change got there first, the panel reloads.
+  - **Saving:** each save of the list beside uses the expected head. A draft with validation errors is kept on screen and not saved, like the main list.
 - **Start-up:** Squawk reopens the list you used last (`squawk.lastList`), falling back to the starter profile if that list is gone. Radio profiles are never reopened this way.
 
 ## Rules kept
