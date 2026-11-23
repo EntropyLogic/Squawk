@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
-import { Check, ChevronDown, Copy, Database, Download, FileJson, FileSpreadsheet, Filter, HardDriveDownload, Layers, PanelRightClose, PanelRightOpen, Plus, Redo2, Save, ShieldCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { Check, ChevronDown, Copy, Radio as RadioIcon, Database, Download, FileJson, FileSpreadsheet, Filter, HardDriveDownload, Layers, PanelRightClose, PanelRightOpen, Plus, Redo2, Save, ShieldCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { Channel, Mode, RadioProfile, Squelch, ValidationIssue } from '../domain/types';
 import { MODES } from '../domain/types';
 import { CTCSS_TONES, describeSquelch } from '../domain/standards';
@@ -55,6 +55,8 @@ export interface LibraryProps {
   onNavigate?: (page: 'Radios' | 'Assistant') => void;
   /** Reports the selected (or focused) channel ids, for the assistant's context. */
   onSelectionChange?: (ids: string[]) => void;
+  /** Adds copies of these channels to one of the user's radio profiles (desktop app only). */
+  onSendToRadio?: (channels: Channel[]) => void;
   /** Shown inside another page (the My radios channel editor): inspector starts closed, fewer toolbar items. */
   embedded?: boolean;
   notify: (m: string) => void;
@@ -177,6 +179,8 @@ export function LibraryPage(p: LibraryProps) {
     return [
       { label: 'Edit in inspector', onSelect: () => { setFocus(id); setInspector(true); } },
       { label: c.txMHz === null ? 'Set transmit frequency…' : 'Make receive-only', onSelect: () => c.txMHz === null ? p.onSetTransmit(c) : patch(id, { txMHz: null }) },
+      { label: ids.length > 1 ? `Send ${ids.length} channels to a radio…` : 'Send to a radio…', icon: <RadioIcon size={14} />, disabled: !p.onSendToRadio,
+        onSelect: () => p.onSendToRadio?.(profile.channels.filter(x => ids.includes(x.id))) },
       { label: 'Duplicate', icon: <Copy size={14} />, onSelect: () => duplicate(id) },
       { label: 'Copy receive frequency', onSelect: () => { void navigator.clipboard?.writeText(c.rxMHz.toFixed(5)); p.notify(`Copied ${c.rxMHz.toFixed(5)} MHz.`); } },
       'separator',
@@ -225,6 +229,8 @@ export function LibraryPage(p: LibraryProps) {
       <Select size="sm" value="" aria-label="Set receive tone for selected" style={{ width: 140 }} onChange={e => { const v = e.target.value; if (!v) return; patchMany(selected, c => { const n = { ...c }; if (v === 'none') delete n.rxSquelch; else n.rxSquelch = { type: 'ctcss', hz: Number(v) }; return n; }, `Updated the receive tone on ${selCount} channels.`); }}>
         <option value="">Set RX tone…</option><option value="none">No tone</option>{CTCSS_TONES.map(t => <option key={t} value={String(t)}>{t.toFixed(1)} Hz</option>)}</Select>
       <Button size="sm" variant="ghost" onClick={() => patchMany(selected, c => ({ ...c, scanSkip: true }), `Skipping ${selCount} channels when scanning.`)}>Skip in scan</Button>
+      <Button size="sm" variant="ghost" icon={<RadioIcon size={14} />} disabled={!p.onSendToRadio} title={p.onSendToRadio ? 'Add copies to one of your radio profiles, ready for the write preview' : 'Sending to a radio needs the desktop app'}
+        onClick={() => p.onSendToRadio?.(profile.channels.filter(c => selected.has(c.id)))}>Send to radio…</Button>
       <Button size="sm" variant="ghost" icon={<Trash2 size={14} />} onClick={() => setConfirmDelete([...selected])}>Delete…</Button>
       <span className="spacer" />
       <IconButton label="Clear selection (Esc)" icon={<X size={15} />} onClick={() => setSelected(new Set())} />

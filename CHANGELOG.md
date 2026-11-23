@@ -2,6 +2,20 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: send library channels to a radio (branch `ui-redesign`)
+
+- In the Channel library, right-click a channel (or a selection) and choose **Send to a radio…**, or use **Send to radio…** in the bar that appears when channels are selected.
+- A dialog lists your radio profiles. For the chosen radio, it shows where each channel would go (the lowest free memory in the radio's range) or why it is skipped:
+  - a mode the radio lacks;
+  - a frequency outside its bands;
+  - no free memory;
+  - already on the radio.
+
+  It also notes names the radio will shorten and transmit frequencies that the write preview will flag.
+- **Add** saves copies into that radio profile as a new revision. Copies get their own ids, keep only the settings you set (never an added transmit frequency), and drop links to contacts in the other profile. **Open the write preview next** goes straight to My radios › Write review for that radio.
+- Nothing is sent to a radio: writing still needs the preview, your typed approval and an allowlisted model.
+- The planning rules live in `src/domain/sendToRadio.ts`, with 5 tests (slots, skips, full radio, transmit and links, name length).
+
 ## Unreleased: edit a radio's channels on My radios (branch `ui-redesign`)
 
 - Clicking a radio profile on My radios (or its **Edit channels** button) opens its channels in a panel on the same page, over the results area; the rail stays visible.

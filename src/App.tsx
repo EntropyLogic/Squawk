@@ -27,6 +27,7 @@ import { Shell, NAV, type Command, type Page, type StatusItem } from './shell/Sh
 import { Badge, EmptyState, Button, Progress, useToasts } from './ui/kit';
 import { useTheme } from './ui/theme';
 import { LibraryPage } from './library/LibraryPage';
+import { SendToRadioDialog } from './library/SendToRadio';
 import { OverviewPage } from './pages/OverviewPage';
 // Loaded on demand: it carries the 574-model CHIRP catalogue, which the rest of the app never needs.
 const CompatibilityPage = lazy(() => import('./pages/CompatibilityPage').then(m => ({ default: m.CompatibilityPage })));
@@ -71,6 +72,8 @@ export default function App() {
   /** The radio profile whose channels are open in the editor panel on My radios. */
   const [radioEditor, setRadioEditor] = useState<string | null>(null);
   const editorOpen = page === 'Radios' && radioEditor !== null && radioEditor === profile.id;
+  /** Channels the user chose to send to a radio profile (the dialog is open while set). */
+  const [sendChannels, setSendChannels] = useState<Channel[] | null>(null);
 
   // ---- undo / redo (library edits) -----------------------------------------------------
   const past = useRef<RadioProfile[]>([]);
@@ -235,6 +238,7 @@ export default function App() {
     profile, onChange: editProfile, canUndo: past.current.length > 0, canRedo: future.current.length > 0, onUndo: undo, onRedo: redo,
     radioBound, onPreviewWrite: previewWrite, onSnapshot: createBackup, onExport: () => exportProfile(profile), onSetTransmit: setTxChannel,
     onOpenDigital: () => setPage('Digital'), notify, onSelectionChange: setSelectedChannels,
+    onSendToRadio: native && radioClient ? (chs: Channel[]) => { void repo?.flush?.(); setSendChannels(chs); } : undefined,
   };
 
   // ---- shell: commands, status, context ------------------------------------------------------
@@ -303,6 +307,9 @@ export default function App() {
         { name: 'Ollama', purpose: 'Local assistant model, reached on this computer only', state: native ? 'Shown on the parrot (⌘J)' : 'Desktop app only', tone: 'neutral' },
         { name: 'SoapySDR', purpose: 'SDR receivers, receive only, in a separate process', state: native ? (sdrBadge?.label ?? 'Idle') : 'Desktop app only', tone: 'neutral' },
       ]} />}
+    {sendChannels && radioClient && <SendToRadioDialog channels={sendChannels} radio={radioClient} currentProfileId={profile.id} notify={notify}
+      onClose={() => setSendChannels(null)}
+      onSent={(id, preview) => { setSendChannels(null); if (preview) { setRadioEditor(null); setPreviewRequest(id); setPage('Radios'); } }} />}
     {txChannel && <TxDialog channel={txChannel} onCancel={() => setTxChannel(null)} onApply={f => {
       editProfile({ ...profile, channels: profile.channels.map(c => c.id === txChannel.id ? { ...c, txMHz: f } : c), revision: profile.revision + 1, updatedAt: new Date().toISOString() },
         'Transmit frequency set by you. It is flagged for review and reaches a radio only through a write plan you approve.');

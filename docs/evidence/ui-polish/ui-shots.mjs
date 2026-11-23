@@ -40,7 +40,7 @@ async function open(native) {
         case 'native_status': return { app: 'Squawk', version: '0.1.0', storage: 'sqlite', hardwareWritesEnabled: true, driverBackendsConnected: true, message: 'mock IPC (evidence render)' };
         case 'storage_status': return { backend: 'sqlite', schemaVersion: 5, profiles: Object.keys(profiles).length, revisions: 3, backups: data.backups.length, audit: { entries: data.audit.length, intact: true } };
         case 'profile_load': return profiles[a.id] ?? null;
-        case 'profile_save': profiles[a.profile.id] = a.profile; window.__lastSaved = a.profile.id; return { profileId: a.profile.id, headRevision: a.profile.revision, created: false };
+        case 'profile_save': profiles[a.profile.id] = a.profile; window.__lastSaved = a.profile.id; window.__lastSavedName = a.profile.channels?.[1]?.name; return { profileId: a.profile.id, headRevision: a.profile.revision, created: false };
         case 'profile_snapshot': return { profileId: a.id, revision: profiles[a.id]?.revision ?? 1, sha256: 'a'.repeat(64), actor: 'user', createdAt: '2026-11-22T10:00:00Z' };
         case 'profile_revisions': return [];
         case 'profiles_list': return Object.values(profiles).map(p => ({ id: p.id, name: p.name, headRevision: p.revision, updatedAt: p.updatedAt }));
@@ -50,7 +50,9 @@ async function open(native) {
         case 'device_binding_get': return bindings[a.profileId] ?? null;
         case 'chirp_status': return data.chirpStatus;
         case 'chirp_models': return data.chirpModels;
-        case 'chirp_capabilities': return null;
+        // Mock: standard UV-5R limits (memories 0–127, FM/NFM, 136–174 and 400–520 MHz, 7-character names).
+        case 'chirp_capabilities': return { model: a.model, read: 'experimental', decode: 'experimental', encode: 'experimental', write: 'disabled', firmware: 'disabled', transmit: 'disabled', notes: null,
+          features: { memoryBounds: [0, 127], validModes: ['FM', 'NFM'], validTmodes: ['', 'Tone', 'TSQL', 'DTCS'], validDuplexes: ['', '+', '-', 'split', 'off'], validCrossModes: [], validNameLength: 7, validCharacters: '', validBands: [[136000000, 174000000], [400000000, 520000000]], validSkips: ['', 'S'], hasSettings: true, rxOnlyRepresentable: true } };
         case 'chirp_discover': return [{ port: '/dev/cu.usbserial-A1', description: 'USB-Serial Controller', vid: 0x067b, pid: 0x2303, permission: 'ok', simulated: false }];
         case 'chirp_identify_image': return { model: null, vendor: null, modelName: null, variant: null, hasMetadata: false, metadata: {}, rawSize: 0 };
         case 'write_preview': return data.uv5rPreview;
@@ -175,6 +177,44 @@ const scenes = {
     r.signal = await p.evaluate(() => window.__lastContext);
     r.prompts = await p.locator('.copilot-chip').allTextContents();
     console.log('CONTEXT-CHECKS ' + JSON.stringify(r));
+  },
+  'native-radios-editor': async p => { await nav(p, 'My radios'); await p.locator('tr.row-link', { hasText: 'Baofeng UV-5R import' }).click(); await p.waitForTimeout(900); for (const b of await p.getByRole('button', { name: 'Dismiss' }).all()) await b.click().catch(() => {}); await p.locator('.radio-editor table tbody tr').nth(2).click(); await p.waitForTimeout(300); },
+  'native-radios-editor-checks': async p => {
+    const r = {};
+    await nav(p, 'My radios'); await p.locator('tr.row-link', { hasText: 'Baofeng UV-5R import' }).click(); await p.waitForTimeout(900);
+    r.panelOpen = await p.locator('.radio-editor').count();
+    await p.waitForTimeout(400);
+    r.railAway = await p.evaluate(() => { const rail = document.querySelector('.split > .rail'); const r = rail.getBoundingClientRect(); const work = document.querySelector('.work').getBoundingClientRect(); return { inert: rail.hasAttribute('inert'), rightEdgeLeftOfWork: r.right <= work.left + 1, editorLeft: Math.round(document.querySelector('.radio-editor').getBoundingClientRect().left), workLeft: Math.round(work.left) }; });
+    r.title = await p.locator('.radio-editor-title').textContent();
+    r.channelRows = await p.locator('.radio-editor table tbody tr:not(.group-row)').count();
+    const name = p.locator('.radio-editor table tbody tr').nth(1).locator('input.cell-input').first();
+    await name.fill('EDITED 1'); await name.press('Tab'); await p.waitForTimeout(700);
+    r.savedToCore = await p.evaluate(() => window.__lastSavedName ?? null);
+    r.stillOnRadios = (await p.locator('.topbar-title h1').textContent()) === 'My radios';
+    await p.keyboard.press('Meta+z'); await p.waitForTimeout(300);
+    r.undoRestored = await p.locator('.radio-editor table tbody tr').nth(1).locator('input.cell-input').first().inputValue();
+    await p.locator('.radio-editor-head').getByRole('button', { name: /^Close/ }).click(); await p.waitForTimeout(300);
+    r.closed = (await p.locator('.radio-editor').count()) === 0;
+    await p.waitForTimeout(400);
+    r.railBack = await p.evaluate(() => { const rail = document.querySelector('.split > .rail'); return { inert: rail.hasAttribute('inert'), left: Math.round(rail.getBoundingClientRect().left), width: Math.round(rail.getBoundingClientRect().width) }; });
+    r.profilesListBack = await p.locator('tr.row-link', { hasText: 'Baofeng UV-5R import' }).count();
+    console.log('EDITOR-CHECKS ' + JSON.stringify(r));
+  },
+  'native-send-menu': async p => { await nav(p, 'Channel library'); const rows = p.locator('.library-grid table tbody tr:not(.group-row)'); await rows.nth(0).click(); await rows.nth(3).click({ modifiers: ['Shift'] }); await rows.nth(1).click({ button: 'right' }); await p.waitForTimeout(300); },
+  'native-send-to-radio': async p => { await nav(p, 'Channel library'); const rows = p.locator('.library-grid table tbody tr:not(.group-row)'); await rows.nth(0).click(); await rows.nth(3).click({ modifiers: ['Shift'] }); await rows.nth(1).click({ button: 'right' }); await p.waitForTimeout(250); await p.getByRole('menuitem', { name: /Send 4 channels to a radio/ }).click(); await p.waitForTimeout(500); await p.getByRole('radio', { name: /Baofeng UV-5R import/ }).click(); await p.waitForTimeout(700); },
+  'native-send-to-radio-checks': async p => {
+    const r = {};
+    await nav(p, 'Channel library'); const rows = p.locator('.library-grid table tbody tr:not(.group-row)'); await rows.nth(0).click(); await rows.nth(3).click({ modifiers: ['Shift'] });
+    await p.getByRole('toolbar', { name: 'Bulk edit' }).getByRole('button', { name: /^Send to radio/ }).click(); await p.waitForTimeout(500);
+    r.radiosListed = await p.locator('[role=dialog] [role=radio]').allTextContents();
+    await p.getByRole('radio', { name: /Baofeng UV-5R import/ }).click(); await p.waitForTimeout(700);
+    r.plan = await p.locator('.send-plan li').allInnerTexts();
+    await p.getByRole('button', { name: /^Add \d+ to/ }).click(); await p.waitForTimeout(1200);
+    r.saved = await p.evaluate(() => { const pr = Object.values(window.__profilesForCheck ?? {}); return null; });
+    r.toast = (await p.locator('.toast-body').allTextContents()).find(t => t.startsWith('Added')) ?? null;
+    r.page = await p.locator('.topbar-title h1').textContent();
+    r.tab = await p.locator('.center > .tabs [aria-selected=true]').textContent();
+    console.log('SEND-CHECKS ' + JSON.stringify(r));
   },
   'native-compatibility': async p => { await nav(p, 'Compatibility'); },
   'native-settings': async p => { await nav(p, 'Settings'); },

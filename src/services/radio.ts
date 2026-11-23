@@ -67,6 +67,10 @@ export class RadioClient {
   status() { return this.invoke<ChirpStatus>('chirp_status'); }
   models() { return this.invoke<ModelInfo[]>('chirp_models'); }
   capabilities(model: string) { return this.invoke<Capabilities>('chirp_capabilities', { model }); }
+  /** A stored profile by id (null when missing). */
+  loadProfile(id: string) { return this.invoke<unknown>('profile_load', { id }); }
+  /** Saves a profile revision; the core re-parses and re-validates it and refuses a stale head. */
+  saveProfile(profile: unknown, expectedHead: number | null) { return this.invoke<{ headRevision: number }>('profile_save', { profile, expectedHead }); }
   discover() { return this.invoke<Candidate[]>('chirp_discover'); }
   identifyImage(imageB64: string) { return this.invoke<ImageIdentity>('chirp_identify_image', { imageB64 }); }
   /** `allowModelMismatch`: the user chose to keep an image that looks like another model (never writable). */
