@@ -153,12 +153,12 @@ export default function App() {
       repo.info().then(setStorageInfo).catch(() => undefined);
     } catch (error) { notify(`Snapshot not saved: ${describeError(error)}`, 'error'); }
   }
-  async function openProfile(profileId: string, target: Page = 'Library') {
+  async function openProfile(profileId: string, target: Page = 'Library', quiet = false) {
     if (!repo?.switchTo) return;
     try {
       const r = await repo.switchTo(profileId);
       setProfile(r.profile); setPlan(null); setPage(target); resetHistory();
-      notify(`Editing “${r.profile.name}”. Changes stay in the local database until you preview and approve a write.`);
+      if (!quiet) notify(`Editing “${r.profile.name}”. Changes stay in the local database until you preview and approve a write.`);
       repo.listSnapshots().then(list => setBackupCount(list.length)).catch(() => undefined);
     } catch (error) { notify(`Could not open that profile: ${describeError(error)}`, 'error'); }
   }
@@ -202,11 +202,31 @@ export default function App() {
   }
   const radioBound = !!repo?.activeProfileId.startsWith('radio-');
   async function previewWrite() { if (!repo) return; await repo.flush?.(); setRadioEditor(null); setPreviewRequest(repo.activeProfileId); setPage('Radios'); }
-  /** My radios: open a radio profile's channels in the editor panel (switching the open profile, staying on the page). */
+  /**
+   * My radios: open a radio profile's channels in the editor panel. The radio's profile becomes
+   * the open one while it is edited there, but the Channel library keeps the user's own
+   * collection: leaving My radios, or closing the panel, switches back to the profile the
+   * library showed before. Only "Open in library" (an explicit choice) keeps the radio open there.
+   */
+  const libraryReturn = useRef<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
   async function editInRadios(profileId: string) {
-    if (profile.id !== profileId) await openProfile(profileId, 'Radios');
+    if (profile.id !== profileId) {
+      if (libraryReturn.current === null) libraryReturn.current = profile.id;
+      await openProfile(profileId, 'Radios', true);
+    }
     setRadioEditor(profileId);
   }
+  async function restoreLibraryProfile(target: Page) {
+    const id = libraryReturn.current;
+    libraryReturn.current = null;
+    if (!id || id === profile.id) return;
+    setRestoring(true);
+    try { await openProfile(id, target, true); } finally { setRestoring(false); }
+  }
+  useEffect(() => { if (page !== 'Radios' && libraryReturn.current) void restoreLibraryProfile(page); }, [page]);
+  /** True while the library's profile is being put back (pages that show it wait a moment). */
+  const switchingBack = restoring || (page !== 'Radios' && libraryReturn.current !== null && libraryReturn.current !== profile.id);
 
   // ---- assistant context ------------------------------------------------------------------------
   /** Bumped when a list is added outside the lists panel, so an open panel reloads. */
@@ -301,13 +321,14 @@ export default function App() {
   <Shell page={page} onNavigate={setPage} context={context} theme={theme} onTheme={setTheme} commands={commands} status={status} policy={policy}
     brand={BRAND} profileChip={{ name: profile.name, sub: `${profile.channels.length} channels · rev ${profile.revision}`, onClick: () => setPage('Library') }}
     actions={page === 'Library' && errorCount > 0 ? <Badge tone="coral" dot>{errorCount} validation error{errorCount === 1 ? '' : 's'}</Badge> : undefined}>
-    {page === 'Overview' && <OverviewPage profile={profile} native={native} radio={radioClient} sdr={sdrClient} onNavigate={setPage} onOpenProfile={id => openProfile(id)} backupCount={backupCount} heroImage={BRAND.parrot} />}
-    {page === 'Radios' && <RadiosPage client={radioClient} onOpenProfile={id => { setRadioEditor(null); void openProfile(id); }} notify={notify} previewRequest={previewRequest} onPreviewHandled={() => setPreviewRequest(null)}
-      onEditProfile={id => void editInRadios(id)} onCloseEditor={() => setRadioEditor(null)}
+    {switchingBack && (page === 'Overview' || page === 'Library' || page === 'Digital') && <div className="work-pad"><Progress label="Opening your channel library" indeterminate /></div>}
+    {page === 'Overview' && !switchingBack && <OverviewPage profile={profile} native={native} radio={radioClient} sdr={sdrClient} onNavigate={setPage} onOpenProfile={id => openProfile(id)} backupCount={backupCount} heroImage={BRAND.parrot} />}
+    {page === 'Radios' && <RadiosPage client={radioClient} onOpenProfile={id => { libraryReturn.current = null; setRadioEditor(null); void openProfile(id); }} notify={notify} previewRequest={previewRequest} onPreviewHandled={() => setPreviewRequest(null)}
+      onEditProfile={id => void editInRadios(id)} onCloseEditor={() => { setRadioEditor(null); void restoreLibraryProfile('Radios'); }}
       editor={editorOpen ? { id: profile.id, name: profile.name, revision: profile.revision, model: profile.targetRadioModel ?? null, node: <LibraryPage {...libraryProps} embedded />, onPreviewWrite: () => void previewWrite() } : null}
       onStatus={s => setChirpState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version?.slice(0, 7) ?? ''}` : s.missing.join('; ') })} />}
-    {page === 'Library' && <LibraryPage {...libraryProps} onNavigate={setPage} />}
-    {page === 'Digital' && <DigitalPage profile={profile} onChange={p => editProfile(p)} dmr={dmrClient} radio={radioClient} notify={notify} onOpenProfile={id => openProfile(id, 'Digital')}
+    {page === 'Library' && !switchingBack && <LibraryPage {...libraryProps} onNavigate={setPage} />}
+    {page === 'Digital' && !switchingBack && <DigitalPage profile={profile} onChange={p => editProfile(p)} dmr={dmrClient} radio={radioClient} notify={notify} onOpenProfile={id => openProfile(id, 'Digital')}
       onStatus={s => setDmrState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version ?? ''}` : s.missing.join('; ') })} onViewChange={setDigitalView} />}
     {page === 'Signal Lab' && (native && sdrClient
       ? <SignalLab client={sdrClient} onAddChannel={addSdrChannel} notify={notify} onBadge={setSdrBadge} onContext={setSdrContext} tuneRequest={tuneRequest} onTuneHandled={() => setTuneRequest(null)} />

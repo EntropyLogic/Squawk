@@ -203,6 +203,17 @@ const scenes = {
     console.log('CONTEXT-CHECKS ' + JSON.stringify(r));
   },
   'native-radios-editor': async p => { await nav(p, 'My radios'); await p.locator('tr.row-link', { hasText: 'Baofeng UV-5R import' }).click(); await p.waitForTimeout(900); for (const b of await p.getByRole('button', { name: 'Dismiss' }).all()) await b.click().catch(() => {}); await p.locator('.radio-editor table tbody tr').nth(2).click(); await p.waitForTimeout(300); },
+  // Opening a radio on My radios must not replace the Channel library's channels.
+  'native-radio-then-library': async p => {
+    const lib = async () => ({ title: (await p.locator('.toolbar, .page-head, header').first().textContent())?.slice(0, 120), rows: await p.locator('.library-grid tbody tr').count(), chip: await p.locator('.profile-chip, [class*=profile]').first().textContent().catch(() => null) });
+    await nav(p, 'Channel library'); const before = await lib();
+    await nav(p, 'My radios'); await p.locator('tr.row-link', { hasText: 'Baofeng UV-5R import' }).click(); await p.waitForTimeout(900);
+    const editing = await p.locator('.radio-editor-title').textContent();
+    await nav(p, 'Channel library'); await p.waitForTimeout(600); const after = await lib();
+    await nav(p, 'My radios'); await p.locator('tr.row-link', { hasText: 'Baofeng UV-5R import' }).click(); await p.waitForTimeout(900);
+    await p.getByRole('button', { name: 'Open in library' }).click(); await p.waitForTimeout(900); const explicit = await lib();
+    console.log('native-radio-then-library', JSON.stringify({ before, editing, after, explicit }));
+  },
   'native-radios-editor-checks': async p => {
     const r = {};
     await nav(p, 'My radios'); await p.locator('tr.row-link', { hasText: 'Baofeng UV-5R import' }).click(); await p.waitForTimeout(900);

@@ -48,6 +48,7 @@ All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radi
 - The panel is the channel editor itself (the same grid, inspector, validation, undo and autosave as the Channel library), so edits save as usual.
 - The header shows the profile, its radio model and revision, **Open in library**, **Preview write…** (saves, closes the panel and opens the write review) and close (✕ or Esc).
 - ⌘Z and ⇧⌘Z work in the panel, and the assistant sees the selected channels there.
+- Opening a radio here no longer replaces the Channel library's channels. The radio is edited in the panel, and leaving My radios (or closing the panel) puts the library back on the profile it showed before. **Open in library** still opens the radio's channels in the library, as an explicit choice.
 - While the panel is open, the connection steps (cable, model, read, import) slide off to the left, and the editor gets the full width. Editing a stored profile needs no cable; the steps come back when the panel closes or you preview a write.
 - Screenshots: `docs/evidence/ui-polish/after/native-radios-editor-*.png`.
 
