@@ -55,6 +55,29 @@ If the user has no repeater lists, only the weather and calling channels are pro
 - **The corridor.** The route is the straight line through `near`, `via` and `to`, measured with an equirectangular projection. A repeater counts if it lies within the corridor. `spread()` then samples evenly along the route, so one city's many repeaters do not crowd out the rest of the trip.
 - **Fallback.** If the endpoints cannot be located (a list without coordinates), the planner matches town names and says it did.
 
+## Add channel (Channel library)
+
+**Add channel** in the library (and in the My radios channel editor) opens a search over the user's lists. Without the desktop app it adds a blank channel as before.
+
+- **Search box:** a callsign, a town, or a frequency. A frequency covers the digits typed: "146.94" finds 146.940–146.9499 MHz, and "146" finds all of 146 MHz.
+- **Near:** a town and state, prefilled from Your area. Results are sorted closest first, with distances, within 10, 25 or 50 mi (15, 40 or 80 km outside the US). The search box then narrows those results.
+- **Band:** any band, or one amateur band.
+- **Results:** one row per repeater. **Add** puts in a receive-only channel and the dialog stays open for more. DMR and other digital repeaters cannot be added here, and a repeater already in the library shows **In library**.
+- **Blank channel** adds the old default (146.520 MHz, receive-only) for editing in the inspector.
+- **No lists:** the dialog shows the free directory card instead.
+
+The core command is `repeaters_lookup` (`sources::lookup`). It is local and read-only, and runs off the main thread. Place statuses:
+- `located` (with distances);
+- `town-name` (a list without coordinates, matched by name);
+- `ambiguous` (towns with this name in different states);
+- `not-found`.
+
+`src/domain/repeaterChannel.ts` builds the channel, and the Repeater lists panel uses it too:
+- the name is the callsign;
+- it receives on the repeater output;
+- the output tone becomes the receive tone only if it is a standard CTCSS tone, so the channel always validates;
+- there is never a transmit frequency.
+
 ## "Near me"
 
 - **Your area.** Settings › Assistant has a **Your area** field (a town and state, at most 60 characters). It is stored in this computer's web storage.
@@ -74,6 +97,8 @@ If the user has no repeater lists, only the weather and calling channels are pro
 - `sources/route.rs`: name variants, look-alike towns, ambiguity, route order and even spreading.
 - `sources/json.rs`: the HearHam format, skips, tones, DCS and modes.
 - `sources/csv.rs`: coordinates and state columns.
+- `sources/mod.rs`: typed frequencies, and the library lookup (near with distances, narrowed by text, frequency and band, ambiguous, town name, not found).
+- `tests/repeater-channel.test.ts`: the channel built from a record (output, tone, name, refusal of digital modes).
 - `agent/gateway_tests.rs`: a trip list (route order, receive-only, provenance, zone), the no-list case, a "near" search with provenance, and the area in the context note.
 - Ignored tests, run by hand:
   - `live_hearham_directory_downloads_and_parses` (network): 10.2 MB in about 3.5 s, 20,927 repeaters kept and 3,471 skipped;

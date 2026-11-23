@@ -256,6 +256,7 @@ export default function App() {
     radioBound, onPreviewWrite: previewWrite, onSnapshot: createBackup, onExport: () => exportProfile(profile), onSetTransmit: setTxChannel,
     onOpenDigital: () => setPage('Digital'), notify, onSelectionChange: setSelectedChannels,
     onSendToRadio: native && radioClient ? (chs: Channel[]) => { void repo?.flush?.(); setSendChannels(chs); } : undefined,
+    repeaterSearch: sourcesClient ? { client: sourcesClient, homeArea, downloading: directoryDownloading, onDirectoryReady: directoryReady } : undefined,
   };
 
   // ---- shell: commands, status, context ------------------------------------------------------

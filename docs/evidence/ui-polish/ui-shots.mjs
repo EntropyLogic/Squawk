@@ -77,6 +77,26 @@ async function open(native) {
         case 'sources_add_preset': window.__directory = { id: 'rs-hearham', name: 'HearHam repeater directory', kind: 'url', origin: 'https://hearham.com/api/repeaters/v1', licenceNote: 'HearHam: free to use and free to use in your application.', createdAt: '2026-11-22T20:00:00Z', importedAt: null, contentSha256: null, contentBytes: 0, format: null, recordCount: 0 }; return window.__directory;
         case 'sources_refresh': await new Promise(r => setTimeout(r, window.__slowDirectory ? 60000 : 1500)); window.__directory = { ...window.__directory, importedAt: '2026-11-22T20:00:02Z', format: 'hearham-json', recordCount: 20924 }; return { source: window.__directory, skipped: 3474, skippedExamples: [] };
         case 'repeaters_search': return [];
+        // Library add-channel search: synthetic records (made-up callsigns) around a placeholder town.
+        case 'repeaters_lookup': {
+          const lists = window.__noSources ? (window.__directory ? 1 : 0) : 1;
+          if (!lists) return { method: a.near ? 'near' : a.query ? 'text' : 'none', place: null, results: [], sources: 0 };
+          const src = { sourceId: 'rs-demo', sourceName: 'HearHam repeater directory', sourceKind: 'url', origin: 'https://hearham.com/api/repeaters/v1', importedAt: '2026-11-22T20:00:02Z', inputHz: null, accessToneHz: null, dcsCode: null, comment: null, lat: null, lon: null };
+          const all = [
+            ['T9SPA', 'Springfield, IL', 146940000, 100.0, 'FM', 0.9], ['T9DMR', 'Springfield, IL', 442500000, null, 'DMR', 1.1], ['T9SPB', 'Springfield, IL', 444100000, 103.5, 'FM', 2.4],
+            ['T9CHA', 'Chatham, IL', 147090000, null, 'FM', 14.6], ['T9RCH', 'Rochester, IL', 145290000, 88.5, 'FM', 12.1], ['T9PET', 'Petersburg, IL', 146820000, 100.0, 'FM', 31.8], ['T9TAY', 'Taylorville, IL', 147375000, 79.7, 'FM', 38.2],
+          ].map(([c, loc, hz, tone, mode, km], i) => ({ ...src, row: i + 1, name: c, callsign: c, location: loc, outputHz: hz, outputToneHz: tone, mode, distanceKm: km }));
+          const q = (a.query || '').trim().toLowerCase();
+          const fq = /^\d{2,4}(\.\d{0,6})?$/.test(q) ? q : null;
+          const hit = h => !q || (fq ? (h.outputHz / 1e6).toFixed(6).startsWith(fq) : `${h.callsign} ${h.location}`.toLowerCase().includes(q));
+          const band = a.band === '2m' ? h => h.outputHz < 148e6 : a.band === '70cm' ? h => h.outputHz > 420e6 : () => true;
+          if (a.near) {
+            if (!/,|\s(il|illinois)$/i.test(a.near.trim())) return { method: 'near', place: { label: a.near.trim(), status: 'ambiguous' }, results: [], sources: 1 };
+            return { method: 'near', place: { label: a.near.trim(), status: 'located' }, results: all.filter(h => h.distanceKm <= a.radiusKm && hit(h) && band(h)).sort((x, y) => x.distanceKm - y.distanceKm), sources: 1 };
+          }
+          if (!q) return { method: 'none', place: null, results: [], sources: 1 };
+          return { method: fq ? 'frequency' : 'text', place: null, results: all.filter(h => hit(h) && band(h)).map(h => ({ ...h, distanceKm: null })), sources: 1 };
+        }
         case 'sdr_status': return { state: 'idle', session: 0, kind: null, live: false, label: null, rateHz: null, centerHz: null, gainDb: null, gainRange: null, mode: 'off', offsetHz: 0, stats: null, recording: null, lastError: null };
         case 'sdr_discover': return data.sdrDiscovery;
         case 'sdr_presets_list': return [];
@@ -221,6 +241,15 @@ const scenes = {
   },
   'native-compatibility': async p => { await nav(p, 'Compatibility'); },
   'native-settings': async p => { await nav(p, 'Settings'); },
+  // Library: Add channel opens the repeater search (starts near Your area).
+  'native-add-channel-near': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700); },
+  'native-add-channel-added': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700);
+    const list = p.getByRole('list', { name: 'Repeaters' }); await list.getByRole('button', { name: 'Add', exact: true }).first().click(); await p.waitForTimeout(300); await list.getByRole('button', { name: 'Add', exact: true }).nth(1).click(); await p.waitForTimeout(400); },
+  'native-add-channel-done': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700);
+    await p.getByRole('list', { name: 'Repeaters' }).getByRole('button', { name: 'Add', exact: true }).first().click(); await p.waitForTimeout(300); await p.getByRole('button', { name: 'Done' }).click(); await p.waitForTimeout(500); },
+  'native-add-channel-frequency': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(300); await p.getByLabel(/Find a repeater by callsign/).fill('146.9'); await p.waitForTimeout(700); },
+  'native-add-channel-ambiguous': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(300); await p.getByLabel('Near a town (town, state)').fill('Springfield'); await p.waitForTimeout(700); },
+  'native-add-channel-nolists': async p => { await p.addInitScript(() => { window.__noSources = true; try { localStorage.setItem('squawk.directoryAuto', 'off'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700); },
   // Repeater finder: the free directory downloads once on first start (a fresh install has no lists).
   'copilot-first-run': async p => { await p.addInitScript(() => { window.__noSources = true; window.__slowDirectory = true; }); await p.reload(); await p.waitForTimeout(500); await p.getByRole('button', { name: /^Ask Squawk/ }).click(); await p.waitForTimeout(450); },
   'copilot-first-run-done': async p => { await p.addInitScript(() => { window.__noSources = true; }); await p.reload(); await p.waitForTimeout(2400); },

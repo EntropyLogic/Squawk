@@ -303,3 +303,18 @@ pre.restore { white-space: pre-wrap; font: 12px/1.55 var(--font-mono); backgroun
 .send-plan li.is-skip .send-icon { color: var(--text-3); }
 .send-plan li.is-skip strong { color: var(--text-2); }
 .send-why { display: block; font-size: var(--fs-xs); color: var(--text-3); margin-top: 2px; }
+
+/* Add channel: repeater search (library). The results area keeps its height while typing. */
+.lookup-controls { display: flex; flex-direction: column; gap: 8px; }
+.lookup-near { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lookup-near-field { display: flex; align-items: center; gap: 6px; flex: 1 1 220px; min-width: 0; color: var(--text-3); }
+.lookup-near-field .input { flex: 1; min-width: 0; }
+.lookup-results { min-height: 320px; display: flex; flex-direction: column; gap: 6px; }
+.lookup-status { color: var(--text-2); margin: 4px 0 0; }
+.lookup-list { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow-y: auto; border-top: 1px solid var(--divider); }
+.lookup-row { display: flex; align-items: center; gap: 14px; padding: 8px 4px; border-bottom: 1px solid var(--divider); }
+.lookup-row:last-child { border-bottom: 0; }
+.lookup-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.lookup-title strong { font-family: var(--font-mono); font-weight: 600; letter-spacing: .01em; }
+.lookup-row .freq { flex: none; }
+.lookup-row .btn { flex: none; min-width: 96px; justify-content: center; }

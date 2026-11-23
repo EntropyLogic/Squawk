@@ -26,7 +26,7 @@ pub const COMMANDS: &[&str] = &[
     "dmr_status", "dmr_models", "dmr_capabilities", "dmr_discover", "dmr_identify_codeplug", "dmr_import_codeplug", "dmr_read_radio", "dmr_cancel", "dmr_convert_preview",
     "write_preview", "write_approve", "write_execute",
     "agent_status", "agent_model_details", "agent_run", "agent_cancel", "agent_apply", "agent_reject", "agent_reset",
-    "sources_list", "sources_import_file", "sources_add_web", "sources_add_preset", "sources_refresh", "sources_remove", "repeaters_search",
+    "sources_list", "sources_import_file", "sources_add_web", "sources_add_preset", "sources_refresh", "sources_remove", "repeaters_search", "repeaters_lookup",
     "sdr_status", "sdr_discover", "sdr_start", "sdr_tune", "sdr_gain", "sdr_demod", "sdr_record", "sdr_stop", "sdr_presets_list", "sdr_preset_save", "sdr_preset_delete",
 ];
 
@@ -330,6 +330,13 @@ fn repeaters_search(state: State<'_, AppState>, query: Option<String>, band: Opt
     Ok(sources::search(state.store_mutex()?, query.as_deref(), band.as_deref(), mode.as_deref(), limit.unwrap_or(50).clamp(1, 200) as usize)?)
 }
 
+/// The library's add-channel search (local lists only). Async so a near search over the
+/// whole directory runs off the main thread.
+#[tauri::command]
+async fn repeaters_lookup(state: State<'_, AppState>, query: Option<String>, near: Option<String>, radius_km: Option<f64>, band: Option<String>, limit: Option<u32>) -> Result<sources::Lookup, CommandError> {
+    Ok(sources::lookup(state.store_mutex()?, query.as_deref(), near.as_deref(), radius_km.unwrap_or(40.0), band.as_deref(), limit.unwrap_or(60) as usize)?)
+}
+
 // ---- SDR receiver (Phase 4, ADR-004): receive only ----
 
 #[tauri::command]
@@ -453,7 +460,7 @@ pub fn run() {
             dmr_status, dmr_models, dmr_capabilities, dmr_discover, dmr_identify_codeplug, dmr_import_codeplug, dmr_read_radio, dmr_cancel, dmr_convert_preview,
             write_preview, write_approve, write_execute,
             agent_status, agent_model_details, agent_run, agent_cancel, agent_apply, agent_reject, agent_reset,
-            sources_list, sources_import_file, sources_add_web, sources_add_preset, sources_refresh, sources_remove, repeaters_search,
+            sources_list, sources_import_file, sources_add_web, sources_add_preset, sources_refresh, sources_remove, repeaters_search, repeaters_lookup,
             sdr_status, sdr_discover, sdr_start, sdr_tune, sdr_gain, sdr_demod, sdr_record, sdr_stop, sdr_presets_list, sdr_preset_save, sdr_preset_delete
         ])
         .run(tauri::generate_context!())

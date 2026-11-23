@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FileUp, Globe, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
-import type { Channel, Mode } from '../domain/types';
+import type { Channel } from '../domain/types';
+import { channelFromRepeater, listenMode } from '../domain/repeaterChannel';
 import { describeError } from '../domain/adapterErrors';
 import { bytesToBase64 } from '../services/radio';
 import { BANDS, mhzText, originText, type RepeaterHit, type SourceMeta, type SourcesClient } from '../services/sources';
@@ -8,7 +9,6 @@ import { Button, Callout, Checkbox, Dialog, EmptyState, FileButton, IconButton, 
 import { DirectoryOffer } from './RepeaterDirectory';
 
 const date = (s: string | null) => s ? s.replace('T', ' ').slice(0, 16) : 'never';
-const RX_MODES: Record<string, Mode> = { FM: 'FM', NFM: 'NFM', AM: 'AM', WFM: 'WFM' };
 
 /**
  * Repeater lists the assistant may search. Nothing here runs by itself: files are imported
@@ -72,10 +72,8 @@ export function SourcesPanel({ client, notify, onAddChannel, onSourcesChanged, r
   }
 
   function add(h: RepeaterHit) {
-    const mode = RX_MODES[h.mode];
-    if (!mode) return;
-    onAddChannel({ id: `rpt-${h.sourceId}-${h.row}-${Date.now().toString(36)}`, name: h.name.slice(0, 32), rxMHz: h.outputHz / 1e6, txMHz: null, mode,
-      ...(h.outputToneHz ? { rxSquelch: { type: 'ctcss' as const, hz: h.outputToneHz } } : {}), source: 'import' }, h);
+    const made = channelFromRepeater(h, `rpt-${h.sourceId}-${h.row}-${Date.now().toString(36)}`);
+    if (made) onAddChannel(made.channel, h);
   }
 
   const canSubmit = !busy && ack && name.trim() && note.trim() && (form === 'file' ? !!file : url.trim().startsWith('https://'));
@@ -113,7 +111,7 @@ export function SourcesPanel({ client, notify, onAddChannel, onSourcesChanged, r
         <div className="grow" style={{ minWidth: 0 }}><strong>{h.name}</strong>{h.callsign && h.callsign !== h.name ? <span className="mono small"> {h.callsign}</span> : null}
           <div className="small muted">{h.location ?? ''} · listen {mhzText(h.outputHz)} · {h.mode}{h.accessToneHz ? ` · access tone ${h.accessToneHz} Hz` : ''}</div>
           <div className="faint small">From {h.sourceName}, row {h.row}, updated {date(h.importedAt)}</div></div>
-        <Button size="sm" disabled={!RX_MODES[h.mode]} title={RX_MODES[h.mode] ? 'Adds a receive-only channel on the repeater output' : 'Add DMR and other digital channels in the Digital studio'} icon={<Plus size={13} />} onClick={() => add(h)}>Listen</Button>
+        <Button size="sm" disabled={!listenMode(h.mode)} title={listenMode(h.mode) ? 'Adds a receive-only channel on the repeater output' : 'Add DMR and other digital channels in the Digital studio'} icon={<Plus size={13} />} onClick={() => add(h)}>Listen</Button>
       </div>)}</div>)}
       <Callout>“Listen” adds a receive-only channel. Transmit settings (input, offset, access tone) are never added for you; set them in the channel library after checking your licence.</Callout>
     </>}

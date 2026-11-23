@@ -13,6 +13,8 @@ import { CTCSS_TONES, describeSquelch } from '../domain/standards';
 import { validateChannel } from '../domain/validation';
 import { Badge, Button, Callout, Checkbox, Dialog, EmptyState, Field, Freq, IconButton, Input, InspectorSection, Menu, SearchInput, Segmented, Select, cx, Resizer, usePaneWidth } from '../ui/kit';
 import type { MenuItem } from '../ui/kit';
+import { AddChannelDialog, type RepeaterSearch } from './AddChannelDialog';
+import type { LookupHit } from '../services/sources';
 
 const DISCLAIMER = 'Validation is not legal or hardware compatibility approval.';
 const mkId = () => `sq-${Math.random().toString(36).slice(2, 10)}`;
@@ -60,6 +62,8 @@ export interface LibraryProps {
   /** Shown inside another page (the My radios channel editor): inspector starts closed, fewer toolbar items. */
   embedded?: boolean;
   notify: (m: string) => void;
+  /** Repeater search in the add-channel dialog (desktop app only; without it, Add makes a blank channel). */
+  repeaterSearch?: RepeaterSearch;
 }
 
 export function LibraryPage(p: LibraryProps) {
@@ -73,6 +77,7 @@ export function LibraryPage(p: LibraryProps) {
   const [anchor, setAnchor] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [toolMenu, setToolMenu] = useState<{ x: number; y: number; kind: 'group' | 'export' } | null>(null);
+  const [adding, setAdding] = useState(false);
   const openToolMenu = (e: ReactMouseEvent<HTMLButtonElement>, kind: 'group' | 'export') => { const r = e.currentTarget.getBoundingClientRect(); setToolMenu({ x: r.left, y: r.bottom + 4, kind }); };
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
   const [inspector, setInspector] = useState(!p.embedded);
@@ -132,6 +137,12 @@ export function LibraryPage(p: LibraryProps) {
     commit([...profile.channels, c], 'Added a receive-only channel at 146.520 MHz. Edit it in the inspector.');
     setFocus(c.id); setSelected(new Set([c.id])); setInspector(true);
     setTimeout(() => document.getElementById('insp-name')?.focus(), 50);
+  };
+  /** Add channel: the repeater search when the desktop app has one, else a blank channel. */
+  const startAdd = () => { if (p.repeaterSearch) setAdding(true); else addChannel(); };
+  const addFromRepeater = (c: Channel, from: LookupHit, notes: string[]) => {
+    commit([...profile.channels, c], `Added receive-only channel “${c.name}” (${c.rxMHz.toFixed(4)} MHz ${c.mode}) from ${from.sourceName}. Transmit settings were not added${notes.length ? `; ${notes.join('; ')}` : ''}.`);
+    setFocus(c.id); setSelected(new Set([c.id]));
   };
   const duplicate = (id: string) => {
     const src = profile.channels.find(c => c.id === id); if (!src) return;
@@ -217,7 +228,7 @@ export function LibraryPage(p: LibraryProps) {
       <span className="spacer" />
       {!p.embedded && <IconButton label="Export the channel list" icon={<Download size={16} />} onClick={e => openToolMenu(e, 'export')} aria-haspopup="menu" />}
       {!p.embedded && <IconButton label="Save a snapshot (a frozen revision you can return to)" icon={<Save size={16} />} onClick={p.onSnapshot} />}
-      <Button size="sm" icon={<Plus size={14} />} onClick={addChannel} title="Adds a receive-only channel; set a transmit frequency yourself if you need one"><span className="hide-narrow">Add channel</span></Button>
+      <Button size="sm" icon={<Plus size={14} />} onClick={startAdd} title={p.repeaterSearch ? 'Find a repeater in your lists, or add a blank receive-only channel' : 'Adds a receive-only channel; set a transmit frequency yourself if you need one'}><span className="hide-narrow">Add channel</span></Button>
       {p.radioBound && !p.embedded && <Button size="sm" variant="primary" icon={<ShieldCheck size={14} />} onClick={p.onPreviewWrite} title="Review every change before anything is written to the radio">Preview write…</Button>}
       <IconButton label={inspector ? 'Hide inspector (⌘I)' : 'Show inspector (⌘I)'} icon={inspector ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />} pressed={inspector} onClick={() => setInspector(i => !i)} />
     </div>
@@ -238,7 +249,7 @@ export function LibraryPage(p: LibraryProps) {
 
     <div className="library-body">
       <div className="table-wrap library-grid" ref={tableRef} tabIndex={0} onKeyDown={onKey} aria-label="Channels" role="region">
-        {profile.channels.length === 0 ? <EmptyState icon={<Database size={20} />} title="No channels yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={addChannel}>Add receive-only channel</Button>}>
+        {profile.channels.length === 0 ? <EmptyState icon={<Database size={20} />} title="No channels yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={startAdd}>{p.repeaterSearch ? 'Add a channel' : 'Add receive-only channel'}</Button>}>
           Read or import a radio on My radios, ask the assistant, or add a receive-only channel here.</EmptyState> :
         visible.length === 0 ? <EmptyState icon={<Filter size={20} />} title="No channels match" actions={<Button onClick={() => { setQ(''); setTxFilter('all'); setModeFilter(''); }}>Clear filters</Button>}>Nothing matches the current filters.</EmptyState> :
         <table className="table grid">
@@ -268,14 +279,14 @@ export function LibraryPage(p: LibraryProps) {
                 </tr>;
               })])}
           </tbody>
-          <tfoot><tr className="add-row-line"><td colSpan={11}><button type="button" className="add-line" onClick={addChannel}><Plus size={14} />Add a receive-only channel</button></td></tr></tfoot>
+          <tfoot><tr className="add-row-line"><td colSpan={11}><button type="button" className="add-line" onClick={startAdd}><Plus size={14} />{p.repeaterSearch ? 'Add a channel or find a repeater' : 'Add a receive-only channel'}</button></td></tr></tfoot>
         </table>}
         {!p.embedded && profile.channels.length > 0 && profile.channels.length < 12 && visible.length === profile.channels.length && <div className="sparse-hint">
           <p><strong>{profile.channels.length} channel{profile.channels.length === 1 ? '' : 's'} so far.</strong> Bring in a radio's memories or plan new ones; everything lands here for review.</p>
           <div className="row">
             {p.onNavigate && <Button size="sm" icon={<HardDriveDownload size={14} />} onClick={() => p.onNavigate!('Radios')}>Read or import a radio</Button>}
             {p.onNavigate && <Button size="sm" icon={<Sparkles size={14} />} onClick={() => p.onNavigate!('Assistant')}>Ask the assistant</Button>}
-            <Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={addChannel}>Add a channel</Button>
+            <Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={startAdd}>Add a channel</Button>
           </div>
         </div>}
       </div>
@@ -303,6 +314,8 @@ export function LibraryPage(p: LibraryProps) {
       items={(Object.keys(GROUP_LABEL) as Group[]).map(g => ({ label: GROUP_LABEL[g], icon: g === group ? <Check size={14} /> : <span style={{ width: 14 }} />, onSelect: () => setGroup(g) }))} />}
     {toolMenu?.kind === 'export' && <Menu label="Export" at={toolMenu} onClose={() => setToolMenu(null)}
       items={[{ label: 'Channel list as CSV', icon: <FileSpreadsheet size={14} />, onSelect: exportCsv }, { label: 'Whole profile as JSON', icon: <FileJson size={14} />, onSelect: p.onExport }]} />}
+    {adding && p.repeaterSearch && <AddChannelDialog search={p.repeaterSearch} existing={profile.channels} onAdd={addFromRepeater} notify={p.notify}
+      onBlank={() => { setAdding(false); addChannel(); }} onClose={() => setAdding(false)} />}
     {confirmDelete && <Dialog title={`Delete ${confirmDelete.length} channel${confirmDelete.length === 1 ? '' : 's'}?`} onClose={() => setConfirmDelete(null)}
       footer={<><Button onClick={() => setConfirmDelete(null)}>Cancel</Button><Button variant="danger" data-autofocus onClick={() => remove(confirmDelete)}>Delete</Button></>}>
       <p>This removes {confirmDelete.length === 1 ? `“${profile.channels.find(c => c.id === confirmDelete[0])?.name}”` : `${confirmDelete.length} channels`} from this profile. You can undo it with ⌘Z.</p>
