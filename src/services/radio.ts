@@ -43,6 +43,8 @@ export interface WriteOutcome {
 export const WRITE_STAGES: Record<string, string> = { checking: 'Checking the radio still matches your backup', writing: 'Writing', verifying: 'Reading back to verify' };
 export interface ConversionPreview { sourceModel: string; targetModel: string; findings: Finding[]; dropped: string[]; changed: string[]; added: string[]; candidateSize: number | null }
 export interface ProfileSummary { id: string; name: string; headRevision: number; updatedAt: string }
+/** One entry of the core's tamper-evident audit log. */
+export interface AuditEntry { seq: number; at: string; actor: string; action: string; target: string | null; outcome: 'ok' | 'rejected' | 'error'; detail: unknown; entryHash: string }
 
 export const readConfirmationPhrase = (model: string, port: string) => `READ ${model} FROM ${port}`;
 
@@ -74,6 +76,7 @@ export class RadioClient {
   backups() { return this.invoke<BackupMeta[]>('backups_list'); }
   exportBackup(backupId: string) { return this.invoke<ExportResult>('backup_export', { backupId }); }
   profiles() { return this.invoke<ProfileSummary[]>('profiles_list'); }
+  audit(limit = 30) { return this.invoke<AuditEntry[]>('audit_recent', { limit }); }
   binding(profileId: string) { return this.invoke<DeviceBinding | null>('device_binding_get', { profileId }); }
   preview(profileId: string) { return this.invoke<Preview>('write_preview', { profileId }); }
   approve(planId: string, confirmation: string) { return this.invoke<ApprovalReceipt>('write_approve', { planId, confirmation }); }

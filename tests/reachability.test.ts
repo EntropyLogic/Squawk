@@ -65,21 +65,29 @@ describe('native command surface', () => {
     const radios = read('src', 'radio', 'RadiosPage.tsx');
     // Writes: the core decides (policy::WRITE_ALLOWLIST); the UI offers the button only when the
     // preview says writes are enabled for that model, and calls execute from one place only.
-    expect(radios).toMatch(/<button className="primary" disabled title="Writing is not enabled for this model"><HardDriveDownload[^>]*\/> Write to radio \(not enabled for this model\)<\/button>/);
-    expect(radios).toMatch(/\{preview\.writesEnabled\s*\?\s*<button className="primary" disabled=\{!receipt \|\| !port/);
+    expect(radios).toMatch(/<Button variant="primary" disabled title="Writing is not enabled for this model" icon=\{<HardDriveDownload[^>]*\/>\}>Write to radio \(not enabled for this model\)<\/Button>/);
+    expect(radios).toMatch(/\{preview\.writesEnabled\s*\?\s*<Button variant="primary" disabled=\{!receipt \|\| !port \|\| !!busy \|\| !approvedAt \|\| now - approvedAt > 115_000\}/);
     expect(radios.match(/client\.execute\(/g)?.length).toBe(1);
     expect(radios).toMatch(/async function doWrite\(\) \{[\s\S]*?client\.execute\(preview\.plan\.id, port\)/);
     expect(radios).toMatch(/<ConfirmDialog title="Write to radio" mode="click"/);
-    expect(radios).toMatch(/<button className="secondary" disabled><HardDriveDownload[^>]*\/> Read device \(native app only\)<\/button>/);
+    expect(radios).toMatch(/if \(!native\) return [\s\S]{0,200}<Button disabled icon=\{<HardDriveDownload[^>]*\/>\}>Read device \(native app only\)<\/Button>/);
     expect(radios).toContain('Radio writes are limited.');
     expect(radios).toContain('experimental and not verified on hardware');
-    expect(app).toMatch(/<button className="subtle-button" disabled><Headphones[^>]*\/> Start receiver \(desktop app only\)<\/button>/);
+    expect(app).toMatch(/<Button disabled icon=\{<Headphones[^>]*\/>\}>Start receiver \(desktop app only\)<\/Button>/);
     expect(app).toContain('Hardware access disabled');
-    expect(app).toContain('Radio writes are limited to models that pass a supervised test (Baofeng BF-F8HP so far); AI hardware actions are not implemented; the Signal lab only receives.');
+    // The policy sentence is defined once and shown by the always-visible status bar item.
+    expect(read('src', 'pages', 'SettingsPage.tsx')).toContain("export const WRITE_POLICY_TEXT = 'Radio writes are limited to models that pass a supervised test (Baofeng BF-F8HP so far); AI hardware actions are not implemented; the Signal lab only receives.';");
+    expect(app).toMatch(/import \{[^}]*\bWRITE_POLICY_TEXT\b[^}]*\} from '\.\/pages\/SettingsPage'/);
+    expect(app).toMatch(/label: 'Writes: tested models only', title: WRITE_POLICY_TEXT/);
+    expect(app).toMatch(/label: 'Browser preview · Hardware access disabled', title: '[^']*' \+ WRITE_POLICY_TEXT/);
+  });
+  it('the kit Button passes disabled straight to a native button', () => {
+    const kit = read('src', 'ui', 'kit.tsx');
+    expect(kit).toMatch(/export function Button\([^)]*\.\.\.rest[^)]*\)[^{]*\{\s*return <button type="button" \{\.\.\.rest\}/);
   });
   it('keeps DMR codeplug writes disabled and reads behind a typed confirmation', () => {
     const digital = read('src', 'dmr', 'DigitalPage.tsx');
-    expect(digital).toMatch(/<button className="primary" disabled title="Radio writes are disabled in this build"><HardDriveDownload[^>]*\/> Write to radio \(disabled in this build\)<\/button>/);
+    expect(digital).toMatch(/<Button variant="primary" disabled title="Radio writes are disabled in this build" icon=\{<HardDriveDownload[^>]*\/>\}>Write to radio \(disabled in this build\)<\/Button>/);
     expect(digital).toContain('Radio writes are disabled.');
     expect(digital).toContain('experimental and not verified on any hardware');
     expect(digital).not.toMatch(/execute\(/); // the UI never calls write_execute

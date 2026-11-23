@@ -2,6 +2,49 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: workstation redesign (branch `ui-redesign`)
+
+A complete presentation-layer redesign: the same Tauri commands, workers, safety gates and data, in a dense desktop workstation instead of a card-based web page. Plan, audit and results: `docs/design/UI-REDESIGN.md`. Screenshots before and after, light and dark, at 1440 × 920: `docs/evidence/ui-redesign/`.
+
+### Added
+- **Design system** (`src/ui/`): colour, type, spacing and size tokens for light and dark themes (brand navy, teal, parrot green, amber, coral, light surface); Inter, Space Grotesk and IBM Plex Mono bundled locally; components for buttons, inputs, selects, a searchable picker dialog, dialogs with focus trapping, tabs, segmented controls, menus, tables, callouts, badges, progress, empty states, panes, inspector sections, keyboard hints, toasts, and an instrument-style frequency readout.
+- **Shell:** collapsible 212 px sidebar, top bar with the page title and open profile, a command palette (⌘K), page shortcuts (⌘1–⌘7, ⌘, for Settings, ⌘\\ for the sidebar), and a status bar. The status bar carries the write policy, save state, storage, CHIRP, QDMR and SDR state, and the latest message with a history popover.
+- **Theme:** light, dark, or follow the system (Settings or the top-bar button).
+- **Channel library:**
+  - multi-select (click, ⇧-click, ⌘-click, ⌘A, arrow keys) and a bulk bar (receive-only, mode, receive tone, scan skip, delete with confirmation);
+  - right-click menu, filters (transmit, receive-only, issues, mode) and grouping (band, mode, zone);
+  - an inspector for one or several channels (⌘I) and an inline validation dot per row;
+  - undo and redo (⌘Z, ⇧⌘Z), CSV export.
+- **Overview:** resume the open profile, recent profiles, recent operations from the audit log, an explicit device scan, and what Squawk may and may not do.
+- **Compatibility:** a searchable catalogue of every CHIRP model in the pinned inventory, the QDMR models and the SDR receivers. Statuses come from recorded evidence: "Read tested" for the BF-F8HP, "Receive tested" for the RTL-SDR Blog V4; everything else is experimental or upstream only.
+- **Settings:** appearance, write policy, storage and audit, integrations, shortcuts, about.
+
+### Changed
+- **My radios:**
+  - a left rail for the cable, model, read and image import;
+  - tabs for radio profiles, original backups and the write plan;
+  - the write policy sits beside the write button;
+  - the write shows its stages (check, write, verify) and a live approval countdown.
+- **Digital studio:** an entity navigator with counts (channels, contacts, RX group lists, radio IDs, zones, write plan, conversion preview), dense editable tables, and import and read in the rail.
+- **Signal lab:** the spectrum and waterfall fill the page under a large frequency readout. A tuning bar sits below the readout, the meters run along the bottom, and the receiver, demodulator, capture, presets and session settings are in a right-hand rail. The simulated overlay and the frozen-display label are unchanged.
+- **Assistant:** three columns: context and model, the conversation, and a change review that lists every proposal with Apply and Reject. Repeater lists moved to a tab beside the change review. The browser demo parser uses the same layout.
+- **Messages:** one toast system with an activity history replaces the single notice slot. Results still come only from the core's answers.
+- **Safety wording:** the three repeated preview banners are now one status-bar item, plus a warning beside each action it qualifies (read, write, transmit frequency, DMR write).
+- The Compatibility page loads on demand, so the 109 kB CHIRP catalogue stays out of the startup bundle.
+
+### Removed
+- The old global stylesheet (`src/styles.css`) and the static four-item "reference devices" list (superseded by the Compatibility catalogue).
+
+### Tests
+- `tests/reachability.test.ts` follows the new markup with the same strictness:
+  - the disabled write buttons;
+  - the single `client.execute(` call;
+  - the one-click and typed confirmation dialogs;
+  - the browser-only disabled buttons;
+  - the write-policy sentence, now pinned at its single source and its status-bar use.
+
+  One new check pins the kit `Button` to a plain native `<button>` that receives `disabled` unchanged. 181 tests pass.
+
 ## Unreleased: supervised radio test, Baofeng BF-F8HP (branch `radio-test-baofeng`)
 
 First real radio connected to Squawk: the owner's Baofeng BF-F8HP over a Prolific PL2303 cable. Stage A (read and backup) and stage B (plan review) passed. The write itself (stage C) is built and tested against the simulated radio, waiting for the supervised run.

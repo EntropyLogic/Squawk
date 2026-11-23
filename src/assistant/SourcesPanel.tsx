@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CircleAlert, Database, FileUp, Globe, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { FileUp, Globe, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import type { Channel, Mode } from '../domain/types';
 import { describeError } from '../domain/adapterErrors';
 import { bytesToBase64 } from '../services/radio';
 import { BANDS, mhzText, originText, type RepeaterHit, type SourceMeta, type SourcesClient } from '../services/sources';
+import { Button, Callout, Checkbox, Dialog, EmptyState, FileButton, IconButton, Input, Select } from '../ui/kit';
 
 const date = (s: string | null) => s ? s.replace('T', ' ').slice(0, 16) : 'never';
 const RX_MODES: Record<string, Mode> = { FM: 'FM', NFM: 'NFM', AM: 'AM', WFM: 'WFM' };
@@ -71,47 +72,48 @@ export function SourcesPanel({ client, notify, onAddChannel }: { client: Sources
   }
 
   const canSubmit = !busy && ack && name.trim() && note.trim() && (form === 'file' ? !!file : url.trim().startsWith('https://'));
-  return <div className="panel review-panel sources-panel">
-    <div className="panel-header"><div><div className="eyebrow">ONLY WHAT YOU ADD</div><h3>Repeater lists</h3>
-      <p>The assistant can search these, never the internet. Lists can be out of date; check a repeater locally before relying on it.</p></div><Database className="muted-icon" size={19} /></div>
-    {sources.length === 0 && <p className="microcopy">No repeater lists yet. Squawk ships none.</p>}
-    {sources.map(s => <div key={s.id} className="source-row">
-      <div className="source-main"><strong>{s.name}</strong>
-        <span className="microcopy">{s.kind === 'url' ? <Globe size={12} /> : <FileUp size={12} />} {originText(s)} · {s.recordCount} repeaters · updated {date(s.importedAt)}</span>
-        <span className="microcopy">Terms you recorded: {s.licenceNote}</span></div>
-      <div className="header-actions">
-        {s.kind === 'url' && <button className="subtle-button" disabled={busy} onClick={() => setConfirmRefresh(s)}><RefreshCw size={14} /> Refresh</button>}
-        <button className="icon-button" aria-label={`Remove ${s.name}`} disabled={busy} onClick={async () => { await run('Remove', () => client.remove(s.id)); reload(); }}><Trash2 size={14} /></button>
+  return <div className="inspector-body stack" style={{ paddingTop: 12 }}>
+    <p className="small muted">The assistant can search these lists, never the internet. Lists can be out of date; check a repeater locally before relying on it.</p>
+    {sources.length === 0 && !form && <EmptyState icon={<Globe size={20} />} title="No repeater lists yet">Squawk ships none. Import a CSV you may use, or add a web list you download on request.</EmptyState>}
+    {sources.map(s => <div key={s.id} className="pane"><div className="pane-body" style={{ padding: '8px 10px' }}>
+      <div className="row" style={{ alignItems: 'flex-start' }}>
+        <div className="grow" style={{ minWidth: 0 }}><strong>{s.name}</strong>
+          <div className="small muted">{s.kind === 'url' ? <Globe size={11} /> : <FileUp size={11} />} {originText(s)} · {s.recordCount} repeaters · updated {date(s.importedAt)}</div>
+          <div className="faint small">Terms you recorded: {s.licenceNote}</div></div>
+        {s.kind === 'url' && <Button size="sm" variant="ghost" disabled={busy} icon={<RefreshCw size={13} />} onClick={() => setConfirmRefresh(s)}>Refresh</Button>}
+        <IconButton label={`Remove ${s.name}`} disabled={busy} icon={<Trash2 size={13} />} onClick={async () => { await run('Remove', () => client.remove(s.id)); reload(); }} />
       </div>
-    </div>)}
-    {!form && <div className="review-actions"><button className="secondary" onClick={() => setForm('file')}><FileUp size={15} /> Import a CSV file</button><button className="secondary" onClick={() => setForm('web')}><Globe size={15} /> Add a web list</button></div>}
-    {form && <div className="stack source-form">
-      {form === 'file' && <input type="file" accept=".csv,text/csv,text/plain" aria-label="Repeater list file" onChange={e => chooseFile(e.target.files?.[0])} />}
-      {form === 'web' && <input className="confirm-input" placeholder="https://… (a CSV file you may use)" aria-label="Web address of the list" value={url} onChange={e => setUrl(e.target.value)} />}
-      <input className="confirm-input" placeholder="Name, e.g. Club repeaters" aria-label="Name of the list" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
-      <input className="confirm-input" placeholder="Where it comes from and its terms, e.g. RepeaterBook export, personal use" aria-label="Source and terms" maxLength={300} value={note} onChange={e => setNote(e.target.value)} />
-      <label className="check-row"><input type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} /> I may use this data in Squawk (my own list, or one whose terms allow my use).</label>
-      <p className="microcopy">{form === 'file' ? 'CHIRP CSV (for example a RepeaterBook “CHIRP” export, which RepeaterBook allows registered users for personal, non-commercial use) or a CSV with columns such as Output, Input, Tone, Call, City, Mode.'
+    </div></div>)}
+    {!form && <div className="row"><Button size="sm" icon={<FileUp size={13} />} onClick={() => setForm('file')}>Import a CSV file</Button><Button size="sm" icon={<Globe size={13} />} onClick={() => setForm('web')}>Add a web list</Button></div>}
+    {form && <div className="pane"><div className="pane-body stack">
+      {form === 'file' && <FileButton label={file ? file.name : 'Choose a CSV file…'} accept=".csv,text/csv,text/plain" onFile={chooseFile} icon={<FileUp size={15} />} />}
+      {form === 'web' && <Input size="sm" placeholder="https://… (a CSV file you may use)" aria-label="Web address of the list" value={url} onChange={e => setUrl(e.target.value)} />}
+      <Input size="sm" placeholder="Name, e.g. Club repeaters" aria-label="Name of the list" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
+      <Input size="sm" placeholder="Where it comes from and its terms" aria-label="Source and terms" maxLength={300} value={note} onChange={e => setNote(e.target.value)} />
+      <Checkbox label="I may use this data in Squawk (my own list, or one whose terms allow my use)." checked={ack} onChange={e => setAck(e.target.checked)} />
+      <p className="faint small">{form === 'file' ? 'CHIRP CSV (for example a RepeaterBook “CHIRP” export, which RepeaterBook allows registered users for personal, non-commercial use) or a CSV with columns such as Output, Input, Tone, Call, City, Mode.'
         : 'Squawk downloads the address only when you press Refresh, without cookies or sign-in, and stores a copy here. Addresses on your own network are not allowed.'}</p>
-      <div className="review-actions"><button className="primary" disabled={!canSubmit} onClick={submit}><Plus size={15} /> {form === 'file' ? 'Import' : 'Add list'}</button><button className="secondary" onClick={reset}>Cancel</button></div>
-    </div>}
-    {sources.length > 0 && <>
-      <div className="input-action"><input placeholder="Search name, callsign or town" aria-label="Search repeaters" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') search(); }} />
-        <select className="table-select" aria-label="Band" value={band} onChange={e => setBand(e.target.value)}><option value="">Any band</option>{BANDS.map(b => <option key={b}>{b}</option>)}</select>
-        <button className="secondary" disabled={busy} onClick={search}><Search size={15} /> Find</button></div>
-      {hits && (hits.length === 0 ? <p className="microcopy">No matching repeaters in your lists.</p> : <div className="hits">{hits.map(h => <div key={`${h.sourceId}-${h.row}`} className="hit">
-        <div><strong>{h.name}</strong>{h.callsign && h.callsign !== h.name ? <span className="mono"> {h.callsign}</span> : null}
-          <span className="microcopy">{h.location ?? ''} · listen {mhzText(h.outputHz)} · {h.mode}{h.accessToneHz ? ` · access tone ${h.accessToneHz} Hz` : ''}</span>
-          <span className="microcopy">From {h.sourceName}, row {h.row}, updated {date(h.importedAt)}</span></div>
-        <button className="subtle-button" disabled={!RX_MODES[h.mode]} title={RX_MODES[h.mode] ? 'Adds a receive-only channel on the repeater output' : 'Add DMR and other digital channels in the Digital studio'} onClick={() => add(h)}><Plus size={14} /> Listen</button>
-      </div>)}</div>)}
-      <p className="microcopy"><CircleAlert size={12} /> “Listen” adds a receive-only channel. Transmit settings (input, offset, access tone) are never added for you; set them in the channel library after checking your licence.</p>
-    </>}
-    {confirmRefresh && <div className="inline-warning confirm-download" role="dialog" aria-label="Confirm download"><Globe size={16} /><div>
-      <p>Download this address once and replace the stored copy of “{confirmRefresh.name}”?</p>
-      <p className="mono">{confirmRefresh.origin}</p>
-      <p className="microcopy">No sign-in, cookies or personal data are sent. The server sees your IP address, as with any download.</p>
-      <div className="review-actions"><button className="primary" onClick={() => refresh(confirmRefresh)}><RefreshCw size={14} /> Download now</button><button className="secondary" onClick={() => setConfirmRefresh(null)}>Cancel</button></div>
+      <div className="row"><Button size="sm" variant="primary" disabled={!canSubmit} icon={<Plus size={13} />} onClick={submit}>{form === 'file' ? 'Import' : 'Add list'}</Button><Button size="sm" variant="ghost" onClick={reset}>Cancel</Button></div>
     </div></div>}
+    {sources.length > 0 && <>
+      <form className="row" style={{ gap: 6 }} onSubmit={e => { e.preventDefault(); void search(); }}>
+        <Input size="sm" placeholder="Name, callsign or town" aria-label="Search repeaters" value={query} onChange={e => setQuery(e.target.value)} />
+        <Select size="sm" aria-label="Band" value={band} onChange={e => setBand(e.target.value)} style={{ width: 'auto' }}><option value="">Any band</option>{BANDS.map(b => <option key={b}>{b}</option>)}</Select>
+        <Button size="sm" type="submit" disabled={busy} icon={<Search size={13} />}>Find</Button>
+      </form>
+      {hits && (hits.length === 0 ? <p className="small muted">No matching repeaters in your lists.</p> : <div className="stack" style={{ gap: 0 }}>{hits.map(h => <div key={`${h.sourceId}-${h.row}`} className="list-row" style={{ padding: '6px 2px' }}>
+        <div className="grow" style={{ minWidth: 0 }}><strong>{h.name}</strong>{h.callsign && h.callsign !== h.name ? <span className="mono small"> {h.callsign}</span> : null}
+          <div className="small muted">{h.location ?? ''} · listen {mhzText(h.outputHz)} · {h.mode}{h.accessToneHz ? ` · access tone ${h.accessToneHz} Hz` : ''}</div>
+          <div className="faint small">From {h.sourceName}, row {h.row}, updated {date(h.importedAt)}</div></div>
+        <Button size="sm" disabled={!RX_MODES[h.mode]} title={RX_MODES[h.mode] ? 'Adds a receive-only channel on the repeater output' : 'Add DMR and other digital channels in the Digital studio'} icon={<Plus size={13} />} onClick={() => add(h)}>Listen</Button>
+      </div>)}</div>)}
+      <Callout>“Listen” adds a receive-only channel. Transmit settings (input, offset, access tone) are never added for you; set them in the channel library after checking your licence.</Callout>
+    </>}
+    {confirmRefresh && <Dialog title={`Download “${confirmRefresh.name}”?`} onClose={() => setConfirmRefresh(null)}
+      footer={<><Button onClick={() => setConfirmRefresh(null)}>Cancel</Button><Button variant="primary" icon={<RefreshCw size={14} />} onClick={() => refresh(confirmRefresh)}>Download now</Button></>}>
+      <p>Download this address once and replace the stored copy of the list:</p>
+      <p className="mono small" style={{ overflowWrap: 'anywhere' }}>{confirmRefresh.origin}</p>
+      <p className="small muted">No sign-in, cookies or personal data are sent. The server sees your IP address, as with any download.</p>
+    </Dialog>}
   </div>;
 }

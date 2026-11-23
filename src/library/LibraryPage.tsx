@@ -1,0 +1,359 @@
+/**
+ * Channel library: the shared channel data of the open profile, edited as a dense grid with
+ * an inspector. All edits go through `onChange` (auto-saved as a new revision by the app;
+ * undo/redo live in the app). Transmit frequencies are never inferred: a channel transmits
+ * only when the operator sets a TX frequency in the dialog, and that is flagged for review.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
+import { Copy, Database, FileJson, FileSpreadsheet, Filter, PanelRightClose, PanelRightOpen, Plus, Redo2, Save, ShieldCheck, Trash2, Undo2, X } from 'lucide-react';
+import type { Channel, Mode, RadioProfile, Squelch, ValidationIssue } from '../domain/types';
+import { MODES } from '../domain/types';
+import { CTCSS_TONES, describeSquelch } from '../domain/standards';
+import { validateChannel } from '../domain/validation';
+import { Badge, Button, Callout, Checkbox, Dialog, EmptyState, Field, Freq, IconButton, Input, InspectorSection, Menu, SearchInput, Segmented, Select, cx, Resizer, usePaneWidth } from '../ui/kit';
+import type { MenuItem } from '../ui/kit';
+
+const mkId = () => `sq-${Math.random().toString(36).slice(2, 10)}`;
+const toneValue = (s: Squelch | undefined) => s === undefined ? '' : s.type === 'ctcss' ? String(s.hz) : 'dcs';
+const toneFrom = (v: string, current: Squelch | undefined): Squelch | undefined => v === '' ? undefined : v === 'dcs' ? current : { type: 'ctcss', hz: Number(v) };
+type TxFilter = 'all' | 'tx' | 'rx' | 'issues';
+type Group = 'none' | 'band' | 'mode' | 'zone';
+
+function band(mhz: number) {
+  if (mhz >= 144 && mhz < 148) return '2 m amateur';
+  if (mhz >= 420 && mhz < 450) return '70 cm amateur';
+  if (mhz >= 222 && mhz < 225) return '1.25 m amateur';
+  if (mhz >= 162.4 && mhz <= 162.55) return 'NOAA weather';
+  if (mhz >= 462.5 && mhz < 467.75) return 'FRS / GMRS';
+  if (mhz >= 156 && mhz < 162.1) return 'Marine VHF';
+  if (mhz >= 118 && mhz < 137) return 'Airband';
+  if (mhz >= 88 && mhz < 108) return 'FM broadcast';
+  return mhz < 30 ? 'HF' : mhz < 300 ? 'Other VHF' : 'Other UHF';
+}
+function offsetText(ch: Channel) {
+  if (ch.txMHz === null) return null;
+  const d = Math.round((ch.txMHz - ch.rxMHz) * 1e6);
+  if (d === 0) return 'simplex';
+  const a = Math.abs(d);
+  return `${d > 0 ? '+' : '−'}${a >= 1e6 ? `${+(a / 1e6).toFixed(4)} MHz` : `${+(a / 1e3).toFixed(1)} kHz`}`;
+}
+
+export interface LibraryProps {
+  profile: RadioProfile;
+  onChange: (next: RadioProfile, message?: string) => void;
+  canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void;
+  radioBound: boolean;
+  onPreviewWrite: () => void;
+  onSnapshot: () => void;
+  onExport: () => void;
+  onSetTransmit: (c: Channel) => void;
+  onOpenDigital: () => void;
+  notify: (m: string) => void;
+}
+
+export function LibraryPage(p: LibraryProps) {
+  const { profile } = p;
+  const [q, setQ] = useState('');
+  const [txFilter, setTxFilter] = useState<TxFilter>('all');
+  const [modeFilter, setModeFilter] = useState<'' | Mode>('');
+  const [group, setGroup] = useState<Group>('none');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [focus, setFocus] = useState<string | null>(profile.channels[0]?.id ?? null);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
+  const [inspector, setInspector] = useState(true);
+  const [inspectorW, setInspectorW] = usePaneWidth('squawk.inspector.w', 320, 260, 560);
+  // ⌘I shows or hides the inspector (the library is the only page with one).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'i') { e.preventDefault(); setInspector(v => !v); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const tableRef = useRef<HTMLDivElement>(null);
+
+  const issuesById = useMemo(() => new Map(profile.channels.map(c => [c.id, validateChannel(c)])), [profile.channels]);
+  const zoneOf = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const z of profile.zones) for (const id of [...z.channelIds, ...(z.channelIdsB ?? [])]) if (!m.has(id)) m.set(id, z.name);
+    return m;
+  }, [profile.zones]);
+  const visible = useMemo(() => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    return profile.channels.filter(c => {
+      if (modeFilter && c.mode !== modeFilter) return false;
+      if (txFilter === 'tx' && c.txMHz === null) return false;
+      if (txFilter === 'rx' && c.txMHz !== null) return false;
+      if (txFilter === 'issues' && !(issuesById.get(c.id) ?? []).length) return false;
+      const hay = `${c.name} ${c.rxMHz.toFixed(5)} ${c.txMHz?.toFixed(5) ?? ''} ${c.mode} ${c.slot ?? ''}`.toLowerCase();
+      return words.every(w => hay.includes(w));
+    });
+  }, [profile.channels, q, modeFilter, txFilter, issuesById]);
+  const groups = useMemo(() => {
+    if (group === 'none') return [{ key: '', rows: visible }];
+    const m = new Map<string, Channel[]>();
+    for (const c of visible) {
+      const k = group === 'band' ? band(c.rxMHz) : group === 'mode' ? c.mode : zoneOf.get(c.id) ?? 'No zone';
+      m.set(k, [...(m.get(k) ?? []), c]);
+    }
+    return [...m.entries()].map(([key, rows]) => ({ key, rows }));
+  }, [visible, group, zoneOf]);
+  const order = useMemo(() => groups.flatMap(g => g.rows.map(r => r.id)), [groups]);
+  const focused = profile.channels.find(c => c.id === focus) ?? null;
+  const selCount = selected.size;
+  useEffect(() => { setSelected(s => new Set([...s].filter(id => profile.channels.some(c => c.id === id)))); }, [profile.channels]);
+
+  // ---- edits ---------------------------------------------------------------------------
+  const commit = (channels: Channel[], message?: string) => p.onChange({ ...profile, channels, revision: profile.revision + 1, updatedAt: new Date().toISOString() }, message);
+  const patch = (id: string, change: Partial<Channel>) => commit(profile.channels.map(c => {
+    if (c.id !== id) return c;
+    const next: Channel = { ...c, ...change };
+    for (const k of Object.keys(change) as (keyof Channel)[]) if (change[k] === undefined) delete next[k];
+    return next;
+  }));
+  const patchMany = (ids: Set<string>, f: (c: Channel) => Channel, message: string) => commit(profile.channels.map(c => ids.has(c.id) ? f(c) : c), message);
+  const addChannel = () => {
+    const c: Channel = { id: mkId(), name: 'New RX', rxMHz: 146.52, txMHz: null, mode: 'FM', source: 'manual' };
+    commit([...profile.channels, c], 'Added a receive-only channel at 146.520 MHz. Edit it in the inspector.');
+    setFocus(c.id); setSelected(new Set([c.id])); setInspector(true);
+    setTimeout(() => document.getElementById('insp-name')?.focus(), 50);
+  };
+  const duplicate = (id: string) => {
+    const src = profile.channels.find(c => c.id === id); if (!src) return;
+    const copy: Channel = { ...src, id: mkId(), name: `${src.name} copy`.slice(0, 16), source: 'manual' };
+    delete copy.slot;
+    const i = profile.channels.findIndex(c => c.id === id);
+    commit([...profile.channels.slice(0, i + 1), copy, ...profile.channels.slice(i + 1)], `Duplicated “${src.name}”.`);
+    setFocus(copy.id);
+  };
+  const remove = (ids: string[]) => {
+    commit(profile.channels.filter(c => !ids.includes(c.id)), `Removed ${ids.length} channel${ids.length === 1 ? '' : 's'}. Undo with ⌘Z.`);
+    setSelected(new Set()); setConfirmDelete(null);
+  };
+
+  // ---- selection and keyboard ------------------------------------------------------------
+  const selectOnly = (id: string) => { setSelected(new Set([id])); setAnchor(id); setFocus(id); };
+  const toggle = (id: string) => setSelected(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const range = (to: string) => {
+    const a = order.indexOf(anchor ?? focus ?? to), b = order.indexOf(to);
+    if (a < 0 || b < 0) return selectOnly(to);
+    const [lo, hi] = a < b ? [a, b] : [b, a];
+    setSelected(new Set(order.slice(lo, hi + 1))); setFocus(to);
+  };
+  const onRowClick = (e: ReactMouseEvent, id: string) => {
+    if ((e.target as HTMLElement).closest('input, select, button')) { setFocus(id); return; }
+    if (e.shiftKey) range(id); else if (e.metaKey || e.ctrlKey) { toggle(id); setFocus(id); setAnchor(id); } else selectOnly(id);
+  };
+  const onKey = (e: ReactKeyboardEvent) => {
+    if ((e.target as HTMLElement).closest('input, select, textarea')) return;
+    const i = focus ? order.indexOf(focus) : -1;
+    const go = (n: number) => { const id = order[Math.max(0, Math.min(order.length - 1, n))]; if (!id) return; if (e.shiftKey) range(id); else { setFocus(id); if (!(e.metaKey || e.ctrlKey)) { setSelected(new Set([id])); setAnchor(id); } } document.getElementById(`row-${id}`)?.scrollIntoView({ block: 'nearest' }); };
+    if (e.key === 'ArrowDown') { e.preventDefault(); go(i + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); go(i - 1); }
+    else if (e.key === 'Home') { e.preventDefault(); go(0); }
+    else if (e.key === 'End') { e.preventDefault(); go(order.length - 1); }
+    else if (e.key === ' ' && focus) { e.preventDefault(); toggle(focus); }
+    else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); setSelected(new Set(order)); }
+    else if (e.key === 'Escape') setSelected(new Set());
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && (selCount || focus)) { e.preventDefault(); setConfirmDelete(selCount ? [...selected] : [focus!]); }
+    else if (e.key === 'Enter' && focus) { e.preventDefault(); setInspector(true); setTimeout(() => document.getElementById('insp-name')?.focus(), 0); }
+  };
+  const rowMenu = (id: string): MenuItem[] => {
+    const c = profile.channels.find(x => x.id === id)!;
+    const ids = selected.has(id) && selCount > 1 ? [...selected] : [id];
+    return [
+      { label: 'Edit in inspector', onSelect: () => { setFocus(id); setInspector(true); } },
+      { label: c.txMHz === null ? 'Set transmit frequency…' : 'Make receive-only', onSelect: () => c.txMHz === null ? p.onSetTransmit(c) : patch(id, { txMHz: null }) },
+      { label: 'Duplicate', icon: <Copy size={14} />, onSelect: () => duplicate(id) },
+      { label: 'Copy receive frequency', onSelect: () => { void navigator.clipboard?.writeText(c.rxMHz.toFixed(5)); p.notify(`Copied ${c.rxMHz.toFixed(5)} MHz.`); } },
+      'separator',
+      { label: ids.length > 1 ? `Delete ${ids.length} channels…` : 'Delete…', icon: <Trash2 size={14} />, danger: true, onSelect: () => setConfirmDelete(ids) },
+    ];
+  };
+
+  // ---- export -------------------------------------------------------------------------------
+  const exportCsv = () => {
+    const esc = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const rows = [['Slot', 'Name', 'Receive MHz', 'Transmit MHz', 'Mode', 'TX tone', 'RX tone', 'Skip', 'Source'],
+      ...profile.channels.map(c => [c.slot ?? '', c.name, c.rxMHz.toFixed(5), c.txMHz === null ? 'RX only' : c.txMHz.toFixed(5), c.mode,
+        c.txSquelch ? describeSquelch(c.txSquelch) : '', c.rxSquelch ? describeSquelch(c.rxSquelch) : '', c.scanSkip ? 'yes' : '', c.source])];
+    const url = URL.createObjectURL(new Blob([rows.map(r => r.map(esc).join(',')).join('\n') + '\n'], { type: 'text/csv' }));
+    const a = document.createElement('a'); a.href = url; a.download = `${profile.name.replace(/[^\w.-]+/g, '-')}-channels.csv`; a.click(); URL.revokeObjectURL(url);
+    p.notify('Exported the channel list as CSV (a portable list, not a radio image).');
+  };
+
+  const issueCount = [...issuesById.values()].reduce((n, l) => n + l.length, 0);
+  const errorCount = [...issuesById.values()].reduce((n, l) => n + l.filter(i => i.level === 'error').length, 0);
+  const rxOnly = profile.channels.filter(c => c.txMHz === null).length;
+  const allVisibleSelected = visible.length > 0 && visible.every(c => selected.has(c.id));
+
+  return <div className="work-fill library">
+    <div className="page-toolbar library-toolbar">
+      <div className="lib-search"><SearchInput size="sm" placeholder="Filter by name, frequency, slot" value={q} onChange={e => setQ(e.target.value)} aria-label="Filter channels" /></div>
+      <Segmented label="Transmit filter" value={txFilter} onChange={setTxFilter} options={[{ id: 'all', label: 'All' }, { id: 'tx', label: 'Transmit' }, { id: 'rx', label: 'RX only' }, { id: 'issues', label: `Issues${issueCount ? ` ${issueCount}` : ''}` }]} />
+      <Select size="sm" value={modeFilter} onChange={e => setModeFilter(e.target.value as '' | Mode)} aria-label="Mode filter" style={{ width: 104 }}><option value="">All modes</option>{MODES.map(m => <option key={m}>{m}</option>)}</Select>
+      <Select size="sm" value={group} onChange={e => setGroup(e.target.value as Group)} aria-label="Group channels by" style={{ width: 126 }}>
+        <option value="none">No grouping</option><option value="band">Group by band</option><option value="mode">Group by mode</option><option value="zone">Group by zone</option>
+      </Select>
+      <span className="sep" />
+      <IconButton label="Undo (⌘Z)" icon={<Undo2 size={15} />} disabled={!p.canUndo} onClick={p.onUndo} />
+      <IconButton label="Redo (⇧⌘Z)" icon={<Redo2 size={15} />} disabled={!p.canRedo} onClick={p.onRedo} />
+      <span className="spacer" />
+      <IconButton label="Export as CSV" icon={<FileSpreadsheet size={15} />} onClick={exportCsv} />
+      <IconButton label="Export profile as JSON" icon={<FileJson size={15} />} onClick={p.onExport} />
+      <Button size="sm" icon={<Save size={14} />} onClick={p.onSnapshot}>Snapshot</Button>
+      <Button size="sm" icon={<Plus size={14} />} onClick={addChannel} title="Adds a receive-only channel; set a transmit frequency yourself if you need one">Add channel</Button>
+      {p.radioBound && <Button size="sm" variant="primary" icon={<ShieldCheck size={14} />} onClick={p.onPreviewWrite}>Preview write…</Button>}
+      <IconButton label={inspector ? 'Hide inspector (⌘I)' : 'Show inspector (⌘I)'} icon={inspector ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />} pressed={inspector} onClick={() => setInspector(i => !i)} />
+    </div>
+
+    {selCount > 0 && <div className="bulk-bar" role="toolbar" aria-label="Bulk edit">
+      <strong>{selCount} selected</strong>
+      <Button size="sm" variant="ghost" onClick={() => patchMany(selected, c => ({ ...c, txMHz: null }), `Made ${selCount} channel${selCount === 1 ? '' : 's'} receive-only.`)}>Make receive-only</Button>
+      <Select size="sm" value="" aria-label="Set mode for selected" style={{ width: 120 }} onChange={e => { const m = e.target.value as Mode; if (m) patchMany(selected, c => ({ ...c, mode: m }), `Set mode ${m} on ${selCount} channels.`); }}><option value="">Set mode…</option>{MODES.map(m => <option key={m}>{m}</option>)}</Select>
+      <Select size="sm" value="" aria-label="Set receive tone for selected" style={{ width: 140 }} onChange={e => { const v = e.target.value; if (!v) return; patchMany(selected, c => { const n = { ...c }; if (v === 'none') delete n.rxSquelch; else n.rxSquelch = { type: 'ctcss', hz: Number(v) }; return n; }, `Updated the receive tone on ${selCount} channels.`); }}>
+        <option value="">Set RX tone…</option><option value="none">No tone</option>{CTCSS_TONES.map(t => <option key={t} value={String(t)}>{t.toFixed(1)} Hz</option>)}</Select>
+      <Button size="sm" variant="ghost" onClick={() => patchMany(selected, c => ({ ...c, scanSkip: true }), `Skipping ${selCount} channels when scanning.`)}>Skip in scan</Button>
+      <Button size="sm" variant="ghost" icon={<Trash2 size={14} />} onClick={() => setConfirmDelete([...selected])}>Delete…</Button>
+      <span className="spacer" />
+      <IconButton label="Clear selection (Esc)" icon={<X size={15} />} onClick={() => setSelected(new Set())} />
+    </div>}
+
+    <div className="library-body">
+      <div className="table-wrap library-grid" ref={tableRef} tabIndex={0} onKeyDown={onKey} aria-label="Channels" role="region">
+        {profile.channels.length === 0 ? <EmptyState icon={<Database size={20} />} title="No channels yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={addChannel}>Add receive-only channel</Button>}>
+          Read or import a radio on My radios, ask the assistant, or add a receive-only channel here.</EmptyState> :
+        visible.length === 0 ? <EmptyState icon={<Filter size={20} />} title="No channels match" actions={<Button onClick={() => { setQ(''); setTxFilter('all'); setModeFilter(''); }}>Clear filters</Button>}>Nothing matches the current filters.</EmptyState> :
+        <table className="table grid">
+          <thead><tr>
+            <th className="col-check"><input type="checkbox" aria-label="Select all visible channels" checked={allVisibleSelected} onChange={e => setSelected(e.target.checked ? new Set(visible.map(c => c.id)) : new Set())} /></th>
+            <th className="num" style={{ width: 52 }}>Slot</th><th style={{ width: 200 }}>Name</th><th style={{ width: 140 }}>Receive</th><th style={{ width: 150 }}>Transmit</th>
+            <th style={{ width: 80 }}>Mode</th><th style={{ width: 104 }}>TX tone</th><th style={{ width: 104 }}>RX tone</th><th style={{ width: 44 }} title="Skip when scanning">Skip</th><th>Source</th><th style={{ width: 28 }} aria-label="Issues" />
+          </tr></thead>
+          <tbody>
+            {groups.map(g => [g.key && <tr key={`g-${g.key}`} className="group-row"><td colSpan={11}>{g.key}<span className="faint"> {g.rows.length}</span></td></tr>,
+              ...g.rows.map(c => {
+                const iss = issuesById.get(c.id) ?? [];
+                const err = iss.some(i => i.level === 'error');
+                return <tr key={c.id} id={`row-${c.id}`} className={cx(selected.has(c.id) && 'is-selected', focus === c.id && 'is-focused')} onClick={e => onRowClick(e, c.id)} onMouseDown={e => { if (e.shiftKey) e.preventDefault(); /* no text selection on range-select */ }}
+                  onContextMenu={e => { e.preventDefault(); if (!selected.has(c.id)) selectOnly(c.id); setMenu({ x: e.clientX, y: e.clientY, id: c.id }); }} aria-selected={selected.has(c.id)}>
+                  <td className="col-check"><input type="checkbox" aria-label={`Select ${c.name}`} checked={selected.has(c.id)} onChange={() => toggle(c.id)} /></td>
+                  <td className="num faint mono">{c.slot ?? '—'}</td>
+                  <td><input className="cell-input" value={c.name} aria-label={`Channel ${c.id} name`} onChange={e => patch(c.id, { name: e.target.value })} /></td>
+                  <td><FreqCell mhz={c.rxMHz} label={`${c.name} receive MHz`} onCommit={v => patch(c.id, { rxMHz: v })} /></td>
+                  <td>{c.txMHz === null ? <Badge tone="green">RX only</Badge> : <span className="tx-cell"><Freq mhz={c.txMHz} unit={false} hzDigits={2} /><Badge tone="amber" title="Transmit settings are reviewed before any write">{offsetText(c)}</Badge></span>}</td>
+                  <td><select className="select cell-select" value={c.mode} aria-label={`${c.name} mode`} onChange={e => patch(c.id, { mode: e.target.value as Mode })}>{MODES.map(m => <option key={m}>{m}</option>)}</select></td>
+                  <td><ToneSelect value={c.txSquelch} label={`${c.name} transmit tone`} onChange={s => patch(c.id, { txSquelch: s })} /></td>
+                  <td><ToneSelect value={c.rxSquelch} label={`${c.name} receive tone`} onChange={s => patch(c.id, { rxSquelch: s })} /></td>
+                  <td><input type="checkbox" aria-label={`${c.name} skip when scanning`} checked={!!c.scanSkip} onChange={e => patch(c.id, { scanSkip: e.target.checked || undefined })} /></td>
+                  <td className="faint small">{c.source}</td>
+                  <td>{iss.length > 0 && <span className={cx('dot', err ? 'dot-coral' : 'dot-amber')} role="img" aria-label={iss.map(i => i.detail).join('; ')} title={iss.map(i => i.detail).join('\n')} />}</td>
+                </tr>;
+              })])}
+          </tbody>
+        </table>}
+      </div>
+
+      {inspector && <Resizer pane="after" value={inspectorW} onChange={setInspectorW} min={260} max={560} initial={320} label="Resize the inspector" />}
+      {inspector && <aside className="inspector library-inspector" aria-label="Channel inspector" style={{ width: inspectorW }}>
+        {selCount > 1 ? <MultiInspector count={selCount} onMakeRx={() => patchMany(selected, c => ({ ...c, txMHz: null }), `Made ${selCount} channels receive-only.`)} onClear={() => setSelected(new Set())} /> :
+         focused ? <ChannelInspector key={focused.id} c={focused} issues={issuesById.get(focused.id) ?? []} zone={zoneOf.get(focused.id)} patch={ch => patch(focused.id, ch)}
+           onSetTransmit={() => p.onSetTransmit(focused)} onOpenDigital={p.onOpenDigital} onDuplicate={() => duplicate(focused.id)} onDelete={() => setConfirmDelete([focused.id])} /> :
+         <EmptyState icon={<Database size={20} />} title="No channel selected">Select a row to see and edit every field.</EmptyState>}
+      </aside>}
+    </div>
+
+    <div className="page-foot">
+      <span><strong className="tabular">{profile.channels.length}</strong> channels · <span className="tabular">{rxOnly}</span> receive-only · <span className="tabular">{profile.zones.length}</span> zones</span>
+      {visible.length !== profile.channels.length && <span className="faint">{visible.length} shown</span>}
+      <span className="spacer" />
+      {errorCount > 0 ? <Badge tone="coral" dot>{errorCount} error{errorCount === 1 ? '' : 's'}: fix before saving</Badge> : issueCount > 0 ? <Badge tone="amber" dot>{issueCount} warning{issueCount === 1 ? '' : 's'}</Badge> : <Badge tone="green" dot>Schema validation passed</Badge>}
+      <span className="faint">Validation is not legal or hardware compatibility approval.</span>
+    </div>
+
+    {menu && <Menu label="Channel actions" at={menu} items={rowMenu(menu.id)} onClose={() => setMenu(null)} />}
+    {confirmDelete && <Dialog title={`Delete ${confirmDelete.length} channel${confirmDelete.length === 1 ? '' : 's'}?`} onClose={() => setConfirmDelete(null)}
+      footer={<><Button onClick={() => setConfirmDelete(null)}>Cancel</Button><Button variant="danger" data-autofocus onClick={() => remove(confirmDelete)}>Delete</Button></>}>
+      <p>This removes {confirmDelete.length === 1 ? `“${profile.channels.find(c => c.id === confirmDelete[0])?.name}”` : `${confirmDelete.length} channels`} from this profile. You can undo it with ⌘Z.</p>
+      {p.radioBound && <Callout tone="amber">This profile belongs to a radio. A deleted channel becomes an erased memory in the next write preview, which you review before anything is written.</Callout>}
+    </Dialog>}
+  </div>;
+}
+
+/** Frequency cell: an instrument readout that turns into an input on click or Enter. */
+function FreqCell({ mhz, onCommit, label }: { mhz: number; onCommit: (v: number) => void; label: string }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  const bad = editing && !(Number(text) > 0 && Number(text) <= 6000);
+  if (!editing) return <button type="button" className="freq-cell" aria-label={`${label}: ${mhz.toFixed(5)}. Press Enter to edit`} onClick={() => { setText(mhz.toFixed(5)); setEditing(true); }}><Freq mhz={mhz} unit={false} hzDigits={2} /></button>;
+  const done = (save: boolean) => { if (save && !bad && Number(text) !== mhz) onCommit(Math.round(Number(text) * 1e6) / 1e6); setEditing(false); };
+  return <input className={cx('cell-input mono', bad && 'is-invalid')} autoFocus value={text} aria-label={label} aria-invalid={bad} inputMode="decimal"
+    onChange={e => setText(e.target.value)} onBlur={() => done(true)} onKeyDown={e => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); }} />;
+}
+
+function ToneSelect({ value, onChange, label }: { value: Squelch | undefined; onChange: (s: Squelch | undefined) => void; label: string }) {
+  return <select className="select cell-select" value={toneValue(value)} aria-label={label} onChange={e => onChange(toneFrom(e.target.value, value))}>
+    <option value="">none</option>{value?.type === 'dcs' && <option value="dcs">{describeSquelch(value)}</option>}
+    {CTCSS_TONES.map(t => <option key={t} value={String(t)}>{t.toFixed(1)} Hz</option>)}
+  </select>;
+}
+
+function ChannelInspector({ c, issues, zone, patch, onSetTransmit, onOpenDigital, onDuplicate, onDelete }: {
+  c: Channel; issues: ValidationIssue[]; zone?: string; patch: (ch: Partial<Channel>) => void; onSetTransmit: () => void; onOpenDigital: () => void; onDuplicate: () => void; onDelete: () => void;
+}) {
+  const [rx, setRx] = useState(c.rxMHz.toFixed(5));
+  useEffect(() => setRx(c.rxMHz.toFixed(5)), [c.rxMHz]);
+  const rxBad = !(Number(rx) > 0 && Number(rx) <= 6000);
+  const digital = c.mode === 'DMR' || c.colorCode !== undefined || c.contactId || c.groupListId;
+  return <>
+    <div className="inspector-head"><span className="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name || 'Unnamed channel'}</span>
+      <IconButton label="Duplicate channel" icon={<Copy size={14} />} onClick={onDuplicate} /><IconButton label="Delete channel" icon={<Trash2 size={14} />} onClick={onDelete} /></div>
+    <div className="inspector-readout"><Freq mhz={c.rxMHz} size="lg" /><span className="faint small">{c.txMHz === null ? 'Receive only' : `Transmits on ${c.txMHz.toFixed(5)} MHz (${offsetText(c)})`}</span></div>
+    {issues.length > 0 && <div className="inspector-body" style={{ paddingTop: 10 }}>{issues.map((i, n) => <Callout key={n} tone={i.level === 'error' ? 'coral' : 'amber'}>{i.detail}</Callout>)}</div>}
+    <InspectorSection title="Channel">
+      <Field label="Name" htmlFor="insp-name"><Input id="insp-name" value={c.name} onChange={e => patch({ name: e.target.value })} /></Field>
+      <div className="two-up">
+        <Field label="Memory slot"><Input value={c.slot ?? ''} readOnly disabled aria-label="Memory slot" placeholder="none" /></Field>
+        <Field label="Zone"><Input value={zone ?? ''} readOnly disabled aria-label="Zone" placeholder="none" /></Field>
+      </div>
+      <dl className="kv"><dt>Source</dt><dd>{c.source}</dd><dt>ID</dt><dd className="mono faint">{c.id}</dd></dl>
+    </InspectorSection>
+    <InspectorSection title="Frequencies">
+      <Field label="Receive" htmlFor="insp-rx" error={rxBad ? 'Enter a frequency between 0.0001 and 6000 MHz' : undefined}>
+        <div className="input-group"><Input id="insp-rx" className="mono" value={rx} inputMode="decimal" aria-invalid={rxBad}
+          onChange={e => setRx(e.target.value)} onBlur={() => { if (!rxBad && Number(rx) !== c.rxMHz) patch({ rxMHz: Math.round(Number(rx) * 1e6) / 1e6 }); }}
+          onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /><span className="input-suffix">MHz</span></div>
+      </Field>
+      <Field label="Transmit">
+        {c.txMHz === null
+          ? <div className="row"><Badge tone="green">Receive only</Badge><span className="spacer" /><Button size="sm" onClick={onSetTransmit}>Set transmit frequency…</Button></div>
+          : <div className="row" style={{ flexWrap: "wrap" }}><Freq mhz={c.txMHz} /><Badge tone="amber">review</Badge><span className="grow" /><Button size="sm" onClick={() => patch({ txMHz: null })}>Make receive-only</Button></div>}
+      </Field>
+      <p className="faint small">Squawk never works out a transmit frequency for you. One you enter is flagged for review and reaches a radio only through a write plan you approve.</p>
+    </InspectorSection>
+    <InspectorSection title="Mode and signalling">
+      <Field label="Mode"><Select value={c.mode} onChange={e => patch({ mode: e.target.value as Mode })} aria-label="Mode">{MODES.map(m => <option key={m}>{m}</option>)}</Select></Field>
+      <div className="two-up">
+        <Field label="TX tone"><ToneSelect value={c.txSquelch} label="Transmit tone" onChange={s => patch({ txSquelch: s })} /></Field>
+        <Field label="RX tone"><ToneSelect value={c.rxSquelch} label="Receive tone" onChange={s => patch({ rxSquelch: s })} /></Field>
+      </div>
+      <Checkbox label="Skip when scanning" checked={!!c.scanSkip} onChange={e => patch({ scanSkip: e.target.checked || undefined })} />
+    </InspectorSection>
+    {digital && <InspectorSection title="Digital (DMR)">
+      <dl className="kv"><dt>Colour code</dt><dd>{c.colorCode ?? '—'}</dd><dt>Time slot</dt><dd>{c.timeSlot ? `TS${c.timeSlot}` : '—'}</dd><dt>Contact</dt><dd>{c.contactId ?? '—'}</dd><dt>RX group</dt><dd>{c.groupListId ?? '—'}</dd><dt>Admit</dt><dd>{c.admit ?? '—'}</dd></dl>
+      <Button size="sm" onClick={onOpenDigital}>Edit in Digital studio</Button>
+    </InspectorSection>}
+  </>;
+}
+
+function MultiInspector({ count, onMakeRx, onClear }: { count: number; onMakeRx: () => void; onClear: () => void }) {
+  return <>
+    <div className="inspector-head"><span className="grow">{count} channels selected</span></div>
+    <div className="inspector-body" style={{ paddingTop: 12 }}>
+      <p className="muted small">Use the bulk bar above the grid to set the mode, receive tone or scan skip for all of them at once.</p>
+      <Button onClick={onMakeRx}>Make all receive-only</Button>
+      <Button variant="ghost" onClick={onClear}>Clear selection</Button>
+    </div>
+  </>;
+}

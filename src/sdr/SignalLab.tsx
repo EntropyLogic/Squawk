@@ -7,7 +7,7 @@
  * LIVE appears only when the core says so (hardware, samples at the requested rate).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, Circle, Headphones, Mic, Play, Plus, RefreshCw, Save, Square, Trash2, Volume2, VolumeX } from 'lucide-react';
+import { Activity, ChevronLeft, ChevronRight, Mic, Play, Plus, RefreshCw, Save, Square, Trash2, Volume2, VolumeX } from 'lucide-react';
 import type { Channel } from '../domain/types';
 import {
   applyEvent, badge, CHANNEL_HALF_WIDTH, COLORMAP, decodeBase64, decodePcm, DEMOD_LABEL, IDLE, mhz, offsetFromClick, parseMhz,
@@ -16,14 +16,22 @@ import {
 } from '../domain/sdr';
 import { AudioPlayer, type SdrClient } from '../services/sdr';
 import { describeError } from '../domain/adapterErrors';
+import { Badge, Button, Callout, Checkbox, EmptyState, Freq, IconButton, Input, InspectorSection, Resizer, Select, usePaneWidth } from '../ui/kit';
 
 const W = 1024, SPEC_H = 150, FALL_H = 220;
 const running = (s: SdrStatus) => s.state === 'starting' || s.state === 'streaming';
 const mkId = () => `sq-${Math.random().toString(36).slice(2, 10)}`;
 
-interface Props { client: SdrClient; onAddChannel: (c: Channel) => void; notify: (m: string) => void }
+interface Props {
+  client: SdrClient; onAddChannel: (c: Channel) => void; notify: (m: string) => void;
+  /** Reports the receiver badge (LIVE, SIMULATED, STOPPED…) to the status bar. */
+  onBadge?: (b: { label: string; tone: string } | null) => void;
+}
+const BADGE_TONE = { green: 'green', amber: 'amber', red: 'coral', muted: 'neutral' } as const;
+// Scope colours follow the brand: navy field, teal trace, amber listening marker.
+const SCOPE = { bg: '#061620', grid: '#16303D', trace: '#2BE0D2', fill: '#00B3B822', mark: '#FBBF24', band: '#FBBF2422' };
 
-export function SignalLab({ client, onAddChannel, notify }: Props) {
+export function SignalLab({ client, onAddChannel, notify, onBadge }: Props) {
   const [status, setStatus] = useState<SdrStatus>(IDLE);
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
   const [searching, setSearching] = useState(false);
@@ -39,6 +47,7 @@ export function SignalLab({ client, onAddChannel, notify }: Props) {
   const [presets, setPresets] = useState<Preset[]>([]);
   const [presetName, setPresetName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [railW, setRailW] = usePaneWidth('squawk.labrail.w', 300, 260, 480);
   const spec = useRef<HTMLCanvasElement>(null);
   const fall = useRef<HTMLCanvasElement>(null);
   const player = useRef(new AudioPlayer());
@@ -54,19 +63,19 @@ export function SignalLab({ client, onAddChannel, notify }: Props) {
     const s = statusRef.current;
     const sc = spec.current?.getContext('2d');
     if (sc) {
-      sc.fillStyle = '#071522'; sc.fillRect(0, 0, W, SPEC_H);
-      sc.strokeStyle = '#28445a'; sc.lineWidth = 1;
+      sc.fillStyle = SCOPE.bg; sc.fillRect(0, 0, W, SPEC_H);
+      sc.strokeStyle = SCOPE.grid; sc.lineWidth = 1;
       for (let i = 1; i < 10; i++) { sc.beginPath(); sc.moveTo(i * W / 10, 0); sc.lineTo(i * W / 10, SPEC_H); sc.stroke(); }
       for (let i = 1; i < 7; i++) { sc.beginPath(); sc.moveTo(0, i * SPEC_H / 7); sc.lineTo(W, i * SPEC_H / 7); sc.stroke(); }
       if (s.mode !== 'off') {
         const x = (0.5 + s.offsetHz / e.rateHz) * W, half = CHANNEL_HALF_WIDTH[s.mode] / e.rateHz * W;
-        sc.fillStyle = '#e7fa7522'; sc.fillRect(x - half, 0, 2 * half, SPEC_H);
-        sc.strokeStyle = '#e7fa75'; sc.setLineDash([4, 4]); sc.beginPath(); sc.moveTo(x, 0); sc.lineTo(x, SPEC_H); sc.stroke(); sc.setLineDash([]);
+        sc.fillStyle = SCOPE.band; sc.fillRect(x - half, 0, 2 * half, SPEC_H);
+        sc.strokeStyle = SCOPE.mark; sc.setLineDash([4, 4]); sc.beginPath(); sc.moveTo(x, 0); sc.lineTo(x, SPEC_H); sc.stroke(); sc.setLineDash([]);
       }
       sc.beginPath();
       for (let i = 0; i < bins.length; i++) { const y = SPEC_H - (bins[i] / 255) * (SPEC_H - 6); if (i === 0) sc.moveTo(0, y); else sc.lineTo(i * W / bins.length, y); }
-      sc.strokeStyle = '#1fe2ce'; sc.lineWidth = 1.5; sc.stroke();
-      sc.lineTo(W, SPEC_H); sc.lineTo(0, SPEC_H); sc.closePath(); sc.fillStyle = '#00c9c822'; sc.fill();
+      sc.strokeStyle = SCOPE.trace; sc.lineWidth = 1.5; sc.stroke();
+      sc.lineTo(W, SPEC_H); sc.lineTo(0, SPEC_H); sc.closePath(); sc.fillStyle = SCOPE.fill; sc.fill();
     }
     const fc = fall.current?.getContext('2d');
     if (fc && fall.current) {
@@ -81,7 +90,7 @@ export function SignalLab({ client, onAddChannel, notify }: Props) {
   }, []);
 
   const clearCanvases = useCallback(() => {
-    for (const [c, h] of [[spec.current, SPEC_H], [fall.current, FALL_H]] as const) { const x = c?.getContext('2d'); if (x) { x.fillStyle = '#071522'; x.fillRect(0, 0, W, h); } }
+    for (const [c, h] of [[spec.current, SPEC_H], [fall.current, FALL_H]] as const) { const x = c?.getContext('2d'); if (x) { x.fillStyle = SCOPE.bg; x.fillRect(0, 0, W, h); } }
   }, []);
 
   useEffect(() => {
@@ -114,6 +123,8 @@ export function SignalLab({ client, onAddChannel, notify }: Props) {
   const listenHz = status.centerHz !== null && running(status) && status.mode !== 'off' ? status.centerHz + status.offsetHz : parseMhz(listenText);
   const active = running(status);
   const b = badge(status);
+  useEffect(() => { onBadge?.({ label: b.label, tone: b.tone }); }, [b.label, b.tone, onBadge]);
+  useEffect(() => () => onBadge?.(null), [onBadge]);
   const rate = status.rateHz ?? rateHz;
   const center = status.centerHz ?? (parseMhz(listenText) ?? 0);
 
@@ -218,119 +229,123 @@ export function SignalLab({ client, onAddChannel, notify }: Props) {
   const gainRange = status.gainRange ?? [0, 49.6];
   const selectedDevice = discovery?.devices.find(d => `device:${d.index}` === source);
 
-  return <>
-    <div className="panel sdr-panel">
-      <div className="sdr-toolbar">
-        <div>
-          <div className="eyebrow">LISTENING FREQUENCY</div>
-          <h3 data-private>{listenHz !== null ? mhz(listenHz) : '—'} <span>MHz</span></h3>
-          <div className="sdr-badges">
-            <span className={`pill pill-${b.tone} sdr-badge`} title={b.detail} data-testid="sdr-badge">{b.tone === 'green' && <Circle size={8} fill="currentColor" />}{b.label}</span>
-            <span className="microcopy">{b.detail}</span>
-          </div>
+  const stepLabel = step >= 1000 ? `${step / 1000} kHz` : `${step} Hz`;
+  const tuneTyped = () => { const hz = parseMhz(listenText); if (hz !== null) void retune(hz); };
+
+  return <div className="lab">
+    <section className="lab-main" aria-label="Receiver display">
+      <div className="lab-readout">
+        <div data-private><Freq hz={listenHz} size="xl" /></div>
+        <div className="stack" style={{ gap: 4, minWidth: 0 }}>
+          <span title={b.detail} data-testid="sdr-badge"><Badge tone={BADGE_TONE[b.tone]} dot>{b.label}</Badge></span>
+          <span className="small muted">{b.detail}</span>
         </div>
-        <div className="sdr-controls">
-          <label>Receiver
-            <select value={source} onChange={e => setSource(e.target.value)} disabled={active} aria-label="Receiver">
-              {discovery?.devices.map(d => <option key={d.index} value={`device:${d.index}`}>{d.label}{d.tuner ? ` · ${d.tuner}` : ''}</option>)}
-              <option value="sim">Simulated receiver (test signals, not real)</option>
-            </select>
-          </label>
-          <button className="subtle-button" onClick={find} disabled={searching || active}><RefreshCw size={14} /> {searching ? 'Searching…' : 'Find receivers'}</button>
-          <label>Sample rate
-            <select value={rateHz} onChange={e => setRateHz(Number(e.target.value))} disabled={active} aria-label="Sample rate">
-              {RATES.map(r => <option key={r} value={r}>{(r / 1e6).toFixed(2)} MS/s</option>)}
-            </select>
-          </label>
-          <label>Gain
-            <span className="sdr-inline">
-              <input type="checkbox" checked={gain === null} onChange={e => changeGain(e.target.checked ? null : Math.round((gainRange[0] + gainRange[1]) / 2))} aria-label="Automatic gain" /> Auto
-              <input type="range" min={gainRange[0]} max={gainRange[1]} step={0.5} value={gain ?? gainRange[1] / 2} disabled={gain === null} onChange={e => setGain(Number(e.target.value))} onMouseUp={() => changeGain(gain)} onKeyUp={() => changeGain(gain)} aria-label="Gain (dB)" />
-              <span className="mono">{gain === null ? 'auto' : `${gain.toFixed(1)} dB`}</span>
-            </span>
-          </label>
-          <label>Correction
-            <span className="sdr-inline"><input type="number" min={-200} max={200} step={1} value={ppm} onChange={e => setPpm(Number(e.target.value))} disabled={active} aria-label="Frequency correction (ppm)" className="sdr-small" /> ppm</span>
-          </label>
-        </div>
+        <span className="grow" />
+        {active
+          ? <Button onClick={stop} disabled={busy} icon={<Square size={14} />}>Stop</Button>
+          : <Button variant="primary" size="lg" onClick={start} disabled={busy || searching} icon={<Play size={15} />}>{source === 'sim' ? 'Start simulator' : 'Start receiver'}</Button>}
+      </div>
+      <div className="lab-tuner">
+        <IconButton label={`Step down ${stepLabel}`} icon={<ChevronLeft size={15} />} onClick={() => listenHz !== null && retune(listenHz - step)} />
+        <Input size="sm" className="mono" style={{ width: 120, textAlign: 'right' }} value={listenText} onChange={e => setListenText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') tuneTyped(); }} inputMode="decimal" aria-label="Listening frequency (MHz)" data-private />
+        <span className="small muted">MHz</span>
+        <IconButton label={`Step up ${stepLabel}`} icon={<ChevronRight size={15} />} onClick={() => listenHz !== null && retune(listenHz + step)} />
+        {active && <Button size="sm" variant={pendingTune ? 'primary' : 'secondary'} onClick={tuneTyped} title={pendingTune ? 'Listen on the frequency you typed' : undefined}>Tune</Button>}
+        {pendingTune && <span data-private><Badge tone="amber">Press Enter or Tune to listen on {listenText.trim()} MHz</Badge></span>}
+        <span className="grow" />
+        <span className="small muted">{DEMOD_LABEL[mode]}</span>
+        <span className="sep" style={{ width: 1, height: 18, background: 'var(--border)' }} />
+        <IconButton label={muted ? 'Unmute' : 'Mute'} pressed={muted} icon={muted ? <VolumeX size={15} /> : <Volume2 size={15} />} onClick={() => setMuted(m => !m)} />
+        <input type="range" min={0} max={1} step={0.05} value={volume} onChange={e => setVolume(Number(e.target.value))} aria-label="Volume" style={{ width: 96 }} />
       </div>
 
-      <div className="sdr-tune">
-        <label>Listen (MHz)
-          <input value={listenText} onChange={e => setListenText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { const hz = parseMhz(listenText); if (hz !== null) void retune(hz); } }} inputMode="decimal" aria-label="Listening frequency (MHz)" className="mono" data-private />
-        </label>
-        <button className="subtle-button" aria-label="Step down" onClick={() => listenHz !== null && retune(listenHz - step)}>−{step >= 1000 ? `${step / 1000} kHz` : `${step} Hz`}</button>
-        <button className="subtle-button" aria-label="Step up" onClick={() => listenHz !== null && retune(listenHz + step)}>+{step >= 1000 ? `${step / 1000} kHz` : `${step} Hz`}</button>
-        {active && <button className={pendingTune ? 'primary' : 'subtle-button'} onClick={() => { const hz = parseMhz(listenText); if (hz !== null) void retune(hz); }} title={pendingTune ? 'Listen on the frequency you typed' : undefined}>Tune</button>}
-        {pendingTune && <span className="microcopy sdr-hint">Press Enter or Tune to listen on {listenText.trim()} MHz.</span>}
-        <label>Demodulator
-          <select value={mode} onChange={e => changeMode(e.target.value as DemodMode)} aria-label="Demodulator">
+      <div className="scope">
+        {status.kind === 'simulated' && active && <div className="scope-overlay">SIMULATED SIGNALS · NOT RECEIVED</div>}
+        {!active && status.session > 0 && <div className="scope-overlay frozen">{b.label} · DISPLAY FROZEN AT THE LAST FRAME</div>}
+        {!active && status.session === 0 && <div className="scope-empty"><EmptyState icon={<Activity size={20} />} title="The receiver is off">
+          {selectedDevice ? `${selectedDevice.label} is selected.` : searching ? 'Looking for receivers…' : 'No receiver selected: the simulator draws synthetic test signals.'} Choose a frequency and press {source === 'sim' ? 'Start simulator' : 'Start receiver'}. Nothing is drawn until samples arrive.</EmptyState></div>}
+        <canvas ref={spec} width={W} height={SPEC_H} onClick={clickTune} role="img" aria-label="Spectrum (click to listen)" className="spec" style={{ cursor: active && mode !== 'off' ? 'crosshair' : 'default' }} />
+        <div className="scope-axis" data-private>{ticks.map((t, i) => <span key={i}>{mhz(t, 3)}</span>)}</div>
+        <canvas ref={fall} width={W} height={FALL_H} onClick={clickTune} role="img" aria-label="Waterfall (click to listen)" className="fall" style={{ cursor: active && mode !== 'off' ? 'crosshair' : 'default' }} />
+      </div>
+
+      <div className={`meters${!active && stats ? ' stale' : ''}`} title={!active && stats ? 'Figures from the last session' : undefined}>
+        <div className="meter"><small>Samples</small><strong>{stats ? `${(stats.samplesPerSec / 1e6).toFixed(3)} MS/s` : '—'}</strong><span>{!active ? (stats ? 'last session' : 'not running') : pct !== null ? `${pct}% of ${(stats!.expectedPerSec / 1e6).toFixed(2)} MS/s` : 'starting'}</span></div>
+        <div className="meter"><small>Overflows · dropped</small><strong>{stats ? `${stats.overflows} · ${stats.droppedBuffers}` : '—'}</strong><span>receiver · display buffers</span></div>
+        <div className="meter"><small>Worker CPU</small><strong>{stats ? `${stats.cpuPct.toFixed(1)} %` : '—'}</strong><span>{stats ? `frame ${stats.frameMs.toFixed(2)} ms` : 'one core = 100 %'}</span></div>
+        <div className="meter"><small>Stereo pilot (19 kHz)</small><strong>{stats?.pilotDb != null ? `${stats.pilotDb.toFixed(1)} dB` : '—'}</strong><span>{stats?.pilotDb != null ? (stats.pilotDb >= PILOT_THRESHOLD_DB ? 'detected: FM demodulation verified' : 'not detected') : 'broadcast FM only'}</span></div>
+        <div className="meter"><small>Audio level</small><strong>{stats && status.mode !== 'off' ? `${stats.levelDbfs.toFixed(1)} dBFS` : '—'}</strong><span>{!active ? 'stopped' : muted ? 'muted' : 'playing'}</span></div>
+      </div>
+    </section>
+
+    <Resizer pane="after" value={railW} onChange={setRailW} min={260} max={480} initial={300} label="Resize the receiver panel" />
+    <aside className="lab-rail" aria-label="Receiver settings" style={{ width: railW }}>
+      <InspectorSection title="Receiver">
+        <div className="field"><label className="field-label" htmlFor="sdr-source">Source</label>
+          <Select id="sdr-source" size="sm" value={source} onChange={e => setSource(e.target.value)} disabled={active} aria-label="Receiver">
+            {discovery?.devices.map(d => <option key={d.index} value={`device:${d.index}`}>{d.label}{d.tuner ? ` · ${d.tuner}` : ''}</option>)}
+            <option value="sim">Simulated receiver (test signals, not real)</option>
+          </Select></div>
+        <Button size="sm" onClick={find} disabled={searching || active} icon={<RefreshCw size={13} />}>{searching ? 'Searching…' : 'Find receivers'}</Button>
+        {discovery && !discovery.soapy && <Callout tone="amber">SoapySDR is not installed, so only the simulated receiver is available. On macOS: <code>brew install soapysdr soapyrtlsdr</code>.</Callout>}
+        {discovery?.soapy && discovery.devices.length === 0 && <p className="small muted">No receivers found. Check the USB connection{discovery.error ? ` (${discovery.error})` : ''}.</p>}
+        <div className="field"><label className="field-label" htmlFor="sdr-rate">Sample rate</label>
+          <Select id="sdr-rate" size="sm" value={rateHz} onChange={e => setRateHz(Number(e.target.value))} disabled={active} aria-label="Sample rate">
+            {RATES.map(r => <option key={r} value={r}>{(r / 1e6).toFixed(2)} MS/s</option>)}
+          </Select></div>
+        <div className="field"><span className="field-label">Gain</span>
+          <div className="row" style={{ gap: 8 }}>
+            <Checkbox label="Auto" checked={gain === null} onChange={e => changeGain(e.target.checked ? null : Math.round((gainRange[0] + gainRange[1]) / 2))} aria-label="Automatic gain" />
+            <input type="range" className="grow" min={gainRange[0]} max={gainRange[1]} step={0.5} value={gain ?? gainRange[1] / 2} disabled={gain === null} onChange={e => setGain(Number(e.target.value))} onMouseUp={() => changeGain(gain)} onKeyUp={() => changeGain(gain)} aria-label="Gain (dB)" />
+            <span className="mono small" style={{ width: 54, textAlign: 'right' }}>{gain === null ? 'auto' : `${gain.toFixed(1)} dB`}</span>
+          </div></div>
+        <div className="field"><label className="field-label" htmlFor="sdr-ppm">Frequency correction</label>
+          <div className="input-group"><Input id="sdr-ppm" size="sm" type="number" min={-200} max={200} step={1} value={ppm} onChange={e => setPpm(Number(e.target.value))} disabled={active} aria-label="Frequency correction (ppm)" /><span className="input-suffix">ppm</span></div></div>
+      </InspectorSection>
+
+      <InspectorSection title="Demodulator">
+        <div className="field"><label className="field-label" htmlFor="sdr-mode">Mode</label>
+          <Select id="sdr-mode" size="sm" value={mode} onChange={e => changeMode(e.target.value as DemodMode)} aria-label="Demodulator">
             {(Object.keys(DEMOD_LABEL) as DemodMode[]).map(m => <option key={m} value={m}>{DEMOD_LABEL[m]}</option>)}
-          </select>
-        </label>
-        {mode === 'wfm' && <label>De-emphasis
-          <select value={deemph} onChange={async e => { const d = Number(e.target.value) as 50 | 75; setDeemph(d); if (active) { try { await client.demod(mode, status.offsetHz, d); } catch (x) { fail(x); } } }} aria-label="De-emphasis">
+          </Select></div>
+        {mode === 'wfm' && <div className="field"><label className="field-label" htmlFor="sdr-deemph">De-emphasis</label>
+          <Select id="sdr-deemph" size="sm" value={deemph} onChange={async e => { const d = Number(e.target.value) as 50 | 75; setDeemph(d); if (active) { try { await client.demod(mode, status.offsetHz, d); } catch (x) { fail(x); } } }} aria-label="De-emphasis">
             <option value={75}>75 µs (Americas, Korea)</option><option value={50}>50 µs (Europe, elsewhere)</option>
-          </select>
-        </label>}
-        <span className="sdr-inline sdr-volume">
-          <button className="icon-button" onClick={() => setMuted(m => !m)} aria-label={muted ? 'Unmute' : 'Mute'}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}</button>
-          <input type="range" min={0} max={1} step={0.05} value={volume} onChange={e => setVolume(Number(e.target.value))} aria-label="Volume" />
-        </span>
-        <div className="sdr-start">
-          {active
-            ? <button className="secondary" onClick={stop} disabled={busy}><Square size={15} /> Stop</button>
-            : <button className="primary" onClick={start} disabled={busy || searching}><Play size={15} /> {source === 'sim' ? 'Start simulator' : 'Start receiver'}</button>}
-        </div>
-      </div>
+          </Select></div>}
+        <p className="faint small">Click the spectrum or waterfall to listen there. Steps snap to {stepLabel}.</p>
+      </InspectorSection>
 
-      <div className="sdr-display">
-        {status.kind === 'simulated' && active && <div className="sdr-overlay">SIMULATED SIGNALS · NOT RECEIVED</div>}
-        {!active && status.session > 0 && <div className="sdr-overlay sdr-overlay-frozen">{b.label} · DISPLAY FROZEN AT THE LAST FRAME</div>}
-        <canvas ref={spec} width={W} height={SPEC_H} onClick={clickTune} role="img" aria-label="Spectrum (click to listen)" className={active && mode !== 'off' ? 'tunable' : ''} />
-        <div className="sdr-axis" data-private>{ticks.map((t, i) => <span key={i}>{mhz(t, 3)}</span>)}</div>
-        <canvas ref={fall} width={W} height={FALL_H} onClick={clickTune} role="img" aria-label="Waterfall (click to listen)" className={active && mode !== 'off' ? 'tunable' : ''} />
-      </div>
+      <InspectorSection title="Capture">
+        <Button size="sm" onClick={toggleRecord} disabled={!active || status.mode === 'off'} icon={status.recording?.state === 'recording' ? <Square size={13} /> : <Mic size={13} />}>
+          {status.recording?.state === 'recording' ? `Stop recording (${status.recording.seconds.toFixed(0)} s)` : 'Record audio'}
+        </Button>
+        <Button size="sm" onClick={saveChannel} disabled={listenHz === null || mode === 'off'} icon={<Plus size={13} />}>Save as receive-only channel</Button>
+        {status.recording && <p className="small muted" data-private>{status.recording.path} · {status.recording.seconds.toFixed(1)} s · {status.recording.state}</p>}
+      </InspectorSection>
 
-      <div className={`sdr-metrics${!active && stats ? ' stale' : ''}`} title={!active && stats ? 'Figures from the last session' : undefined}>
-        <div><small>Samples</small><strong className="mono">{stats ? `${(stats.samplesPerSec / 1e6).toFixed(3)} MS/s` : '—'}</strong><span>{!active ? (stats ? 'last session' : 'not running') : pct !== null ? `${pct}% of ${(stats!.expectedPerSec / 1e6).toFixed(2)} MS/s` : 'starting'}</span></div>
-        <div><small>Overflows · dropped</small><strong className="mono">{stats ? `${stats.overflows} · ${stats.droppedBuffers}` : '—'}</strong><span>receiver · display buffers</span></div>
-        <div><small>Worker CPU</small><strong className="mono">{stats ? `${stats.cpuPct.toFixed(1)} %` : '—'}</strong><span>{stats ? `frame ${stats.frameMs.toFixed(2)} ms` : 'one core = 100 %'}</span></div>
-        <div><small>Stereo pilot (19 kHz)</small><strong className="mono">{stats?.pilotDb != null ? `${stats.pilotDb.toFixed(1)} dB` : '—'}</strong><span>{stats?.pilotDb != null ? (stats.pilotDb >= PILOT_THRESHOLD_DB ? 'detected: FM demodulation verified' : 'not detected') : 'broadcast FM only'}</span></div>
-        <div><small>Audio level</small><strong className="mono">{stats && status.mode !== 'off' ? `${stats.levelDbfs.toFixed(1)} dBFS` : '—'}</strong><span>{!active ? 'stopped' : muted ? 'muted' : 'playing'}</span></div>
-      </div>
+      <InspectorSection title={`Presets${presets.length ? ` (${presets.length})` : ''}`}>
+        {presets.length === 0 && <p className="small muted">No presets yet. Saved listening frequencies stay on this computer.</p>}
+        <div className="stack" style={{ gap: 2 }}>{presets.map(p => <div key={p.id} className="row" style={{ gap: 6 }}>
+          <button type="button" className="btn btn-ghost btn-sm grow" style={{ justifyContent: 'flex-start', minWidth: 0 }} onClick={() => loadPreset(p)} title={`Listen: ${p.mode.toUpperCase()} · ${(p.rateHz / 1e6).toFixed(2)} MS/s · gain ${p.gainDb === null ? 'auto' : `${p.gainDb} dB`}`}>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span><span className="grow" /><span className="mono faint" data-private>{mhz(p.listenHz, 3)}</span>
+          </button>
+          <IconButton label={`Delete preset ${p.name}`} icon={<Trash2 size={13} />} onClick={async () => { try { await client.deletePreset(p.id); setPresets(ps => ps.filter(x => x.id !== p.id)); } catch (e) { fail(e); } }} />
+        </div>)}</div>
+        <form className="row" style={{ gap: 6 }} onSubmit={e => { e.preventDefault(); void savePreset(); }}>
+          <Input size="sm" value={presetName} onChange={e => setPresetName(e.target.value)} placeholder="Preset name (optional)" aria-label="Preset name" maxLength={60} />
+          <Button size="sm" type="submit" disabled={listenHz === null || mode === 'off'} icon={<Save size={13} />}>Save</Button>
+        </form>
+      </InspectorSection>
 
-      <div className="panel-footer sdr-footer">
-        <button className="secondary" onClick={toggleRecord} disabled={!active || status.mode === 'off'}>
-          {status.recording?.state === 'recording' ? <><Square size={14} /> Stop recording ({status.recording.seconds.toFixed(0)} s)</> : <><Mic size={14} /> Record audio</>}
-        </button>
-        <button className="secondary" onClick={saveChannel} disabled={listenHz === null || mode === 'off'}><Plus size={15} /> Save as receive-only channel</button>
-        <span className="microcopy">Receive only: the receiver cannot transmit, and Squawk never changes receiver settings such as bias-tee power or EEPROM.{selectedDevice && !active ? ` Selected: ${selectedDevice.label}.` : ''}</span>
-      </div>
-    </div>
+      <InspectorSection title="Session" open={false}>
+        <dl className="kv">
+          <dt>Session</dt><dd>{status.kind ? `${status.kind} · ${status.state}` : 'none'}</dd>
+          {discovery?.devices.map(d => <span key={d.index} style={{ display: 'contents' }}><dt>{d.label}</dt><dd>{[d.driver, d.tuner].filter(Boolean).join(' · ')}</dd></span>)}
+          {status.lastError && <><dt>Last message</dt><dd data-private>{status.lastError[1]}</dd></>}
+        </dl>
+      </InspectorSection>
 
-    <div className="two-columns">
-      <div className="panel">
-        <div className="panel-header"><div><h3>Presets</h3><p>Listening frequencies you saved. Stored on this computer.</p></div><Headphones size={19} className="muted-icon" /></div>
-        {presets.length === 0 && <p className="microcopy">No presets yet.</p>}
-        {presets.map(p => <div key={p.id} className="detail-row">
-          <div className="mini-icon"><Activity size={16} /></div>
-          <div><strong>{p.name}</strong><span className="mono" data-private>{mhz(p.listenHz)} MHz · {p.mode.toUpperCase()} · {(p.rateHz / 1e6).toFixed(2)} MS/s · gain {p.gainDb === null ? 'auto' : `${p.gainDb} dB`}</span></div>
-          <button className="subtle-button" onClick={() => loadPreset(p)}>Listen</button>
-          <button className="icon-button" aria-label={`Delete preset ${p.name}`} onClick={async () => { try { await client.deletePreset(p.id); setPresets(ps => ps.filter(x => x.id !== p.id)); } catch (e) { fail(e); } }}><Trash2 size={15} /></button>
-        </div>)}
-        <div className="input-action"><input value={presetName} onChange={e => setPresetName(e.target.value)} placeholder="Preset name (optional)" aria-label="Preset name" maxLength={60} /><button className="secondary" onClick={savePreset} disabled={listenHz === null || mode === 'off'}><Save size={15} /> Save preset</button></div>
-      </div>
-      <div className="panel">
-        <div className="panel-header"><div><h3>Receiver</h3><p>Found through SoapySDR in a separate process.</p></div><RefreshCw size={18} className="muted-icon" /></div>
-        {!discovery && <p className="microcopy">Press “Find receivers” to look for a connected SDR. The simulated receiver works without hardware.</p>}
-        {discovery && !discovery.soapy && <div className="inline-warning">SoapySDR is not installed, so only the simulated receiver is available. On macOS: <code>brew install soapysdr soapyrtlsdr</code>.</div>}
-        {discovery?.soapy && discovery.devices.length === 0 && <p className="microcopy">No receivers found. Check the USB connection{discovery.error ? ` (${discovery.error})` : ''}.</p>}
-        {discovery?.devices.map(d => <div key={d.index} className="settings-row"><span>{d.label}</span><strong>{[d.driver, d.tuner].filter(Boolean).join(' · ')}</strong></div>)}
-        <div className="settings-row"><span>Session</span><strong>{status.kind ? `${status.kind} · ${status.state}` : 'none'}</strong></div>
-        {status.lastError && <div className="settings-row"><span>Last message</span><strong data-private>{status.lastError[1]}</strong></div>}
-        {status.recording && <div className="settings-row"><span>Recording</span><strong data-private>{status.recording.path} · {status.recording.seconds.toFixed(1)} s · {status.recording.state}</strong></div>}
-      </div>
-    </div>
-  </>;
+      <div className="inspector-body"><Callout>Receive only: the receiver cannot transmit, and Squawk never changes receiver settings such as bias-tee power or EEPROM.</Callout></div>
+    </aside>
+  </div>;
 }

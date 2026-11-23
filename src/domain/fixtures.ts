@@ -1,4 +1,4 @@
-import type { DeviceReference, RadioProfile } from './types';
+import type { RadioProfile } from './types';
 
 export const DEMO_PROFILE: RadioProfile = {
   schemaVersion: 3,
@@ -16,10 +16,3 @@ export const DEMO_PROFILE: RadioProfile = {
   groupLists: [],
   updatedAt: '2026-11-19T00:00:00.000Z',
 };
-/** Upstream support is evidence of a potential adapter, NOT Squawk validation. */
-export const RADIO_REFERENCES: DeviceReference[] = [
-  { id: 'r1', vendor: 'Baofeng', model: 'UV-5R', kind: 'analog', upstream: 'CHIRP', support: 'upstream-reference', notes: 'Candidate for Phase 0 hardware tests' },
-  { id: 'r2', vendor: 'AnyTone', model: 'AT-D878UV', kind: 'digital', upstream: 'QDMR', support: 'upstream-reference', notes: 'QDMR lists this device; Squawk not verified' },
-  { id: 'r3', vendor: 'TYT', model: 'MD-UV390', kind: 'digital', upstream: 'QDMR', support: 'upstream-reference', notes: 'Codeplug and firmware variants require validation' },
-  { id: 'r4', vendor: 'RTL-SDR', model: 'Generic USB receiver', kind: 'sdr', upstream: 'SDR++', support: 'upstream-reference', notes: 'Receive-only SDR candidate; drivers required' },
-];

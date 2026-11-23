@@ -1,5 +1,9 @@
+/**
+ * Squawk assistant: context and model on the left, the conversation in the middle, and the
+ * change review (proposals waiting for approval) and repeater lists on the right. Model output
+ * is untrusted: it can only produce typed proposals, applied from the approval handler.
+ */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import { BookOpen, Check, CircleAlert, Cpu, LockKeyhole, RefreshCw, RotateCcw, Send, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
 import type { Channel, RadioProfile } from '../domain/types';
 import type { RepeaterHit, SourcesClient } from '../services/sources';
@@ -8,8 +12,8 @@ import { validateProfile } from '../domain/validation';
 import { describeError } from '../domain/adapterErrors';
 import { FLAG_TEXT, fallbackText, requestWarnings, type AgentClient, type AgentStatus, type AgentTurn, type ModelDetails, type PlanView, type Counts } from '../services/agent';
 
-type Tone = 'muted' | 'teal' | 'green' | 'amber' | 'red';
-const Pill = ({ children, tone = 'muted' }: { children: ReactNode; tone?: Tone }) => <span className={`pill pill-${tone}`}>{children}</span>;
+import { Badge, Button, Callout, EmptyState, IconButton, Select, Tabs, Textarea } from '../ui/kit';
+
 const MODEL_KEY = 'squawk.assistant.model';
 const loadModel = () => { try { return localStorage.getItem(MODEL_KEY) ?? ''; } catch { return ''; } };
 const saveModel = (m: string) => { try { localStorage.setItem(MODEL_KEY, m); } catch { /* per-viewer convenience only */ } };
@@ -28,6 +32,7 @@ export function AssistantPage({ client, sources, profile, flush, onApplied, onAd
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<Exchange[]>([]);
+  const [side, setSide] = useState<'review' | 'sources'>('review');
   const end = useRef<HTMLDivElement>(null);
   const usable = status?.models.filter(m => !m.unavailable) ?? [];
   const chosen = usable.find(m => m.name === model);
@@ -55,6 +60,7 @@ export function AssistantPage({ client, sources, profile, flush, onApplied, onAd
       await flush(); // the assistant reads the latest SAVED revision
       const turn = await client.run(profile.id, chosen.name, message);
       setHistory(h => h.map((x, i) => i === index ? { ...x, turn, planState: turn.plan ? 'pending' : null } : x));
+      if (turn.plan) setSide('review');
     } catch (e) {
       setHistory(h => h.map((x, i) => i === index ? { ...x, error: describeError(e) } : x));
     } finally { setBusy(false); }
@@ -79,92 +85,104 @@ export function AssistantPage({ client, sources, profile, flush, onApplied, onAd
     try { await client.reset(profile.id); setHistory([]); } catch (e) { notify(describeError(e)); }
   }
 
-  return <div className="assistant-layout">
-    <div className="panel assistant-panel">
-      <div className="panel-header"><div><div className="eyebrow">LOCAL MODEL · {profile.name.toUpperCase()}</div><h3>Ask about this profile</h3>
-        <p>The assistant can read this profile, explain settings from Squawk’s glossary, and propose receive-only channels, DMR contacts and zones. Every proposal waits for your approval.</p></div>
-        <button className="icon-button" onClick={reset} aria-label="Start a new conversation" title="New conversation"><RotateCcw size={17} /></button></div>
-      {history.length === 0 && <div className="prompt-presets">{['Add a receive-only FM channel at 145.800 MHz called ISS Downlink', 'Create a zone called Weather with my NOAA channel', 'What is a CTCSS tone?'].map(p =>
-        <button key={p} disabled={!chosen || busy} onClick={() => send(p)}><Sparkles size={14} />{p}</button>)}</div>}
-      <div className="conversation" aria-live="polite">
-        {history.map((x, i) => <div key={i} className="exchange">
-          <div className="bubble user">{x.prompt}</div>
-          {!x.turn && !x.error && <div className="bubble assistant pending">Thinking with {chosen?.name ?? 'the model'}…</div>}
-          {x.error && <div className="bubble assistant error"><CircleAlert size={15} /> {x.error}</div>}
-          {requestWarnings(x.prompt).map(w => <div key={w} className="flag request-flag"><CircleAlert size={14} /> {w}</div>)}
-          {x.turn && <TurnView turn={x.turn} profileName={profile.name} planState={x.planState} onDecide={approve => x.turn?.plan && decide(i, x.turn.plan, approve)} />}
+  const planned = history.map((x, i) => ({ x, i })).filter(({ x }) => x.turn?.plan).reverse();
+  const pendingCount = planned.filter(({ x }) => x.planState === 'pending').length;
+  const SAMPLES = ['Add a receive-only FM channel at 145.800 MHz called ISS Downlink', 'Create a zone called Weather with my NOAA channel', 'What is a CTCSS tone?'];
+
+  return <div className="assistant-ws">
+    <aside className="ctx" aria-label="Assistant context">
+      <div className="rail-section"><h2>Context</h2>
+        <dl className="kv"><dt>Profile</dt><dd>{profile.name}</dd><dt>Revision</dt><dd>{profile.revision}</dd><dt>Channels</dt><dd>{profile.channels.length}</dd><dt>Contacts</dt><dd>{profile.contacts.length}</dd><dt>Zones</dt><dd>{profile.zones.length}</dd></dl>
+        {draftInvalid && <Callout tone="amber">This profile has validation errors, so your latest edits are not saved. The assistant works from the last saved revision.</Callout>}
+      </div>
+      <div className="rail-section"><h2><Cpu size={14} /> Local model {status?.running ? <Badge tone="green" dot>Ollama {status.version}</Badge> : status ? <Badge tone="amber" dot>Not running</Badge> : null}</h2>
+        {!status && <p className="small muted">Checking for Ollama…</p>}
+        {status && !status.running && <Callout tone="amber">Ollama is not running on this computer (port {status.port}). Start the Ollama app, then check again. Squawk never uses an online model.</Callout>}
+        {status?.running && !status.versionSupported && <Callout tone="amber">Ollama {status.version} is too old for structured answers. Update it to 0.5 or later.</Callout>}
+        {status?.running && <>
+          <div className="field"><label className="field-label" htmlFor="agent-model">Model</label>
+            <Select id="agent-model" size="sm" value={chosen ? model : ''} onChange={e => { setModel(e.target.value); saveModel(e.target.value); }}>
+              <option value="">Choose a model…</option>
+              {status.models.map(m => <option key={m.name} value={m.name} disabled={!!m.unavailable}>{m.name}{m.parameterSize ? ` · ${m.parameterSize}` : ''}{m.unavailable ? ` (not available: ${m.unavailable})` : ''}</option>)}
+            </Select></div>
+          {usable.length === 0 && <p className="small muted">No local chat models are installed. Install one with Ollama (for example a 3–9B model) and check again.</p>}
+          {chosen && <dl className="kv"><dt>Size</dt><dd>{chosen.parameterSize} {chosen.quantization} · {gb(chosen.sizeBytes)}</dd><dt>Digest</dt><dd className="mono">{chosen.digest}</dd></dl>}
+          {details?.licenseExcerpt && <details><summary className="small muted">Model licence (from Ollama)</summary><pre className="restore" style={{ maxHeight: 200, overflow: 'auto' }}>{details.licenseExcerpt}</pre></details>}
+          <p className="faint small">Ollama on 127.0.0.1:{status.port}. Models that run on a remote server are listed but cannot be chosen. Smaller models are faster but follow instructions less reliably.</p>
+        </>}
+        <Button size="sm" variant="ghost" icon={<RefreshCw size={13} />} onClick={refresh}>Check again</Button>
+      </div>
+      <div className="rail-section"><Callout icon={<LockKeyhole size={15} />}>The assistant cannot write to radios, transmit, flash firmware, run programs, open files or use the internet. It cannot approve its own proposals, and model answers can be wrong.</Callout></div>
+    </aside>
+
+    <section className="convo" aria-label="Conversation">
+      <div className="page-toolbar"><h2 className="grow" style={{ font: '600 var(--fs-14)/1 var(--font-display)' }}>Ask about “{profile.name}”</h2>
+        <IconButton label="Start a new conversation" icon={<RotateCcw size={15} />} onClick={reset} /></div>
+      <div className="thread" aria-live="polite">
+        {history.length === 0 && <EmptyState icon={<Sparkles size={20} />} title="What would you like to change?" actions={<>{SAMPLES.map(p => <Button key={p} size="sm" disabled={!chosen || busy} onClick={() => send(p)}>{p}</Button>)}</>}>
+          The assistant can read this profile, explain settings from Squawk’s glossary, and propose receive-only channels, DMR contacts and zones. Every proposal waits for your approval in the change review.</EmptyState>}
+        {history.map((x, i) => <div key={i} className="stack" style={{ gap: 8 }}>
+          <div className="msg msg-user">{x.prompt}</div>
+          {requestWarnings(x.prompt).map(w => <Callout key={w} tone="amber">{w}</Callout>)}
+          {!x.turn && !x.error && <div className="msg msg-assistant muted">Thinking with {chosen?.name ?? 'the model'}…</div>}
+          {x.error && <div className="msg msg-assistant"><Callout tone="coral">{x.error}</Callout></div>}
+          {x.turn && <TurnView turn={x.turn} planState={x.planState} onReview={() => setSide('review')} />}
         </div>)}
         <div ref={end} />
       </div>
-      {draftInvalid && <div className="inline-warning"><CircleAlert size={16} /> This profile has validation errors, so your latest edits are not saved. The assistant works from the last saved revision.</div>}
-      <form className="prompt-box" onSubmit={e => { e.preventDefault(); send(); }}>
-        <textarea rows={3} maxLength={2000} placeholder={chosen ? 'Example: add a receive-only channel at 162.400 MHz called NOAA WX2' : 'Choose a local model first'}
+      <form className="composer" onSubmit={e => { e.preventDefault(); send(); }}>
+        <Textarea rows={2} maxLength={2000} placeholder={chosen ? 'Example: add a receive-only channel at 162.400 MHz called NOAA WX2 (⌘↵ to send)' : 'Choose a local model first'}
           value={text} disabled={!chosen} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(); }} aria-label="Message to the assistant" />
-        <div className="review-actions">
-          {busy && <button type="button" className="secondary" onClick={() => client.cancel()}><Square size={15} /> Stop</button>}
-          <button className="primary" type="submit" disabled={!chosen || busy || !text.trim()}><Send size={16} /> Send</button>
-        </div>
+        {busy && <Button onClick={() => client.cancel()} icon={<Square size={14} />}>Stop</Button>}
+        <Button variant="primary" type="submit" disabled={!chosen || busy || !text.trim()} icon={<Send size={14} />}>Send</Button>
       </form>
-    </div>
+    </section>
 
-    <div className="side-column"><div className="panel review-panel">
-      <div className="panel-header"><div><div className="eyebrow">ON THIS COMPUTER ONLY</div><h3>Model</h3></div><Cpu className="muted-icon" size={19} /></div>
-      {!status && <p className="microcopy">Checking for Ollama…</p>}
-      {status && !status.running && <div className="inline-warning"><CircleAlert size={16} /><span>Ollama is not running on this computer (port {status.port}). Start the Ollama app, then check again. Squawk never uses an online model.</span></div>}
-      {status?.running && !status.versionSupported && <div className="inline-warning"><CircleAlert size={16} /> Ollama {status.version} is too old for structured answers. Update it to 0.5 or later.</div>}
-      {status?.running && <>
-        <label className="confirm-label" htmlFor="agent-model">Local model</label>
-        <select id="agent-model" className="table-select model-select" value={chosen ? model : ''} onChange={e => { setModel(e.target.value); saveModel(e.target.value); }}>
-          <option value="">Choose a model…</option>
-          {status.models.map(m => <option key={m.name} value={m.name} disabled={!!m.unavailable}>{m.name}{m.parameterSize ? ` · ${m.parameterSize}` : ''}{m.unavailable ? ` (not available: ${m.unavailable})` : ''}</option>)}
-        </select>
-        {usable.length === 0 && <p className="microcopy">No local chat models are installed. Install one with Ollama (for example a 3–9B model) and check again.</p>}
-        {chosen && <div className="settings-row"><span>Size</span><strong>{chosen.parameterSize} {chosen.quantization} · {gb(chosen.sizeBytes)}</strong></div>}
-        {chosen && <div className="settings-row"><span>Digest</span><strong className="mono">{chosen.digest}</strong></div>}
-        {details?.licenseExcerpt && <details className="license"><summary className="microcopy">Model licence (from Ollama)</summary><pre>{details.licenseExcerpt}</pre></details>}
-        <p className="microcopy">Ollama {status.version} on 127.0.0.1:{status.port}. Models that run on a remote server are listed but cannot be chosen. Smaller models are faster but follow instructions less reliably.</p>
-      </>}
-      <button className="subtle-button" onClick={refresh}><RefreshCw size={15} /> Check again</button>
-      <div className="agent-policy"><LockKeyhole size={16} /> The assistant cannot write to radios, transmit, flash firmware, run programs, open files or use the internet. It cannot approve its own proposals, and model answers can be wrong.</div>
-    </div>
-    <SourcesPanel client={sources} notify={notify} onAddChannel={onAddChannel} /></div>
+    <aside className="proposal" aria-label="Change review and repeater lists">
+      <Tabs label="Assistant side panel" value={side} onChange={setSide} tabs={[{ id: 'review', label: 'Change review', count: pendingCount || undefined }, { id: 'sources', label: 'Repeater lists' }]} />
+      {side === 'review' && (planned.length === 0
+        ? <EmptyState icon={<ShieldCheck size={20} />} title="No proposals yet">When the assistant proposes changes, they appear here with every change spelled out. Nothing changes until you apply them.</EmptyState>
+        : <div className="inspector-body stack" style={{ paddingTop: 12 }}>{planned.map(({ x, i }) => <PlanCard key={i} plan={x.turn!.plan!} profileName={profile.name} state={x.planState} onDecide={approve => x.turn?.plan && decide(i, x.turn.plan, approve)} />)}</div>)}
+      {side === 'sources' && <SourcesPanel client={sources} notify={notify} onAddChannel={onAddChannel} />}
+    </aside>
   </div>;
 }
 
 function CountsRow({ before, after }: { before: Counts; after: Counts }) {
-  return <div className="counts">{COUNT_LABELS.map(([k, label]) => <span key={k} className={before[k] !== after[k] ? 'changed' : ''}>{label}: {before[k]}{before[k] !== after[k] ? ` → ${after[k]}` : ''}</span>)}</div>;
+  return <div className="row small" style={{ gap: 12 }}>{COUNT_LABELS.map(([k, label]) => <span key={k} className={before[k] !== after[k] ? '' : 'muted'} style={before[k] !== after[k] ? { fontWeight: 600 } : undefined}>{label}: {before[k]}{before[k] !== after[k] ? ` → ${after[k]}` : ''}</span>)}</div>;
 }
 
-function TurnView({ turn, profileName, planState, onDecide }: { turn: AgentTurn; profileName: string; planState: Exchange['planState']; onDecide: (approve: boolean) => void }) {
+function TurnView({ turn, planState, onReview }: { turn: AgentTurn; planState: Exchange['planState']; onReview: () => void }) {
   const text = turn.reply ?? turn.question;
-  return <div className="bubble assistant">
-    <div className="bubble-meta"><span>{turn.model} · {(turn.elapsedMs / 1000).toFixed(1)} s · model output, unverified</span>{turn.question && <Pill tone="teal">Question</Pill>}</div>
-    {text ? <p className="reply-text">{text}</p> : <><p className="reply-text muted">The assistant did not finish with an answer.</p>
-      <div className="fallback"><span className="eyebrow">FROM SQUAWK, NOT THE MODEL</span><p className="reply-text">{fallbackText(turn)}</p></div></>}
-    {turn.flags.map(f => <div key={f} className="flag"><CircleAlert size={14} /> {FLAG_TEXT[f] ?? f}</div>)}
-    {turn.sources.length > 0 && <div className="sources"><BookOpen size={14} /> Consulted: {turn.sources.map(s => s.title).join(', ')} <span className="microcopy">(Squawk glossary, local)</span></div>}
-    {turn.retrieval.length > 0 && <div className="sources"><BookOpen size={14} /> Searched your repeater lists: {turn.retrieval.map(r => `${r.source} (${r.origin}, updated ${r.importedAt?.slice(0, 10) ?? 'never'})`).join('; ')}</div>}
-    {turn.plan && <PlanCard plan={turn.plan} profileName={profileName} state={planState} onDecide={onDecide} />}
-    <details className="trace"><summary className="microcopy">What the assistant did ({turn.steps} step{turn.steps === 1 ? '' : 's'})</summary>
-      <ol>{turn.trace.map(s => <li key={s.step}><span className="mono">{s.tool}</span> <Pill tone={s.outcome === 'rejected' || s.outcome === 'invalid' ? 'amber' : s.outcome === 'proposed' ? 'teal' : 'muted'}>{s.outcome}</Pill>{s.code && <span className="mono microcopy"> {s.code}</span>}{s.detail && <span className="microcopy"> {s.detail}</span>}</li>)}</ol>
+  return <div className="msg msg-assistant stack" style={{ gap: 8 }}>
+    <div className="row faint small" style={{ gap: 8 }}><span className="grow">{turn.model} · {(turn.elapsedMs / 1000).toFixed(1)} s · model output, unverified</span>{turn.question && <Badge tone="teal">Question</Badge>}</div>
+    {text ? <p style={{ whiteSpace: 'pre-wrap' }}>{text}</p> : <><p className="muted">The assistant did not finish with an answer.</p>
+      <Callout><strong>From Squawk, not the model:</strong> {fallbackText(turn)}</Callout></>}
+    {turn.flags.map(f => <Callout key={f} tone="amber">{FLAG_TEXT[f] ?? f}</Callout>)}
+    {turn.sources.length > 0 && <p className="small muted"><BookOpen size={12} /> Consulted: {turn.sources.map(s => s.title).join(', ')} (Squawk glossary, local)</p>}
+    {turn.retrieval.length > 0 && <p className="small muted"><BookOpen size={12} /> Searched your repeater lists: {turn.retrieval.map(r => `${r.source} (${r.origin}, updated ${r.importedAt?.slice(0, 10) ?? 'never'})`).join('; ')}</p>}
+    {turn.plan && <button type="button" className="callout callout-teal" style={{ textAlign: 'left', cursor: 'pointer' }} onClick={onReview}>
+      <ShieldCheck size={15} /><div className="grow"><strong>{turn.plan.proposals.length} proposed change{turn.plan.proposals.length === 1 ? '' : 's'}</strong> · {planState === 'applied' ? 'applied' : planState === 'rejected' ? 'rejected' : planState === 'stale' ? 'out of date' : 'waiting for your approval in the change review'}</div></button>}
+    <details><summary className="small muted">What the assistant did ({turn.steps} step{turn.steps === 1 ? '' : 's'})</summary>
+      <ol style={{ margin: '6px 0 0 18px', padding: 0 }}>{turn.trace.map(s => <li key={s.step} className="tool-step"><code className="mono">{s.tool}</code> <Badge tone={s.outcome === 'rejected' || s.outcome === 'invalid' ? 'amber' : s.outcome === 'proposed' ? 'teal' : 'neutral'}>{s.outcome}</Badge>{s.code && <span className="mono faint"> {s.code}</span>}{s.detail && <span className="faint"> {s.detail}</span>}</li>)}</ol>
     </details>
   </div>;
 }
 
 function PlanCard({ plan, profileName, state, onDecide }: { plan: PlanView; profileName: string; state: Exchange['planState']; onDecide: (approve: boolean) => void }) {
-  return <div className="plan-card">
-    <div className="plan-head"><ShieldCheck size={16} /><strong>{plan.proposals.length} proposed change{plan.proposals.length === 1 ? '' : 's'} · nothing has changed yet</strong>
-      {state === 'applied' ? <Pill tone="green">Applied</Pill> : state === 'rejected' ? <Pill>Rejected</Pill> : state === 'stale' ? <Pill tone="amber">Out of date</Pill> : <Pill tone="amber">Needs your approval</Pill>}</div>
-    <p className="microcopy">For “{profileName}”, revision {plan.baseRevision}. If the profile changes before you approve, this proposal is refused and you can ask again.</p>
+  return <div className="pane"><div className="pane-body stack">
+    <div className="row" style={{ alignItems: 'flex-start' }}><ShieldCheck size={16} style={{ marginTop: 2 }} /><strong className="grow">{plan.proposals.length} proposed change{plan.proposals.length === 1 ? '' : 's'} · nothing has changed yet</strong>
+      {state === 'applied' ? <Badge tone="green">Applied</Badge> : state === 'rejected' ? <Badge>Rejected</Badge> : state === 'stale' ? <Badge tone="amber">Out of date</Badge> : <Badge tone="amber" dot>Needs your approval</Badge>}</div>
+    <p className="small muted">For “{profileName}”, revision {plan.baseRevision}. If the profile changes before you approve, this proposal is refused and you can ask again.</p>
     <CountsRow before={plan.before} after={plan.after} />
-    <ol className="proposals">{plan.proposals.map(p => <li key={p.id}><span>{p.summary}</span>
-      {p.warnings.map(w => <div key={w} className="flag"><CircleAlert size={14} /> {w}</div>)}
-      {p.provenance && <div className="provenance"><BookOpen size={13} /> From “{p.provenance.source}” ({p.provenance.origin}), row {p.provenance.row}, updated {p.provenance.importedAt?.slice(0, 10) ?? 'never'}. {p.provenance.note}</div>}
-      <details><summary className="microcopy">Exact data</summary><pre>{JSON.stringify(p.entity, null, 1)}</pre></details></li>)}</ol>
-    {plan.issues.length > 0 && <div className="stack">{plan.issues.slice(0, 5).map((i, n) => <div key={n} className="validation-row"><CircleAlert size={14} /><span>{i.detail}</span><Pill tone={i.level === 'error' ? 'red' : 'amber'}>{i.level}</Pill></div>)}</div>}
-    {state === 'pending' && <div className="review-actions">
-      <button className="primary" onClick={() => onDecide(true)}><Check size={16} /> Apply {plan.proposals.length} change{plan.proposals.length === 1 ? '' : 's'}</button>
-      <button className="secondary" onClick={() => onDecide(false)}><X size={16} /> Reject</button>
+    <ol className="stack" style={{ gap: 8, margin: 0, paddingLeft: 18 }}>{plan.proposals.map(p => <li key={p.id} className="small"><span>{p.summary}</span>
+      {p.warnings.map(w => <Callout key={w} tone="amber">{w}</Callout>)}
+      {p.provenance && <p className="faint small"><BookOpen size={12} /> From “{p.provenance.source}” ({p.provenance.origin}), row {p.provenance.row}, updated {p.provenance.importedAt?.slice(0, 10) ?? 'never'}. {p.provenance.note}</p>}
+      <details><summary className="faint small">Exact data</summary><pre className="restore">{JSON.stringify(p.entity, null, 1)}</pre></details></li>)}</ol>
+    {plan.issues.length > 0 && <div className="stack" style={{ gap: 6 }}>{plan.issues.slice(0, 5).map((i, n) => <Callout key={n} tone={i.level === 'error' ? 'coral' : 'amber'} icon={<CircleAlert size={15} />}>{i.detail}</Callout>)}</div>}
+    {state === 'pending' && <div className="row">
+      <Button variant="primary" icon={<Check size={14} />} onClick={() => onDecide(true)}>Apply {plan.proposals.length} change{plan.proposals.length === 1 ? '' : 's'}</Button>
+      <Button icon={<X size={14} />} onClick={() => onDecide(false)}>Reject</Button>
     </div>}
-  </div>;
+  </div></div>;
 }

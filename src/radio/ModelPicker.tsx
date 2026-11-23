@@ -1,9 +1,12 @@
 /**
- * Radio model picker: a search box plus a list. (An HTML datalist element shows no suggestions in
- * the macOS app's WebKit view, which made every model look missing; see tests/model-picker.test.ts.)
+ * Radio model picker: a field that opens a searchable model dialog (keyboard: type, ↑/↓,
+ * Enter). An HTML datalist element shows no suggestions in the macOS app's WebKit view, which
+ * once made every model look missing; see tests/model-picker.test.ts.
  */
 import { useMemo, useState } from 'react';
+import { ChevronsUpDown } from 'lucide-react';
 import type { ModelInfo } from '../services/radio';
+import { PickerDialog } from '../ui/kit';
 
 export const modelName = (m: ModelInfo) => `${m.vendor} ${m.model}${m.variant ? ` (${m.variant})` : ''}`;
 const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -20,15 +23,15 @@ export function filterModels(models: ModelInfo[], query: string): ModelInfo[] {
 }
 
 export function ModelPicker({ id, models, value, onChange, label, example }: { id: string; models: ModelInfo[]; value: string; onChange: (v: string) => void; label: string; example: string }) {
-  const [query, setQuery] = useState('');
-  const matches = useMemo(() => filterModels(models, query), [models, query]);
+  const [open, setOpen] = useState(false);
   const selected = models.find(m => m.id === value);
-  return <div className="model-picker">
-    <label htmlFor={`${id}-search`}>{label}</label>
-    <input id={`${id}-search`} type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={`Search, e.g. ${example}`} autoComplete="off" spellCheck={false} disabled={models.length === 0} />
-    <select id={id} size={6} value={selected ? value : ''} onChange={e => onChange(e.target.value)} aria-label={label} disabled={models.length === 0}>
-      {matches.map(m => <option key={m.id} value={m.id}>{modelName(m)}</option>)}
-    </select>
-    <p className="microcopy">{models.length === 0 ? 'Loading the model list…' : selected ? <>Selected: <strong>{modelName(selected)}</strong></> : matches.length === 0 ? 'No model matches. Try fewer letters, e.g. just the number.' : `${matches.length} of ${models.length} models. Click yours in the list.`}</p>
+  const options = useMemo(() => models.map(m => ({ id: m.id, label: m.variant ? `${m.model} (${m.variant})` : m.model, group: m.vendor, meta: m.cloneMode ? undefined : 'live' })), [models]);
+  return <div className="field">
+    <label className="field-label" htmlFor={id}>{label}</label>
+    <button id={id} type="button" className="combo-trigger" disabled={models.length === 0} onClick={() => setOpen(true)} aria-haspopup="dialog">
+      {selected ? <span>{modelName(selected)}</span> : <span className="placeholder">{models.length === 0 ? 'Loading the model list…' : `Choose a model, e.g. ${example}`}</span>}
+      <ChevronsUpDown size={14} />
+    </button>
+    {open && <PickerDialog title={label} options={options} value={value} onPick={onChange} onClose={() => setOpen(false)} placeholder={`Search ${models.length} models, e.g. ${example}`} />}
   </div>;
 }

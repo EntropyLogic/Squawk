@@ -69,3 +69,9 @@ This inventory is engineering due diligence, not legal advice.
 - **New Rust crates:** `libloading` 0.8.9 (ISC; 0.7.4 was already in the tree via Tauri), `rustfft` 6.4.1 with `num-complex` 0.4.6, `num-integer` 0.1.47, `primal-check` 0.3.4, `strength_reduce` 0.2.4 and `transpose` 0.2.3 (all MIT OR Apache-2.0), and a direct `libc` 0.2 dependency (MIT OR Apache-2.0; already present transitively). All are compatible with GPL-3.0-only.
 - **No SDR++ code or binary** was used. The Phase 4 SDR++ run was skipped by the owner, and nothing from SDR++, GQRX or other SDR projects was copied. The DSP (windowed-sinc FIR, decimation, FM discriminator, de-emphasis, Goertzel pilot detector) is original Squawk code written from textbook methods.
 - **No broadcast audio is committed.** Hardware tests write recordings to a temporary folder and delete them. Evidence contains spectrum frames and statistics only.
+
+## Workstation redesign (2026-11-22)
+
+- **Fonts (npm runtime, shipped in the web bundle):** `@fontsource-variable/inter` 5.3.0, `@fontsource-variable/space-grotesk` 5.3.0 and `@fontsource/ibm-plex-mono` 5.3.0. The packages and the font files they contain are licensed under the **SIL Open Font License 1.1** (OFL-1.1), which allows bundling with GPL software. The font files are served from the app bundle; nothing is fetched from a font CDN (the CSP and `tests/reachability.test.ts` forbid remote URLs). The OFL notices travel with the packages in `node_modules/*/LICENSE`; a release must include them alongside the app's other notices. The font names are reserved names under the OFL: Squawk ships them unmodified and does not rename or alter them.
+- **No other new dependencies.** Icons are still `lucide-react` (ISC). No UI framework, component library or CSS framework was added; the design system in `src/ui/` is original Squawk code.
+- The approved parrot SVGs in `public/brand` are unchanged (pinned by `tests/fixtures/brand-sha256.json`).
