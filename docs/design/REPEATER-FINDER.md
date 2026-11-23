@@ -63,11 +63,24 @@ If the user has no repeater lists, only the weather and calling channels are pro
 - **Near:** a town and state, prefilled from Your area. Results are sorted closest first, with distances, within 10, 25 or 50 mi (15, 40 or 80 km outside the US). The search box then narrows those results.
 - **Band:** any band, or one amateur band.
 - **Results:** one row per repeater. **Add** puts in a receive-only channel and the dialog stays open for more. DMR and other digital repeaters cannot be added here, and a repeater already in the library shows **In library**.
-- **Weather:** the seven NOAA Weather Radio channels are built in and always marked **Weather** (a blue badge with a cloud). They sit in their own group above the repeaters:
-  - collapsed to one line with **Add all**, when nothing is typed;
-  - listed one per row when the search asks for them: "weather", "wx", "noaa", "wx3" or a frequency such as "162.5".
+- **Weather for your town.** When the search locates a town, a **Weather for <town>** group sits above the repeaters:
+  - the NOAA channel you should hear best there, marked **Weather** and **Best here**;
+  - up to two backups on other frequencies that should also reach the town.
 
-  A repeater-list entry on a weather frequency gets the same badge. The list lives in `src/domain/weather.ts`, and `tests/weather.test.ts` checks that it matches the core's reference list.
+  Each row shows the transmitter, its distance and its power, plus **Add**. The channel is named "WX2 162.400" and is receive-only.
+- **Weather without a town.** Typing "weather", "wx", "noaa", "wx3" or "162.5" with no town lists the seven channels, with **Add all**.
+- **Badge.** Every weather row, and any repeater-list entry on a weather frequency, carries the blue Weather badge with a cloud.
+
+### Which weather channel
+
+`src-tauri/src/sources/nwr.rs` holds NOAA's transmitter list: 1,035 transmitters with callsign, frequency, position and power. It is compiled in, so it works offline for everyone. NOAA's data is a US government work in the public domain.
+
+- **Making the table.** `scripts/nwr-transmitters.py` builds it from the file NOAA's station pages use (`/source/nwr/JS/ccl-data.js` on weather.gov), parsing it as JSON only. Squawk never downloads it.
+- **Snapshot.** The table is dated `AS_OF`. Temporary outages are not included.
+- **Scoring.** The best channel has the strongest expected signal: distance ÷ (65 km × √(power ÷ 1000 W)). NOAA quotes about 40 miles of reliable reception for 1,000 W on level terrain, and signal strength grows with the square root of power. A pick more than twice its expected range away is labelled "may be weak here".
+- **Check against NOAA.** `scripts/nwr-check.py` compares the pick with NOAA's own county coverage for 12 sample county seats in different states, and all 12 matched (2026-11-23).
+
+The seven channel names also live in `src/domain/weather.ts`; `tests/weather.test.ts` checks that they match the core's reference list.
 - **Blank channel** adds the old default (146.520 MHz, receive-only) for editing in the inspector.
 - **No lists:** the dialog shows the free directory card instead.
 
@@ -103,6 +116,7 @@ The core command is `repeaters_lookup` (`sources::lookup`). It is local and read
 - `sources/json.rs`: the HearHam format, skips, tones, DCS and modes.
 - `sources/csv.rs`: coordinates and state columns.
 - `sources/mod.rs`: typed frequencies, and the library lookup (near with distances, narrowed by text, frequency and band, ambiguous, town name, not found).
+- `sources/nwr.rs`: the table loads (all rows, the seven channels, valid positions). A transmitter's own site picks that transmitter, and backups are on other frequencies. Nothing is picked mid-Pacific. A strong distant transmitter beats a weak near one.
 - `tests/weather.test.ts`: the weather list matches the core's reference list, search words and frequencies, and valid receive-only channels.
 - `tests/repeater-channel.test.ts`: the channel built from a record (output, tone, name, refusal of digital modes).
 - `agent/gateway_tests.rs`: a trip list (route order, receive-only, provenance, zone), the no-list case, a "near" search with provenance, and the area in the context note.

@@ -1,7 +1,7 @@
 /**
  * "Add channel" in the library: find a repeater in the user's own lists (near a town, by
  * callsign or town, or by a typed frequency) and add it as a receive-only channel, add the
- * NOAA weather channels (built in, marked Weather), or start from a blank channel. The search is local; the only network step is the optional directory
+ * NOAA weather channel that serves the town searched (marked Weather), or start from a blank channel. The search is local; the only network step is the optional directory
  * download, which asks first.
  */
 import { useEffect, useState } from 'react';
@@ -10,7 +10,7 @@ import type { Channel } from '../domain/types';
 import { describeError } from '../domain/adapterErrors';
 import { channelFromRepeater, listenMode } from '../domain/repeaterChannel';
 import { WEATHER, weatherAt, weatherChannel, weatherMatches, type WeatherChannel } from '../domain/weather';
-import { BANDS, type Lookup, type LookupHit, type SourcesClient } from '../services/sources';
+import { BANDS, type Lookup, type LookupHit, type SourcesClient, type WeatherPick } from '../services/sources';
 import { DirectoryOffer } from '../assistant/RepeaterDirectory';
 import { Badge, Button, Callout, Dialog, Freq, Input, SearchInput, Select } from '../ui/kit';
 
@@ -48,7 +48,6 @@ export function AddChannelDialog({ search, existing, onAdd, onBlank, onClose, no
   const [problem, setProblem] = useState<string | null>(null);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [reload, setReload] = useState(0);
-  const [weatherOpen, setWeatherOpen] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -71,20 +70,30 @@ export function AddChannelDialog({ search, existing, onAdd, onBlank, onClose, no
     setAdded(s => new Set(s).add(key(h)));
   }
 
-  // NOAA weather channels: built in, shown unless a band is chosen or the search is about something else.
-  const weather = band ? [] : weatherMatches(query);
-  const wxKey = (w: WeatherChannel) => `wx-${w.name}`;
-  const wxHave = (w: WeatherChannel) => existing.some(c => Math.round(c.rxMHz * 1e6) === Math.round(w.mhz * 1e6));
-  const wxMissing = weather.filter(w => !wxHave(w));
-  const showWeatherRows = weatherOpen || (query.trim() !== '' && weather.length < WEATHER.length) || /^(weather|noaa|wx|nws)/i.test(query.trim());
-  function addWeather(ws: WeatherChannel[]) {
-    if (!ws.length) return;
-    const skipped = weather.length - ws.length;
-    onAdd(ws.map(w => weatherChannel(w, mkId())), ws.length === 1
-      ? `Added weather channel “${ws[0].name}” (NOAA Weather Radio, receive only).`
-      : `Added ${ws.length} NOAA weather channels (receive only)${skipped ? `; ${skipped} ${skipped === 1 ? 'was' : 'were'} already in the library` : ''}. Your radio’s scan finds the local one.`);
-    setAdded(s => { const n = new Set(s); ws.forEach(w => n.add(wxKey(w))); return n; });
+  // NOAA weather. Searching near a town shows the channel that serves it best (from NOAA's
+  // transmitter list, in the core), with backups. Typing "weather", "wx" or "162.5" without a
+  // town lists the seven channels. Hidden when a band is chosen or the search is for something else.
+  const wxWords = query.trim() !== '' && weatherMatches(query).length > 0;
+  const located = result?.method === 'near' && result.place?.status === 'located';
+  const picks: WeatherPick[] = !band && located && (query.trim() === '' || wxWords) ? result!.weather : [];
+  const listed: WeatherChannel[] = !band && !picks.length && wxWords && !located ? weatherMatches(query) : [];
+  const refFor = (mhz: number) => WEATHER.find(w => Math.abs(w.mhz - mhz) < 1e-6)!;
+  const wxKey = (mhz: number) => `wx-${mhz.toFixed(3)}`;
+  const wxHave = (mhz: number) => existing.some(c => Math.round(c.rxMHz * 1e6) === Math.round(mhz * 1e6));
+  function addWeather(ws: WeatherChannel[], why?: string) {
+    const fresh = ws.filter(w => !wxHave(w.mhz));
+    if (!fresh.length) return;
+    onAdd(fresh.map(w => weatherChannel(w, mkId())), fresh.length === 1
+      ? `Added weather channel “${fresh[0].name}”${why ? `: ${why}` : ''}. Receive only.`
+      : `Added ${fresh.length} NOAA weather channels (receive only). Your radio’s scan finds the local one.`);
+    setAdded(s => { const n = new Set(s); fresh.forEach(w => n.add(wxKey(w.mhz))); return n; });
   }
+  const wxButton = (mhz: number, onClick: () => void) => {
+    const done = added.has(wxKey(mhz));
+    const have = !done && wxHave(mhz);
+    return <Button size="sm" variant={done ? 'ghost' : 'secondary'} disabled={done || have} icon={done ? <Check size={13} /> : <Plus size={13} />} onClick={onClick}
+      title={have ? 'A channel on this frequency is already in the library' : 'Adds a receive-only weather channel'}>{done ? 'Added' : have ? 'In library' : 'Add'}</Button>;
+  };
 
   const noLists = result?.sources === 0;
   const searched = [...new Set(result?.results.map(h => h.sourceName) ?? [])];
@@ -105,27 +114,35 @@ export function AddChannelDialog({ search, existing, onAdd, onBlank, onClose, no
     </div>
 
     <div className="lookup-results" aria-busy={loading}>
-      {weather.length > 0 && <section className="lookup-weather" aria-label="Weather channels">
-        <div className="lookup-weather-head">
-          <WeatherBadge />
-          <span className="grow small">NOAA Weather Radio, receive only. {weather.length === WEATHER.length ? 'Seven channels; your area uses one or two, so add all and let the radio scan.' : `${weather.length} matching channel${weather.length === 1 ? '' : 's'}.`}</span>
-          {weather.length === WEATHER.length && <Button size="sm" variant="ghost" aria-expanded={showWeatherRows} onClick={() => setWeatherOpen(o => !o)}>{showWeatherRows ? 'Hide' : 'Show'}</Button>}
-          <Button size="sm" variant="secondary" disabled={!wxMissing.length} icon={wxMissing.length ? <Plus size={13} /> : <Check size={13} />} onClick={() => addWeather(wxMissing)}>
-            {!wxMissing.length ? 'In library' : wxMissing.length === weather.length && weather.length > 1 ? `Add all ${weather.length}` : `Add ${wxMissing.length}`}</Button>
-        </div>
-        {showWeatherRows && <ul className="lookup-list" aria-label="NOAA weather channels">{weather.map(w => {
-          const done = added.has(wxKey(w));
-          const have = !done && wxHave(w);
-          return <li key={w.name} className="lookup-row is-weather">
+      {picks.length > 0 && <section className="lookup-weather" aria-label={`Weather for ${result!.place!.label}`}>
+        <div className="lookup-weather-head"><WeatherBadge /><span className="grow small"><strong>Weather for {result!.place!.label}</strong>: the NOAA station you should hear best there. Hills can change that; your radio’s weather scan confirms it.</span></div>
+        <ul className="lookup-list" aria-label="NOAA weather channels">{picks.map((p, i) => {
+          const w = refFor(p.mhz);
+          const why = `NOAA transmitter ${p.callsign} (${p.site}), about ${distance(p.distanceKm)} from ${result!.place!.label}`;
+          return <li key={p.callsign} className={i === 0 ? 'lookup-row is-weather is-best' : 'lookup-row is-weather'}>
             <div className="grow" style={{ minWidth: 0 }}>
-              <div className="lookup-title"><strong>{w.name.slice(0, 3)}</strong><WeatherBadge /></div>
-              <div className="small muted">NOAA Weather Radio · NFM · receive only</div>
+              <div className="lookup-title"><strong>{p.channel}</strong><WeatherBadge />{i === 0 && <Badge tone="green">Best here</Badge>}</div>
+              <div className="small muted">{i === 0 ? '' : 'Also in range: '}{p.callsign} · {p.site} · {distance(p.distanceKm)} · {Math.round(p.powerW).toLocaleString()} W{p.reception === 'weak' ? ' · may be weak here' : ''}</div>
             </div>
-            <Freq mhz={w.mhz} size="md" hzDigits={0} />
-            <Button size="sm" variant={done ? 'ghost' : 'secondary'} disabled={done || have} icon={done ? <Check size={13} /> : <Plus size={13} />} onClick={() => addWeather([w])}
-              title={have ? 'A channel on this frequency is already in the library' : 'Adds a receive-only weather channel'}>{done ? 'Added' : have ? 'In library' : 'Add'}</Button>
+            <Freq mhz={p.mhz} size="md" hzDigits={0} />
+            {wxButton(p.mhz, () => addWeather([w], why))}
           </li>;
-        })}</ul>}
+        })}</ul>
+      </section>}
+      {listed.length > 0 && <section className="lookup-weather" aria-label="Weather channels">
+        <div className="lookup-weather-head"><WeatherBadge />
+          <span className="grow small">NOAA Weather Radio, receive only. Type your town under Near to see which channel serves it.</span>
+          {listed.length > 1 && <Button size="sm" variant="secondary" disabled={listed.every(w => wxHave(w.mhz))} icon={<Plus size={13} />} onClick={() => addWeather(listed)}>
+            {listed.every(w => wxHave(w.mhz)) ? 'In library' : `Add all ${listed.filter(w => !wxHave(w.mhz)).length}`}</Button>}
+        </div>
+        <ul className="lookup-list" aria-label="NOAA weather channels">{listed.map(w => <li key={w.name} className="lookup-row is-weather">
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="lookup-title"><strong>{w.name.slice(0, 3)}</strong><WeatherBadge /></div>
+            <div className="small muted">NOAA Weather Radio · NFM · receive only</div>
+          </div>
+          <Freq mhz={w.mhz} size="md" hzDigits={0} />
+          {wxButton(w.mhz, () => addWeather([w]))}
+        </li>)}</ul>
       </section>}
       {problem && <Callout tone="coral" role="alert">{problem}</Callout>}
       {noLists && <div className="stack" style={{ gap: 8 }}>
@@ -133,7 +150,7 @@ export function AddChannelDialog({ search, existing, onAdd, onBlank, onClose, no
         <DirectoryOffer client={search.client} notify={notify} downloading={search.downloading} onReady={() => { search.onDirectoryReady(); setReload(r => r + 1); }} />
       </div>}
       {result && !noLists && !problem && <>
-        {!(weather.length > 0 && query.trim() && result.results.length === 0) && <p className="lookup-status small" aria-live="polite">{statusText(result, query.trim(), radius)}</p>}
+        {!((picks.length || listed.length) && wxWords && result.results.length === 0) && <p className="lookup-status small" aria-live="polite">{statusText(result, query.trim(), radius)}</p>}
         {result.results.length > 0 && <ul className="lookup-list" aria-label="Repeaters">{result.results.map(h => {
           const done = added.has(key(h));
           const have = !done && inLibrary(h);

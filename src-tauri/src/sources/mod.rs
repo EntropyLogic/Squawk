@@ -11,6 +11,7 @@
 
 pub mod csv;
 pub mod json;
+pub mod nwr;
 pub mod route;
 pub mod fetch;
 
@@ -156,6 +157,8 @@ pub struct Lookup {
     pub method: &'static str,
     pub place: Option<LookupPlace>,
     pub results: Vec<LookupHit>,
+    /// The best NOAA weather channels at the place, when it was located (best first).
+    pub weather: Vec<nwr::WeatherPick>,
     /// How many repeater lists the user has.
     pub sources: usize,
 }
@@ -177,8 +180,10 @@ pub fn lookup(store: &StdMutex<Store>, text: Option<&str>, near: Option<&str>, r
     let sources = st.list_repeater_sources()?.len();
     if let Some(place) = near.and_then(route::parse_place) {
         let located = st.search_repeaters(&RepeaterQuery { located_only: true, limit: 20_000, ..Default::default() })?;
+        let mut weather = vec![];
         let (status, results) = match route::locate(&place, &located) {
             route::Located::Found { at, .. } => {
+                weather = nwr::best_near(at, 3);
                 let candidates: Vec<RepeaterHit> = located.into_iter().filter(|h| keep(h)).collect();
                 ("located", route::along(&[at], &candidates, radius_km.clamp(1.0, 200.0)).into_iter().take(limit)
                     .map(|p| LookupHit { distance_km: Some((p.off_km * 10.0).round() / 10.0), hit: p.hit }).collect())
@@ -192,15 +197,15 @@ pub fn lookup(store: &StdMutex<Store>, text: Option<&str>, near: Option<&str>, r
                 (if named.is_empty() { "not-found" } else { "town-name" }, named)
             }
         };
-        return Ok(Lookup { method: "near", place: Some(LookupPlace { label: place.label, status }), results, sources });
+        return Ok(Lookup { method: "near", place: Some(LookupPlace { label: place.label, status }), results, weather, sources });
     }
-    let Some(t) = text else { return Ok(Lookup { method: "none", place: None, results: vec![], sources }) };
+    let Some(t) = text else { return Ok(Lookup { method: "none", place: None, results: vec![], weather: vec![], sources }) };
     let (method, q) = match freq {
         Some((lo, hi)) => ("frequency", RepeaterQuery { min_hz: Some(lo.max(band.map_or(lo, |b| b.0))), max_hz: Some(hi.min(band.map_or(hi, |b| b.1))), limit, ..Default::default() }),
         None => ("text", RepeaterQuery { text: Some(t), min_hz: band.map(|b| b.0), max_hz: band.map(|b| b.1), limit, ..Default::default() }),
     };
     let results = st.search_repeaters(&q)?.into_iter().map(|hit| LookupHit { hit, distance_km: None }).collect();
-    Ok(Lookup { method, place: None, results, sources })
+    Ok(Lookup { method, place: None, results, weather: vec![], sources })
 }
 
 /// Where the places are and which repeaters lie near them, from the user's own lists.
@@ -293,6 +298,12 @@ T9NOC,145.150,144.550,,Pawnee,Illinois,FM,,
         assert_eq!((near.method, near.place.as_ref().unwrap().status, near.sources), ("near", "located", 1));
         assert_eq!(calls(&near), ["T9SPA", "T9DMR", "T9SPB", "T9CHA"], "closest first; Decatur (about 60 km) and Massachusetts are out");
         assert!(near.results.iter().all(|r| r.distance_km.is_some()) && near.results[3].distance_km.unwrap() > 10.0);
+        // The best NOAA weather channel there, from the bundled transmitter table.
+        let wx = &near.weather;
+        assert!(!wx.is_empty() && wx[0].reception != "weak" && wx[0].channel.starts_with("WX"), "{wx:?}");
+        assert!(wx[0].distance_km < 100.0, "{wx:?}");
+        let amb_wx = lookup(&store, None, Some("Springfield"), 40.0, None, 50).unwrap().weather;
+        assert!(amb_wx.is_empty(), "no weather pick for a place that was not located");
         assert_eq!(calls(&lookup(&store, None, Some("springfield il"), 80.0, None, 50).unwrap()).last().unwrap(), "T9DEC", "a wider radius reaches Decatur");
 
         assert_eq!(calls(&lookup(&store, Some("146.9"), Some("Springfield, IL"), 40.0, None, 50).unwrap()), ["T9SPA"], "a frequency narrows a near search");

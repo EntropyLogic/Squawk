@@ -23,7 +23,7 @@ All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radi
   - filter by band.
 
   **Add** puts in a receive-only channel on the repeater output, with its tone when it is a standard one, and the dialog stays open. **Blank channel** keeps the old behaviour.
-- **Weather channels in the search.** The seven NOAA Weather Radio channels are built in and clearly marked **Weather**, with **Add all**. Search "weather", "wx", "noaa" or "162.5" to list them.
+- **The right weather channel for your town.** Searching near a town shows the NOAA Weather Radio channel you should hear best there, marked **Weather** and **Best here**, with a backup or two. It uses NOAA's transmitter list (public domain, built in and offline) and matched NOAA's own county coverage in 12 of 12 test cities. Without a town, searching "weather", "wx" or "162.5" lists all seven channels.
 - **New assistant tools:** `find_repeaters`, `reference_frequencies` and `propose_trip_list`. Places are located offline from the coordinates in your lists; Squawk never uses GPS or an online lookup.
 - **Imports:** HearHam JSON files, plus Lat/Long and State columns in CSV. The size limit rises to 16 MB, and the download timeout to 120 s.
 - Design: `docs/design/REPEATER-FINDER.md`. Evidence: `docs/evidence/repeater-finder/`.

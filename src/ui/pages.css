@@ -326,3 +326,4 @@ pre.restore { white-space: pre-wrap; font: 12px/1.55 var(--font-mono); backgroun
 .lookup-weather .lookup-list { border-top-color: var(--border); }
 .lookup-weather .lookup-row { padding: 6px 2px; }
 .badge-weather svg { flex: none; }
+.lookup-weather .lookup-row.is-best strong { color: var(--weather); }

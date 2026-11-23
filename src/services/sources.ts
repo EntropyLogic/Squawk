@@ -17,6 +17,8 @@ export interface RepeaterHit {
   lat?: number | null; lon?: number | null;
 }
 export const BANDS = ['10m', '6m', '2m', '1.25m', '70cm', '33cm', '23cm'] as const;
+/** A NOAA weather channel for the town searched near (best first), from NOAA's transmitter list. */
+export interface WeatherPick { channel: string; mhz: number; callsign: string; site: string; powerW: number; distanceKm: number; reception: 'good' | 'fair' | 'weak' }
 /** A repeater from the library's search, with its distance from the town searched near. */
 export interface LookupHit extends RepeaterHit { distanceKm: number | null }
 export interface Lookup {
@@ -24,6 +26,8 @@ export interface Lookup {
   /** located: from coordinates; town-name: matched by name (list has no coordinates). */
   place: { label: string; status: 'located' | 'town-name' | 'ambiguous' | 'not-found' } | null;
   results: LookupHit[];
+  /** The best NOAA weather channels at the place, when it was located. */
+  weather: WeatherPick[];
   /** How many repeater lists the user has. */
   sources: number;
 }

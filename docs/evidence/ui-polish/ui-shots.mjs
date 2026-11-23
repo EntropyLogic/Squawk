@@ -80,7 +80,7 @@ async function open(native) {
         // Library add-channel search: synthetic records (made-up callsigns) around a placeholder town.
         case 'repeaters_lookup': {
           const lists = window.__noSources ? (window.__directory ? 1 : 0) : 1;
-          if (!lists) return { method: a.near ? 'near' : a.query ? 'text' : 'none', place: null, results: [], sources: 0 };
+          if (!lists) return { method: a.near ? 'near' : a.query ? 'text' : 'none', place: null, results: [], weather: [], sources: 0 };
           const src = { sourceId: 'rs-demo', sourceName: 'HearHam repeater directory', sourceKind: 'url', origin: 'https://hearham.com/api/repeaters/v1', importedAt: '2026-11-22T20:00:02Z', inputHz: null, accessToneHz: null, dcsCode: null, comment: null, lat: null, lon: null };
           const all = [
             ['T9SPA', 'Springfield, IL', 146940000, 100.0, 'FM', 0.9], ['T9DMR', 'Springfield, IL', 442500000, null, 'DMR', 1.1], ['T9SPB', 'Springfield, IL', 444100000, 103.5, 'FM', 2.4],
@@ -91,11 +91,12 @@ async function open(native) {
           const hit = h => !q || (fq ? (h.outputHz / 1e6).toFixed(6).startsWith(fq) : `${h.callsign} ${h.location}`.toLowerCase().includes(q));
           const band = a.band === '2m' ? h => h.outputHz < 148e6 : a.band === '70cm' ? h => h.outputHz > 420e6 : () => true;
           if (a.near) {
-            if (!/,|\s(il|illinois)$/i.test(a.near.trim())) return { method: 'near', place: { label: a.near.trim(), status: 'ambiguous' }, results: [], sources: 1 };
-            return { method: 'near', place: { label: a.near.trim(), status: 'located' }, results: all.filter(h => h.distanceKm <= a.radiusKm && hit(h) && band(h)).sort((x, y) => x.distanceKm - y.distanceKm), sources: 1 };
+            if (!/,|\s(il|illinois)$/i.test(a.near.trim())) return { method: 'near', place: { label: a.near.trim(), status: 'ambiguous' }, results: [], weather: [], sources: 1 };
+            const weather = [{ channel: 'WX2', mhz: 162.4, callsign: 'WXZ01', site: 'Springfield, IL', powerW: 1000, distanceKm: 17.5, reception: 'good' }, { channel: 'WX5', mhz: 162.45, callsign: 'WXZ02', site: 'Decatur, IL', powerW: 1000, distanceKm: 61.2, reception: 'good' }];
+            return { method: 'near', place: { label: a.near.trim(), status: 'located' }, results: all.filter(h => h.distanceKm <= a.radiusKm && hit(h) && band(h)).sort((x, y) => x.distanceKm - y.distanceKm), weather, sources: 1 };
           }
-          if (!q) return { method: 'none', place: null, results: [], sources: 1 };
-          return { method: fq ? 'frequency' : 'text', place: null, results: all.filter(h => hit(h) && band(h)).map(h => ({ ...h, distanceKm: null })), sources: 1 };
+          if (!q) return { method: 'none', place: null, results: [], weather: [], sources: 1 };
+          return { method: fq ? 'frequency' : 'text', place: null, results: all.filter(h => hit(h) && band(h)).map(h => ({ ...h, distanceKm: null })), weather: [], sources: 1 };
         }
         case 'sdr_status': return { state: 'idle', session: 0, kind: null, live: false, label: null, rateHz: null, centerHz: null, gainDb: null, gainRange: null, mode: 'off', offsetHz: 0, stats: null, recording: null, lastError: null };
         case 'sdr_discover': return data.sdrDiscovery;
@@ -248,9 +249,11 @@ const scenes = {
   'native-add-channel-done': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700);
     await p.getByRole('list', { name: 'Repeaters' }).getByRole('button', { name: 'Add', exact: true }).first().click(); await p.waitForTimeout(300); await p.getByRole('button', { name: 'Done' }).click(); await p.waitForTimeout(500); },
   'native-add-channel-frequency': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(300); await p.getByLabel(/Find a repeater by callsign/).fill('146.9'); await p.waitForTimeout(700); },
+  'native-add-channel-near-weather-added': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700);
+    await p.getByRole('region', { name: /^Weather for/ }).getByRole('button', { name: 'Add', exact: true }).first().click(); await p.waitForTimeout(500); },
   'native-add-channel-weather': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(300); await p.getByLabel(/Find a repeater by callsign/).fill('weather'); await p.waitForTimeout(700); },
   'native-add-channel-weather-added': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(300); await p.getByLabel(/Find a repeater by callsign/).fill('weather'); await p.waitForTimeout(700);
-    await p.getByRole('region', { name: 'Weather channels' }).getByRole('button', { name: /^Add \d/ }).click(); await p.waitForTimeout(500); },
+    await p.getByRole('region', { name: 'Weather channels' }).getByRole('button', { name: /^Add all/ }).click(); await p.waitForTimeout(500); },
   'native-add-channel-ambiguous': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(300); await p.getByLabel('Near a town (town, state)').fill('Springfield'); await p.waitForTimeout(700); },
   'native-add-channel-nolists': async p => { await p.addInitScript(() => { window.__noSources = true; try { localStorage.setItem('squawk.directoryAuto', 'off'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700); },
   // Repeater finder: the free directory downloads once on first start (a fresh install has no lists).
