@@ -55,6 +55,8 @@ export interface LibraryProps {
   onNavigate?: (page: 'Radios' | 'Assistant') => void;
   /** Reports the selected (or focused) channel ids, for the assistant's context. */
   onSelectionChange?: (ids: string[]) => void;
+  /** Shown inside another page (the My radios channel editor): inspector starts closed, fewer toolbar items. */
+  embedded?: boolean;
   notify: (m: string) => void;
 }
 
@@ -71,7 +73,7 @@ export function LibraryPage(p: LibraryProps) {
   const [toolMenu, setToolMenu] = useState<{ x: number; y: number; kind: 'group' | 'export' } | null>(null);
   const openToolMenu = (e: ReactMouseEvent<HTMLButtonElement>, kind: 'group' | 'export') => { const r = e.currentTarget.getBoundingClientRect(); setToolMenu({ x: r.left, y: r.bottom + 4, kind }); };
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
-  const [inspector, setInspector] = useState(true);
+  const [inspector, setInspector] = useState(!p.embedded);
   const [inspectorW, setInspectorW] = usePaneWidth('squawk.inspector.w', 320, 260, 560);
   // ⌘I shows or hides the inspector (the library is the only page with one).
   useEffect(() => {
@@ -198,7 +200,7 @@ export function LibraryPage(p: LibraryProps) {
   const rxOnly = profile.channels.filter(c => c.txMHz === null).length;
   const allVisibleSelected = visible.length > 0 && visible.every(c => selected.has(c.id));
 
-  return <div className="work-fill library">
+  return <div className={cx('work-fill library', p.embedded && 'embedded')}>
     <div className="page-toolbar library-toolbar">
       <div className="lib-search"><SearchInput size="sm" placeholder="Filter by name, frequency or slot" value={q} onChange={e => setQ(e.target.value)} aria-label="Filter channels" /></div>
       <Segmented label="Transmit filter" value={txFilter} onChange={setTxFilter} options={[{ id: 'all', label: 'All' }, { id: 'tx', label: 'Transmit' }, { id: 'rx', label: 'RX only' }, { id: 'issues', label: `Issues${issueCount ? ` ${issueCount}` : ''}` }]} />
@@ -209,10 +211,10 @@ export function LibraryPage(p: LibraryProps) {
       <IconButton label="Undo (⌘Z)" icon={<Undo2 size={16} />} disabled={!p.canUndo} onClick={p.onUndo} />
       <IconButton label="Redo (⇧⌘Z)" icon={<Redo2 size={16} />} disabled={!p.canRedo} onClick={p.onRedo} />
       <span className="spacer" />
-      <IconButton label="Export the channel list" icon={<Download size={16} />} onClick={e => openToolMenu(e, 'export')} aria-haspopup="menu" />
-      <IconButton label="Save a snapshot (a frozen revision you can return to)" icon={<Save size={16} />} onClick={p.onSnapshot} />
+      {!p.embedded && <IconButton label="Export the channel list" icon={<Download size={16} />} onClick={e => openToolMenu(e, 'export')} aria-haspopup="menu" />}
+      {!p.embedded && <IconButton label="Save a snapshot (a frozen revision you can return to)" icon={<Save size={16} />} onClick={p.onSnapshot} />}
       <Button size="sm" icon={<Plus size={14} />} onClick={addChannel} title="Adds a receive-only channel; set a transmit frequency yourself if you need one"><span className="hide-narrow">Add channel</span></Button>
-      {p.radioBound && <Button size="sm" variant="primary" icon={<ShieldCheck size={14} />} onClick={p.onPreviewWrite} title="Review every change before anything is written to the radio">Preview write…</Button>}
+      {p.radioBound && !p.embedded && <Button size="sm" variant="primary" icon={<ShieldCheck size={14} />} onClick={p.onPreviewWrite} title="Review every change before anything is written to the radio">Preview write…</Button>}
       <IconButton label={inspector ? 'Hide inspector (⌘I)' : 'Show inspector (⌘I)'} icon={inspector ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />} pressed={inspector} onClick={() => setInspector(i => !i)} />
     </div>
 
@@ -262,7 +264,7 @@ export function LibraryPage(p: LibraryProps) {
           </tbody>
           <tfoot><tr className="add-row-line"><td colSpan={11}><button type="button" className="add-line" onClick={addChannel}><Plus size={14} />Add a receive-only channel</button></td></tr></tfoot>
         </table>}
-        {profile.channels.length > 0 && profile.channels.length < 12 && visible.length === profile.channels.length && <div className="sparse-hint">
+        {!p.embedded && profile.channels.length > 0 && profile.channels.length < 12 && visible.length === profile.channels.length && <div className="sparse-hint">
           <p><strong>{profile.channels.length} channel{profile.channels.length === 1 ? '' : 's'} so far.</strong> Bring in a radio's memories or plan new ones; everything lands here for review.</p>
           <div className="row">
             {p.onNavigate && <Button size="sm" icon={<HardDriveDownload size={14} />} onClick={() => p.onNavigate!('Radios')}>Read or import a radio</Button>}

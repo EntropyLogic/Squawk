@@ -68,6 +68,9 @@ export default function App() {
   const [sdrContext, setSdrContext] = useState<UiContext['sdr']>();
   /** A frequency the user chose to open from an assistant suggestion (the Signal lab only fills it in). */
   const [tuneRequest, setTuneRequest] = useState<{ hz: number; mode: Suggestion['mode']; nonce: number } | null>(null);
+  /** The radio profile whose channels are open in the editor panel on My radios. */
+  const [radioEditor, setRadioEditor] = useState<string | null>(null);
+  const editorOpen = page === 'Radios' && radioEditor !== null && radioEditor === profile.id;
 
   // ---- undo / redo (library edits) -----------------------------------------------------
   const past = useRef<RadioProfile[]>([]);
@@ -91,13 +94,13 @@ export default function App() {
   }, [notify]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (page !== 'Library' || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
+      if (!(page === 'Library' || editorOpen) || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
       if ((e.target as HTMLElement).closest('input, textarea, select')) return;
       e.preventDefault(); if (e.shiftKey) redo(); else undo();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [page, undo, redo]);
+  }, [page, editorOpen, undo, redo]);
 
   // ---- persistence and clients ------------------------------------------------------------
   const native = repo?.backend === 'native-sqlite';
@@ -190,20 +193,25 @@ export default function App() {
     } catch (error) { notify(`Reset failed: ${describeError(error)}`, 'error'); }
   }
   const radioBound = !!repo?.activeProfileId.startsWith('radio-');
-  async function previewWrite() { if (!repo) return; await repo.flush?.(); setPreviewRequest(repo.activeProfileId); setPage('Radios'); }
+  async function previewWrite() { if (!repo) return; await repo.flush?.(); setRadioEditor(null); setPreviewRequest(repo.activeProfileId); setPage('Radios'); }
+  /** My radios: open a radio profile's channels in the editor panel (switching the open profile, staying on the page). */
+  async function editInRadios(profileId: string) {
+    if (profile.id !== profileId) await openProfile(profileId, 'Radios');
+    setRadioEditor(profileId);
+  }
 
   // ---- assistant context ------------------------------------------------------------------------
   const uiContext = useMemo<UiContext>(() => ({
     page,
-    ...(page === 'Library' && selectedChannels.length ? { selectedChannelIds: selectedChannels.slice(0, 50) } : {}),
+    ...((page === 'Library' || editorOpen) && selectedChannels.length ? { selectedChannelIds: selectedChannels.slice(0, 50) } : {}),
     ...(page === 'Digital' && digitalView ? { digitalView } : {}),
     ...(sdrContext ? { sdr: sdrContext } : {}),
-  }), [page, selectedChannels, digitalView, sdrContext]);
+  }), [page, editorOpen, selectedChannels, digitalView, sdrContext]);
   const contextRef = useRef(uiContext);
   contextRef.current = uiContext;
   const getContext = useCallback(() => contextRef.current, []);
   const selected = profile.channels.filter(c => selectedChannels.includes(c.id));
-  const contextLabel = [PAGE_LABEL[page], page === 'Library' && selected.length ? (selected.length === 1 ? `“${selected[0].name}” selected` : `${selected.length} channels selected`) : null,
+  const contextLabel = [PAGE_LABEL[page], (page === 'Library' || editorOpen) && selected.length ? (selected.length === 1 ? `“${selected[0].name}” selected` : `${selected.length} channels selected`) : null,
     page === 'Signal Lab' && sdrContext ? (sdrContext.running ? 'receiver running' : 'receiver stopped') : null, `“${profile.name}”`].filter(Boolean).join(' · ');
   const prompts = useMemo(() => {
     const one = page === 'Library' && selected.length === 1 ? selected[0] : null;
@@ -222,6 +230,12 @@ export default function App() {
     setPage('Signal Lab');
     notify(`Signal lab set to ${s.label}. Press Start to listen; Squawk only receives.`, 'info');
   }, [notify]);
+
+  const libraryProps = {
+    profile, onChange: editProfile, canUndo: past.current.length > 0, canRedo: future.current.length > 0, onUndo: undo, onRedo: redo,
+    radioBound, onPreviewWrite: previewWrite, onSnapshot: createBackup, onExport: () => exportProfile(profile), onSetTransmit: setTxChannel,
+    onOpenDigital: () => setPage('Digital'), notify, onSelectionChange: setSelectedChannels,
+  };
 
   // ---- shell: commands, status, context ------------------------------------------------------
   const commands: Command[] = [
@@ -266,10 +280,11 @@ export default function App() {
     brand={BRAND} profileChip={{ name: profile.name, sub: `${profile.channels.length} channels · rev ${profile.revision}`, onClick: () => setPage('Library') }}
     actions={page === 'Library' && errorCount > 0 ? <Badge tone="coral" dot>{errorCount} validation error{errorCount === 1 ? '' : 's'}</Badge> : undefined}>
     {page === 'Overview' && <OverviewPage profile={profile} native={native} radio={radioClient} sdr={sdrClient} onNavigate={setPage} onOpenProfile={id => openProfile(id)} backupCount={backupCount} heroImage={BRAND.parrot} />}
-    {page === 'Radios' && <RadiosPage client={radioClient} onOpenProfile={openProfile} notify={notify} previewRequest={previewRequest} onPreviewHandled={() => setPreviewRequest(null)}
+    {page === 'Radios' && <RadiosPage client={radioClient} onOpenProfile={id => { setRadioEditor(null); void openProfile(id); }} notify={notify} previewRequest={previewRequest} onPreviewHandled={() => setPreviewRequest(null)}
+      onEditProfile={id => void editInRadios(id)} onCloseEditor={() => setRadioEditor(null)}
+      editor={editorOpen ? { id: profile.id, name: profile.name, revision: profile.revision, model: profile.targetRadioModel ?? null, node: <LibraryPage {...libraryProps} embedded />, onPreviewWrite: () => void previewWrite() } : null}
       onStatus={s => setChirpState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version?.slice(0, 7) ?? ''}` : s.missing.join('; ') })} />}
-    {page === 'Library' && <LibraryPage profile={profile} onChange={editProfile} canUndo={past.current.length > 0} canRedo={future.current.length > 0} onUndo={undo} onRedo={redo}
-      radioBound={radioBound} onPreviewWrite={previewWrite} onSnapshot={createBackup} onExport={() => exportProfile(profile)} onSetTransmit={setTxChannel} onOpenDigital={() => setPage('Digital')} onNavigate={setPage} notify={notify} onSelectionChange={setSelectedChannels} />}
+    {page === 'Library' && <LibraryPage {...libraryProps} onNavigate={setPage} />}
     {page === 'Digital' && <DigitalPage profile={profile} onChange={p => editProfile(p)} dmr={dmrClient} radio={radioClient} notify={notify} onOpenProfile={id => openProfile(id, 'Digital')}
       onStatus={s => setDmrState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version ?? ''}` : s.missing.join('; ') })} onViewChange={setDigitalView} />}
     {page === 'Signal Lab' && (native && sdrClient

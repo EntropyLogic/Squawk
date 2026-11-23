@@ -3,9 +3,9 @@
  * (cable, model, read, import); the centre holds the results (radio profiles, original-image
  * backups, and the write plan). Safety wording sits next to the action it qualifies.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Check, Download, FileUp, HardDriveDownload, LockKeyhole, Radio, RefreshCw, ShieldCheck, Usb, X } from 'lucide-react';
+import { Check, Download, FileUp, HardDriveDownload, ListTree, LockKeyhole, Radio, RefreshCw, ShieldCheck, Usb, X } from 'lucide-react';
 import { ModelPicker } from './ModelPicker';
 import { describeError, normalizeError } from '../domain/adapterErrors';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -13,7 +13,7 @@ import {
   bytesToBase64, downloadBase64, readConfirmationPhrase, WRITE_STAGES,
   type ApprovalReceipt, type WriteOutcome, type BackupMeta, type Candidate, type ChirpStatus, type ExportResult, type ImageIdentity, type ModelInfo, type Preview, type ProfileSummary, type RadioClient,
 } from '../services/radio';
-import { Badge, Button, Callout, EmptyState, FileButton, Progress, Tabs, cx, Resizer, usePaneWidth } from '../ui/kit';
+import { Badge, Button, Callout, EmptyState, FileButton, IconButton, Progress, Tabs, cx, Resizer, usePaneWidth } from '../ui/kit';
 
 const short = (sha: string) => `${sha.slice(0, 12)}…`;
 const fmtBytes = (n: number) => n >= 1024 ? `${(n / 1024).toFixed(1)} KiB` : `${n} B`;
@@ -26,12 +26,17 @@ const show = (v: unknown, field?: string) => {
 type Tab = 'profiles' | 'backups' | 'plan';
 const STAGE_ORDER = ['checking', 'writing', 'verifying'];
 
-export function RadiosPage({ client, onOpenProfile, notify, previewRequest = null, onPreviewHandled, onStatus }: {
+export function RadiosPage({ client, onOpenProfile, notify, previewRequest = null, onPreviewHandled, onStatus, onEditProfile, editor = null, onCloseEditor }: {
   client: RadioClient | null; onOpenProfile: (profileId: string) => void; notify: (m: string) => void;
   /** Profile to preview on arrival (the library's "Preview write…" button). */
   previewRequest?: string | null; onPreviewHandled?: () => void;
   /** Reports the CHIRP worker state to the status bar. */
   onStatus?: (s: ChirpStatus) => void;
+  /** Opens a radio profile's channels in the editor panel on this page. */
+  onEditProfile?: (profileId: string) => void;
+  /** The open channel editor: which profile, and the editor itself (the channel library, embedded). */
+  editor?: { id: string; name: string; revision: number; model: string | null; node: ReactNode; onPreviewWrite: () => void } | null;
+  onCloseEditor?: () => void;
 }) {
   const native = client !== null;
   const [railW, setRailW] = usePaneWidth('squawk.rail.w', 300, 240, 480);
@@ -83,6 +88,9 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
     return () => { live = false; unlisten?.(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, refresh, notify]);
+
+  const editing = editor?.id ?? null;
+  useEffect(() => { if (!editing) void refresh(); }, [editing, refresh]);
 
   // The approval window is two minutes; tick so the Write button and countdown stay accurate.
   useEffect(() => {
@@ -241,6 +249,7 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
     <Resizer pane="before" value={railW} onChange={setRailW} min={240} max={480} initial={300} label="Resize the side panel" />
 
     <section className="center" aria-label="Radio results">
+      {editor && <ChannelEditorPanel editor={editor} onClose={() => onCloseEditor?.()} onOpenInLibrary={() => onOpenProfile(editor.id)} />}
       <Tabs label="Radio results" value={tab} onChange={setTab} tabs={[
           { id: 'profiles', label: 'Profiles', count: profiles.length },
           { id: 'backups', label: 'Backups', count: backups.length },
@@ -251,11 +260,15 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
           ? <EmptyState icon={<Radio size={20} />} title="No radio profiles yet">Read a radio or import an image file. Each one becomes an editable profile bound to its original image.</EmptyState>
           : <div className="table-wrap framed"><table className="table">
             <thead><tr><th>Profile</th><th className="num">Revision</th><th>Updated</th><th /></tr></thead>
-            <tbody>{profiles.map(p => <tr key={p.id}>
+            <tbody>{profiles.map(p => <tr key={p.id} className="row-link" tabIndex={0} title="Open its channels here to edit them"
+              onClick={() => onEditProfile ? onEditProfile(p.id) : onOpenProfile(p.id)}
+              onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); if (onEditProfile) onEditProfile(p.id); else onOpenProfile(p.id); } }}>
               <td className="wrap"><strong>{p.name}</strong></td><td className="num">{p.headRevision}</td><td className="muted tabular">{new Date(p.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
-              <td style={{ textAlign: 'right' }}><div className="row" style={{ justifyContent: 'flex-end' }}><Button size="sm" variant="ghost" onClick={() => onOpenProfile(p.id)}>Edit in library</Button><Button size="sm" disabled={!!busy} onClick={() => doPreview(p.id)}>Preview write</Button></div></td>
+              <td style={{ textAlign: 'right' }} onClick={e => e.stopPropagation()}><div className="row" style={{ justifyContent: 'flex-end' }}>
+                <Button size="sm" icon={<ListTree size={14} />} onClick={() => onEditProfile ? onEditProfile(p.id) : onOpenProfile(p.id)}>Edit channels</Button>
+                <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => doPreview(p.id)}>Preview write</Button></div></td>
             </tr>)}</tbody></table></div>)}
-        {tab === 'profiles' && profiles.length > 0 && <p className="next-hint"><strong>Next:</strong> edit a profile in the channel library, then choose <strong>Preview write</strong> to compare every change with the radio's original image. Nothing is written until you approve it here.</p>}
+        {tab === 'profiles' && profiles.length > 0 && <p className="next-hint"><strong>Next:</strong> click a profile to edit its channels here, then choose <strong>Preview write</strong> to compare every change with the radio's original image. Nothing is written until you approve it here.</p>}
 
         {tab === 'backups' && <>
           {backups.length === 0
@@ -368,4 +381,32 @@ function WriteFlow({ preview, receipt, writing, outcome, blocked }: { preview: P
     <span className="flow-dot" aria-hidden="true">{st === 'done' ? <Check size={12} strokeWidth={3} /> : st === 'failed' ? <X size={12} strokeWidth={3} /> : null}</span>
     <span>{label}</span>
   </li>)}</ol>;
+}
+
+/**
+ * The channels of one radio profile, edited in place on My radios. It is the channel library
+ * itself (the same grid, validation, undo and autosave), shown in a panel over the results.
+ */
+function ChannelEditorPanel({ editor, onClose, onOpenInLibrary }: { editor: NonNullable<Parameters<typeof RadiosPage>[0]['editor']>; onClose: () => void; onOpenInLibrary: () => void }) {
+  const head = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { head.current?.focus(); }, [editor.id]);
+  return <div className="radio-editor" role="region" aria-label={`Channels of ${editor.name}`}
+    onKeyDown={e => {
+      // Esc closes the panel, unless it belongs to something inside it (the grid, a field or an open menu).
+      if (e.key !== 'Escape' || document.querySelector('.menu')) return;
+      if ((e.target as HTMLElement).closest('.library-body, input, select, textarea')) return;
+      e.preventDefault(); onClose();
+    }}>
+    <div className="radio-editor-head">
+      <div className="dev-icon"><Radio size={16} /></div>
+      <div className="grow" style={{ minWidth: 0 }}>
+        <h2 ref={head} tabIndex={-1} className="radio-editor-title">{editor.name}</h2>
+        <div className="faint small radio-editor-sub" title="Edits are saved in Squawk's database straight away. They reach the radio only through a write plan you review and approve.">{editor.model ? `${editor.model} · ` : ''}revision {editor.revision} · saved automatically</div>
+      </div>
+      <Button size="sm" variant="ghost" onClick={onOpenInLibrary} title="Open these channels in the full Channel library page">Open in library</Button>
+      <Button size="sm" variant="primary" icon={<ShieldCheck size={14} />} onClick={editor.onPreviewWrite} title="Compare every change with the radio's original image. Nothing is written until you approve it.">Preview write…</Button>
+      <IconButton label="Close (Esc)" icon={<X size={16} />} onClick={onClose} />
+    </div>
+    <div className="radio-editor-body">{editor.node}</div>
+  </div>;
 }

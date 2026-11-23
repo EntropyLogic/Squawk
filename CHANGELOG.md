@@ -2,6 +2,14 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: edit a radio's channels on My radios (branch `ui-redesign`)
+
+- Clicking a radio profile on My radios (or its **Edit channels** button) opens its channels in a panel on the same page, over the results area; the rail stays visible.
+- The panel is the channel editor itself (the same grid, inspector, validation, undo and autosave as the Channel library), so edits save as usual.
+- The header shows the profile, its radio model and revision, **Open in library**, **Preview write…** (saves, closes the panel and opens the write review) and close (✕ or Esc).
+- ⌘Z and ⇧⌘Z work in the panel, and the assistant sees the selected channels there.
+- Screenshots: `docs/evidence/ui-polish/after/native-radios-editor-*.png`.
+
 ## Unreleased: floating parrot assistant and assistant fixes (branch `ui-redesign`)
 
 Details: `docs/design/ASSISTANT-COPILOT.md`.

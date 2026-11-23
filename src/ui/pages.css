@@ -27,7 +27,7 @@
 .table.grid td:first-child, .table.grid th:first-child { padding-left: var(--s-4); }
 .table .group-row td { height: 32px; background: var(--surface-2); font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); padding-left: var(--s-4); border-bottom-color: var(--border); }
 .bulk-bar { flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 12px 0 16px; background: var(--accent-soft); border-bottom: 1px solid var(--border); font-size: var(--fs-base); }
-.bulk-bar strong { margin-right: 6px; }
+.bulk-bar strong { margin-right: 6px; white-space: nowrap; }
 .freq-cell { border: 1px solid transparent; background: none; height: 30px; padding: 0 8px; margin-left: -8px; border-radius: var(--r-sm); text-align: left; width: 100%; }
 .freq-cell:hover { border-color: var(--border-strong); background: var(--raised); }
 .cell-input.is-invalid, .input[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 2px var(--danger-soft); }
@@ -270,3 +270,20 @@ pre.restore { white-space: pre-wrap; font: 12px/1.55 var(--font-mono); backgroun
 .library-grid { padding-bottom: 56px; }
 .toasts { bottom: calc(var(--status-h) + 84px) !important; }
 :root[data-copilot-open] .toasts { right: 452px !important; bottom: calc(var(--status-h) + 12px) !important; }
+
+/* ---- My radios: a radio profile's channels, edited in place --------------------------------- */
+.center { position: relative; }
+.radio-editor { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--border);
+  box-shadow: -16px 0 36px rgba(6, 19, 26, .28); animation: editor-in .18s var(--ease); }
+@keyframes editor-in { from { transform: translateX(28px); opacity: 0; } }
+.radio-editor-head { flex: none; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 12px 8px 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.radio-editor-head .dev-icon { width: 34px; height: 34px; border-radius: var(--r-md); display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); flex: none; }
+.radio-editor-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.radio-editor-title { font: 600 var(--fs-lg)/1.25 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; outline: none; }
+.radio-editor-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.radio-editor-body .library { height: auto; flex: 1; }
+.library.embedded { container-type: inline-size; }
+@container (max-width: 1040px) { .library.embedded .library-toolbar { flex-wrap: wrap; } .library.embedded .library-toolbar .hide-narrow { display: none; } }
+.table tr.row-link { cursor: pointer; }
+.table tr.row-link:focus-visible td { box-shadow: inset 0 0 0 2px var(--accent-ring); }
+@media (prefers-reduced-motion: reduce) { .radio-editor { animation: none; } }
