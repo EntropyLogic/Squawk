@@ -370,3 +370,10 @@ pre.restore { white-space: pre-wrap; font: 12px/1.55 var(--font-mono); backgroun
 .library-split .sparse-hint { display: none; }
 .library-split .bulk-bar { flex-wrap: wrap; row-gap: 6px; height: auto; min-height: 44px; padding-top: 6px; padding-bottom: 6px; }
 .library-split .bulk-bar > * { flex-shrink: 0; }
+
+/* Side by side: channel details slide in over the right edge for whichever list you click in. */
+.library-inspector.is-drawer { position: fixed; top: var(--topbar-h); right: 0; bottom: var(--status-h); width: min(380px, 92vw); z-index: 60;
+  border-left: 1px solid var(--border); background: var(--surface); box-shadow: -14px 0 36px rgba(4, 20, 28, .22); overflow-y: auto; animation: drawer-in .18s var(--ease); }
+.drawer-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 14px; background: var(--surface-2); border-bottom: 1px solid var(--divider); }
+@keyframes drawer-in { from { transform: translateX(28px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .library-inspector.is-drawer { animation: none; } }

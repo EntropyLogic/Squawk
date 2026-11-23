@@ -308,6 +308,18 @@ const scenes = {
     await p.locator('#new-list-name').fill('Home'); await p.getByRole('checkbox', { name: /Start with essentials/ }).click(); await p.getByRole('button', { name: 'Create empty list' }).click(); await p.waitForTimeout(1000);
     await p.getByRole('button', { name: 'Make main', exact: true }).click(); await p.waitForTimeout(1200);
     console.log('native-list-beside-main', JSON.stringify(await p.evaluate(() => ({ main: document.querySelector('.library-split > .library .list-name')?.textContent, beside: document.querySelector('.library-split-side .list-name')?.textContent })))); },
+  'native-list-details-drawer': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'New list', exact: true }).click(); await p.waitForTimeout(400);
+    await p.locator('#new-list-name').fill('Home'); await p.getByLabel('Your area (town, state)').fill('Springfield, IL'); await p.waitForTimeout(1400);
+    await p.getByRole('button', { name: /^Create list/ }).click(); await p.waitForTimeout(1200);
+    const side = p.locator('.library-split-side');
+    await side.locator('.library-grid tbody tr').nth(4).click(); await p.waitForTimeout(200);
+    await side.getByRole('button', { name: /^Show inspector/ }).click(); await p.waitForTimeout(500);
+    const first = await p.evaluate(() => ({ drawer: document.querySelector('.is-drawer')?.getAttribute('aria-label'), name: document.querySelector('.is-drawer #insp-name')?.value }));
+    await p.locator('.library-split > .library .library-grid tbody tr').nth(2).click(); await p.waitForTimeout(400);
+    const followed = await p.evaluate(() => ({ drawer: document.querySelector('.is-drawer')?.getAttribute('aria-label'), name: document.querySelector('.is-drawer #insp-name')?.value, count: document.querySelectorAll('.is-drawer').length }));
+    await p.screenshot({ path: `${out}/native-list-details-drawer-main.png` });
+    await side.locator('.library-grid tbody tr').nth(4).dblclick({ position: { x: 70, y: 12 } }); await p.waitForTimeout(400);
+    console.log('native-list-details-drawer', JSON.stringify({ first, followed, back: await p.evaluate(() => document.querySelector('.is-drawer')?.getAttribute('aria-label')) })); },
   'native-list-beside-edit': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'New list', exact: true }).click(); await p.waitForTimeout(400);
     await p.locator('#new-list-name').fill('Home'); await p.getByRole('checkbox', { name: /Start with essentials/ }).click(); await p.getByRole('button', { name: 'Create empty list' }).click(); await p.waitForTimeout(1000);
     const side = p.locator('.library-split-side');

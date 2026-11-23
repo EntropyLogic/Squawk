@@ -75,6 +75,11 @@ export interface LibraryProps {
   side?: 'main' | 'beside';
   /** Start with the inspector closed (both lists do, side by side). */
   inspectorClosed?: boolean;
+  /**
+   * Side by side: the inspector is one shared drawer over the right edge (App decides which
+   * list it shows). onActivate: a row in this list was clicked, so an open drawer follows it.
+   */
+  drawer?: { open: boolean; anyOpen: boolean; onOpen: () => void; onClose: () => void; onActivate: () => void };
   /** Where "Copy to …" sends selected channels (the other list). */
   copyTarget?: { name: string; onCopy: (channels: Channel[]) => void };
   /** Channels dragged here from the other list. */
@@ -95,15 +100,18 @@ export function LibraryPage(p: LibraryProps) {
   const [adding, setAdding] = useState(false);
   const openToolMenu = (e: ReactMouseEvent<HTMLButtonElement>, kind: 'group' | 'export') => { const r = e.currentTarget.getBoundingClientRect(); setToolMenu({ x: r.left, y: r.bottom + 4, kind }); };
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
-  const [inspector, setInspector] = useState(!p.embedded && !p.inspectorClosed);
+  const [ownInspector, setOwnInspector] = useState(!p.embedded && !p.inspectorClosed);
+  const inspector = p.drawer ? p.drawer.open : ownInspector;
+  const showInspector = (open: boolean) => { if (p.drawer) { if (open) p.drawer.onOpen(); else p.drawer.onClose(); } else setOwnInspector(open); };
+  const toggleInspector = () => showInspector(!inspector);
   const [inspectorW, setInspectorW] = usePaneWidth('squawk.inspector.w', 320, 260, 560);
   const [dropping, setDropping] = useState(false);
   // ⌘I shows or hides the inspector (the library is the only page with one).
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (p.side !== 'beside' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'i') { e.preventDefault(); setInspector(v => !v); } };
+    const onKey = (e: KeyboardEvent) => { if (p.side !== 'beside' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'i') { e.preventDefault(); if (p.drawer) { if (p.drawer.anyOpen) p.drawer.onClose(); else p.drawer.onOpen(); } else toggleInspector(); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  });
   const tableRef = useRef<HTMLDivElement>(null);
 
   const fit: FitReport | null = p.listBar && typeof p.listBar.fit === 'object' ? p.listBar.fit : null;
@@ -158,7 +166,7 @@ export function LibraryPage(p: LibraryProps) {
     const tx = simplexTx(146.52, amateurTxDefault());
     const c: Channel = { id: mkId(), name: tx ? 'New channel' : 'New RX', rxMHz: 146.52, txMHz: tx, mode: 'FM', source: 'manual' };
     commit([...profile.channels, c], tx ? 'Added a channel at 146.520 MHz, transmitting and receiving there (simplex). Edit it in the inspector.' : 'Added a receive-only channel at 146.520 MHz. Edit it in the inspector.');
-    setFocus(c.id); setSelected(new Set([c.id])); setInspector(true);
+    setFocus(c.id); setSelected(new Set([c.id])); showInspector(true);
     setTimeout(() => document.getElementById('insp-name')?.focus(), 50);
   };
   /** Add channel: the repeater search when the desktop app has one, else a blank channel. */
@@ -191,6 +199,7 @@ export function LibraryPage(p: LibraryProps) {
     setSelected(new Set(order.slice(lo, hi + 1))); setFocus(to);
   };
   const onRowClick = (e: ReactMouseEvent, id: string) => {
+    p.drawer?.onActivate();
     if ((e.target as HTMLElement).closest('input, select, button')) { setFocus(id); return; }
     if (e.shiftKey) range(id); else if (e.metaKey || e.ctrlKey) { toggle(id); setFocus(id); setAnchor(id); } else selectOnly(id);
   };
@@ -206,13 +215,13 @@ export function LibraryPage(p: LibraryProps) {
     else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); setSelected(new Set(order)); }
     else if (e.key === 'Escape') setSelected(new Set());
     else if ((e.key === 'Delete' || e.key === 'Backspace') && (selCount || focus)) { e.preventDefault(); setConfirmDelete(selCount ? [...selected] : [focus!]); }
-    else if (e.key === 'Enter' && focus) { e.preventDefault(); setInspector(true); setTimeout(() => document.getElementById('insp-name')?.focus(), 0); }
+    else if (e.key === 'Enter' && focus) { e.preventDefault(); p.drawer?.onActivate(); showInspector(true); setTimeout(() => document.getElementById('insp-name')?.focus(), 0); }
   };
   const rowMenu = (id: string): MenuItem[] => {
     const c = profile.channels.find(x => x.id === id)!;
     const ids = selected.has(id) && selCount > 1 ? [...selected] : [id];
     return [
-      { label: 'Edit in inspector', onSelect: () => { setFocus(id); setInspector(true); } },
+      { label: 'Edit in inspector', onSelect: () => { setFocus(id); p.drawer?.onActivate(); showInspector(true); } },
       { label: c.txMHz === null ? 'Set transmit frequency…' : 'Make receive-only', onSelect: () => c.txMHz === null ? p.onSetTransmit(c) : patch(id, { txMHz: null }) },
       { label: ids.length > 1 ? `Send ${ids.length} channels to a radio…` : 'Send to a radio…', icon: <RadioIcon size={14} />, disabled: !p.onSendToRadio,
         onSelect: () => p.onSendToRadio?.(profile.channels.filter(x => ids.includes(x.id))) },
@@ -257,7 +266,7 @@ export function LibraryPage(p: LibraryProps) {
       {!p.embedded && p.side !== 'beside' && <IconButton label="Save a snapshot (a frozen revision you can return to)" icon={<Save size={16} />} onClick={p.onSnapshot} />}
       <Button size="sm" icon={<Plus size={14} />} onClick={startAdd} aria-label="Add channel" title={p.repeaterSearch ? 'Find a repeater in your lists, or add a blank channel' : 'Adds a channel at 146.520 MHz to edit in the inspector'}><span className="hide-narrow">Add channel</span></Button>
       {p.radioBound && !p.embedded && <Button size="sm" variant="primary" icon={<ShieldCheck size={14} />} onClick={p.onPreviewWrite} title="Review every change before anything is written to the radio">Preview write…</Button>}
-      {<IconButton label={inspector ? `Hide inspector${p.side === 'beside' ? '' : ' (⌘I)'}` : `Show inspector${p.side === 'beside' ? '' : ' (⌘I)'}`} icon={inspector ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />} pressed={inspector} onClick={() => setInspector(i => !i)} />}
+      {<IconButton label={inspector ? `Hide inspector${p.side === 'beside' ? '' : ' (⌘I)'}` : `Show inspector${p.side === 'beside' ? '' : ' (⌘I)'}`} icon={inspector ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />} pressed={inspector} onClick={toggleInspector} />}
     </div>
 
     {selCount > 0 && <div className="bulk-bar" role="toolbar" aria-label="Bulk edit">
@@ -297,6 +306,7 @@ export function LibraryPage(p: LibraryProps) {
                 const iss = issuesById.get(c.id) ?? [];
                 const err = iss.some(i => i.level === 'error');
                 return <tr key={c.id} id={`row-${c.id}`} className={cx(selected.has(c.id) && 'is-selected', focus === c.id && 'is-focused')}
+                  onDoubleClick={e => { if (!(e.target as HTMLElement).closest('input, select, button')) { p.drawer?.onActivate(); showInspector(true); } }}
                   draggable={!!p.copyTarget} onDragStart={e => { if (p.copyTarget) startChannelDrag(e, profile.id, selected.has(c.id) ? profile.channels.filter(x => selected.has(x.id)) : [c]); }} onClick={e => onRowClick(e, c.id)} onMouseDown={e => { if (e.shiftKey) e.preventDefault(); /* no text selection on range-select */ }}
                   onContextMenu={e => { e.preventDefault(); if (!selected.has(c.id)) selectOnly(c.id); setMenu({ x: e.clientX, y: e.clientY, id: c.id }); }} aria-selected={selected.has(c.id)}>
                   <td className="col-check"><input type="checkbox" aria-label={`Select ${c.name}`} checked={selected.has(c.id)} onChange={() => toggle(c.id)} /></td>
@@ -326,8 +336,10 @@ export function LibraryPage(p: LibraryProps) {
         </div>}
       </div>
 
-      {inspector && <Resizer pane="after" value={inspectorW} onChange={setInspectorW} min={260} max={560} initial={320} label="Resize the inspector" />}
-      {inspector && <aside className="inspector library-inspector" aria-label="Channel inspector" style={{ width: inspectorW }}>
+      {inspector && !p.drawer && <Resizer pane="after" value={inspectorW} onChange={setInspectorW} min={260} max={560} initial={320} label="Resize the inspector" />}
+      {inspector && <aside className={cx('inspector library-inspector', p.drawer && 'is-drawer')} aria-label={p.drawer ? `Channel details: ${profile.name}` : 'Channel inspector'} style={p.drawer ? undefined : { width: inspectorW }}
+        onKeyDown={e => { if (p.drawer && e.key === 'Escape') { e.stopPropagation(); p.drawer.onClose(); } }}>
+        {p.drawer && <div className="drawer-head"><span className="small muted grow">In “{profile.name}”</span><IconButton label="Close details (Esc)" icon={<X size={15} />} onClick={p.drawer.onClose} /></div>}
         {selCount > 1 ? <MultiInspector channels={profile.channels.filter(c => selected.has(c.id))} onMakeRx={() => patchMany(selected, c => ({ ...c, txMHz: null }), `Made ${selCount} channels receive-only.`)} onClear={() => setSelected(new Set())} /> :
          focused ? <ChannelInspector key={focused.id} c={focused} issues={[...(issuesById.get(focused.id) ?? []), ...(fit?.problems.has(focused.id) ? [{ code: 'fit', level: 'warning' as const, detail: `Won’t fit on ${p.listBar?.modelLabel ?? 'this radio'}: ${fit.problems.get(focused.id)}.` }] : [])]} zone={zoneOf.get(focused.id)} patch={ch => patch(focused.id, ch)}
            onSetTransmit={() => p.onSetTransmit(focused)} onOpenDigital={p.onOpenDigital} onDuplicate={() => duplicate(focused.id)} onDelete={() => setConfirmDelete([focused.id])} /> :

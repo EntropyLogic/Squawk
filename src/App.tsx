@@ -347,6 +347,14 @@ export default function App() {
   const { features: besideFeatures, loading: besideFeaturesLoading } = useModelFeatures(beside ? radioClient : null, besideModel);
   const besideFit = useMemo(() => beside && besideFeatures ? fitReport(beside.channels, besideFeatures) : null, [beside, besideFeatures]);
   const [besideW, setBesideW] = usePaneWidth('squawk.beside.w', 640, 420, 1100);
+  /** Side by side, channel details are one drawer over the right edge, for whichever list you click in. */
+  const [details, setDetails] = useState<{ open: boolean; side: 'main' | 'beside' }>({ open: false, side: 'main' });
+  const drawerFor = (which: 'main' | 'beside') => ({
+    open: details.open && details.side === which, anyOpen: details.open,
+    onOpen: () => setDetails({ open: true, side: which }),
+    onClose: () => setDetails(d => ({ ...d, open: false })),
+    onActivate: () => setDetails(d => d.open && d.side !== which ? { open: true, side: which } : d),
+  });
   /** Which list a transmit dialog or radio-model dialog is for. */
   const [txFor, setTxFor] = useState<'main' | 'beside'>('main');
   const [modelFor, setModelFor] = useState<'main' | 'beside'>('main');
@@ -429,10 +437,10 @@ export default function App() {
       onStatus={s => setChirpState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version?.slice(0, 7) ?? ''}` : s.missing.join('; ') })} />}
     {page === 'Library' && !switchingBack && (beside
       ? <div className="library-split">
-          <LibraryPage {...libraryProps} onNavigate={setPage} inspectorClosed copyTarget={{ name: beside.name, onCopy: copyToBeside }} onDropChannels={copyToMain} />
+          <LibraryPage {...libraryProps} onNavigate={setPage} inspectorClosed drawer={drawerFor('main')} copyTarget={{ name: beside.name, onCopy: copyToBeside }} onDropChannels={copyToMain} />
           <Resizer pane="after" value={besideW} onChange={setBesideW} min={420} max={1100} initial={640} label="Resize the list beside" />
           <div className="library-split-side" style={{ width: besideW }}>
-            <LibraryPage key={beside.id} side="beside" inspectorClosed profile={beside} onChange={side.edit} canUndo={side.canUndo} canRedo={side.canRedo} onUndo={side.undo} onRedo={side.redo}
+            <LibraryPage key={beside.id} side="beside" inspectorClosed drawer={drawerFor('beside')} profile={beside} onChange={side.edit} canUndo={side.canUndo} canRedo={side.canRedo} onUndo={side.undo} onRedo={side.redo}
               radioBound={false} onPreviewWrite={() => undefined} onSnapshot={() => undefined} onExport={() => exportProfile(beside)}
               onSetTransmit={c => { setTxFor('beside'); setTxChannel(c); }} onOpenDigital={() => notify(`Make “${beside.name}” the main list to edit its DMR settings in the Digital studio.`)}
               notify={notify} onSendToRadio={libraryProps.onSendToRadio} repeaterSearch={libraryProps.repeaterSearch}
