@@ -2,6 +2,7 @@ pub mod adapters;
 pub mod agent;
 pub mod chirp;
 pub mod dmr;
+pub mod mesh;
 pub mod policy;
 pub mod profile;
 pub mod sdr;
@@ -28,6 +29,33 @@ pub const COMMANDS: &[&str] = &[
     "agent_status", "agent_model_details", "agent_run", "agent_cancel", "agent_apply", "agent_reject", "agent_reset",
     "sources_list", "sources_import_file", "sources_add_web", "sources_add_preset", "sources_refresh", "sources_remove", "repeaters_search", "repeaters_lookup",
     "sdr_status", "sdr_discover", "sdr_start", "sdr_tune", "sdr_gain", "sdr_demod", "sdr_record", "sdr_stop", "sdr_presets_list", "sdr_preset_save", "sdr_preset_delete",
+    "mesh_status", "mesh_discover", "mesh_connect", "mesh_disconnect", "mesh_conversations", "mesh_messages", "mesh_send", "mesh_queue", "mesh_resend", "mesh_read",
+    "mesh_draft", "mesh_nodes", "mesh_alias", "mesh_open_direct", "mesh_group_add", "mesh_invite", "mesh_invite_parse", "mesh_invite_join",
+];
+
+/// Squawk Messages commands (ADR-009) and what each does to the radio. A test requires every
+/// `mesh_*` command to be listed, and pins which ones transmit and which write the node's
+/// configuration. Transmissions happen only when the user presses Send or Retry; configuration
+/// writes only after the user approved the exact change.
+pub const MESSAGING: &[(&str, &str, &str)] = &[
+    ("mesh_status", "local", "reads the core's session and stored history"),
+    ("mesh_discover", "local", "lists serial ports in a short-lived worker; opens nothing"),
+    ("mesh_connect", "connect", "opens a session with one node (reads its identity, channels and node list)"),
+    ("mesh_disconnect", "connect", "closes the session"),
+    ("mesh_conversations", "local", "reads stored conversations"),
+    ("mesh_messages", "local", "reads stored messages"),
+    ("mesh_send", "transmit", "sends one message through the node; only when the user pressed Send"),
+    ("mesh_queue", "local", "saves a message to send later; nothing is transmitted"),
+    ("mesh_resend", "transmit", "sends a failed, unconfirmed or queued message again; only when the user pressed Retry or Send"),
+    ("mesh_read", "local", "marks a conversation read"),
+    ("mesh_draft", "local", "saves a draft"),
+    ("mesh_nodes", "local", "reads the stored node list"),
+    ("mesh_alias", "local", "saves the user's own name for a node"),
+    ("mesh_open_direct", "local", "finds or creates the conversation with a node"),
+    ("mesh_group_add", "configure", "writes a new group into an empty channel slot, after the user approved the exact change"),
+    ("mesh_invite", "local", "builds the invite link for a group (carries its key; never stored)"),
+    ("mesh_invite_parse", "local", "reads an invite link; the key stays in the worker"),
+    ("mesh_invite_join", "configure", "writes a group from an invite into an empty slot, after the user approved it"),
 ];
 
 /// Software-defined-radio commands (Phase 4, ADR-004), with why each is receive-only.
@@ -107,7 +135,8 @@ impl From<service::ServiceError> for CommandError {
 }
 
 pub struct AppState {
-    store: Result<Mutex<store::Store>, String>,
+    store: Result<std::sync::Arc<Mutex<store::Store>>, String>,
+    mesh: std::sync::Arc<mesh::MeshService>,
     chirp: chirp::ChirpService,
     dmr: dmr::DmrService,
     agent: agent::AgentService,
@@ -126,7 +155,10 @@ fn owner(adapter_id: &str) -> Result<Owner, CommandError> {
 
 impl AppState {
     fn store_mutex(&self) -> Result<&Mutex<store::Store>, CommandError> {
-        self.store.as_ref().map_err(|reason| CommandError::new("STORE_UNAVAILABLE", reason.clone()))
+        self.store.as_ref().map(|s| s.as_ref()).map_err(|reason| CommandError::new("STORE_UNAVAILABLE", reason.clone()))
+    }
+    fn store_arc(&self) -> Result<std::sync::Arc<Mutex<store::Store>>, CommandError> {
+        self.store.as_ref().cloned().map_err(|reason| CommandError::new("STORE_UNAVAILABLE", reason.clone()))
     }
     fn store(&self) -> Result<std::sync::MutexGuard<'_, store::Store>, CommandError> {
         self.store_mutex()?.lock().map_err(|_| CommandError::new("STORE_UNAVAILABLE", "store lock poisoned"))
@@ -337,6 +369,83 @@ async fn repeaters_lookup(state: State<'_, AppState>, query: Option<String>, nea
     Ok(sources::lookup(state.store_mutex()?, query.as_deref(), near.as_deref(), radius_km.unwrap_or(40.0), band.as_deref(), limit.unwrap_or(60) as usize)?)
 }
 
+// ---- Squawk Messages (ADR-009): Meshtastic ----
+
+fn mesh_sink(app: &tauri::AppHandle) -> mesh::Sink {
+    let app = app.clone();
+    std::sync::Arc::new(move |e: mesh::MeshUiEvent| { let _ = app.emit("mesh-event", &e); })
+}
+
+#[tauri::command]
+async fn mesh_status(state: State<'_, AppState>) -> Result<mesh::MeshStatus, CommandError> { Ok(state.mesh.status(state.store_mutex()?).await?) }
+
+#[tauri::command]
+async fn mesh_discover(state: State<'_, AppState>) -> Result<Vec<mesh::PortInfo>, CommandError> { Ok(state.mesh.discover().await?) }
+
+#[tauri::command]
+async fn mesh_connect(app: tauri::AppHandle, state: State<'_, AppState>, transport: String, port: Option<String>) -> Result<mesh::MeshStatus, CommandError> {
+    Ok(state.mesh.connect(state.store_arc()?, &transport, port.as_deref(), mesh_sink(&app)).await?)
+}
+
+#[tauri::command]
+async fn mesh_disconnect(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), CommandError> { Ok(state.mesh.disconnect(state.store_mutex()?, mesh_sink(&app)).await?) }
+
+#[tauri::command]
+async fn mesh_conversations(state: State<'_, AppState>) -> Result<Vec<store::mesh::Conversation>, CommandError> { Ok(state.mesh.conversations(state.store_mutex()?).await?) }
+
+#[tauri::command]
+fn mesh_messages(state: State<'_, AppState>, conversation_id: String) -> Result<Vec<store::mesh::Message>, CommandError> { Ok(state.store()?.mesh_messages(&conversation_id, 500)?) }
+
+/// Transmits (see MESSAGING): the user pressed Send.
+#[tauri::command]
+async fn mesh_send(state: State<'_, AppState>, conversation_id: String, text: String) -> Result<store::mesh::Message, CommandError> {
+    Ok(state.mesh.send(state.store_mutex()?, &conversation_id, &text).await?)
+}
+
+#[tauri::command]
+fn mesh_queue(state: State<'_, AppState>, conversation_id: String, text: String) -> Result<store::mesh::Message, CommandError> {
+    Ok(state.mesh.queue(state.store_mutex()?, &conversation_id, &text)?)
+}
+
+/// Transmits (see MESSAGING): the user pressed Retry, or Send on a queued message.
+#[tauri::command]
+async fn mesh_resend(state: State<'_, AppState>, message_id: String) -> Result<store::mesh::Message, CommandError> {
+    Ok(state.mesh.resend(state.store_mutex()?, &message_id).await?)
+}
+
+#[tauri::command]
+fn mesh_read(state: State<'_, AppState>, conversation_id: String) -> Result<(), CommandError> { Ok(state.store()?.mesh_mark_read(&conversation_id)?) }
+
+#[tauri::command]
+fn mesh_draft(state: State<'_, AppState>, conversation_id: String, text: Option<String>) -> Result<(), CommandError> { Ok(state.store()?.mesh_save_draft(&conversation_id, text.as_deref())?) }
+
+#[tauri::command]
+async fn mesh_nodes(state: State<'_, AppState>) -> Result<Vec<store::mesh::MeshNode>, CommandError> { Ok(state.mesh.nodes(state.store_mutex()?).await?) }
+
+#[tauri::command]
+async fn mesh_alias(state: State<'_, AppState>, num: i64, alias: Option<String>) -> Result<(), CommandError> { Ok(state.mesh.set_alias(state.store_mutex()?, num, alias.as_deref()).await?) }
+
+#[tauri::command]
+async fn mesh_open_direct(state: State<'_, AppState>, num: i64) -> Result<String, CommandError> { Ok(state.mesh.open_direct(state.store_mutex()?, num).await?) }
+
+/// Writes the node's configuration (see MESSAGING), after the user approved this exact change.
+#[tauri::command]
+async fn mesh_group_add(app: tauri::AppHandle, state: State<'_, AppState>, device_id: String, index: i64, name: String, privacy: String) -> Result<store::mesh::MeshChannel, CommandError> {
+    Ok(state.mesh.add_group(state.store_mutex()?, &device_id, index, &name, &privacy, &mesh_sink(&app)).await?)
+}
+
+#[tauri::command]
+async fn mesh_invite(state: State<'_, AppState>, index: i64) -> Result<mesh::InviteLink, CommandError> { Ok(state.mesh.invite(state.store_mutex()?, index).await?) }
+
+#[tauri::command]
+async fn mesh_invite_parse(state: State<'_, AppState>, url: String) -> Result<mesh::InvitePreview, CommandError> { Ok(state.mesh.parse_invite(&url).await?) }
+
+/// Writes the node's configuration (see MESSAGING), after the user approved it.
+#[tauri::command]
+async fn mesh_invite_join(app: tauri::AppHandle, state: State<'_, AppState>, device_id: String, token: String, channel: i64, index: i64) -> Result<store::mesh::MeshChannel, CommandError> {
+    Ok(state.mesh.join_invite(state.store_mutex()?, &device_id, &token, channel, index, &mesh_sink(&app)).await?)
+}
+
 // ---- SDR receiver (Phase 4, ADR-004): receive only ----
 
 #[tauri::command]
@@ -449,7 +558,7 @@ pub fn run() {
             if let Err(reason) = &store { eprintln!("squawk: local store unavailable: {reason}"); }
             let recordings = app.path().app_data_dir().ok().map(|d| d.join("recordings"));
             let sdr = std::sync::Arc::new(sdr::service::SdrService::new(sdr::service::Launcher::current_exe(), recordings));
-            app.manage(AppState { store: store.map(Mutex::new), chirp: chirp::ChirpService::new(chirp::ChirpConfig::resolve()), dmr: dmr::DmrService::new(dmr::QdmrConfig::resolve()),
+            app.manage(AppState { store: store.map(|s| std::sync::Arc::new(Mutex::new(s))), mesh: std::sync::Arc::new(mesh::MeshService::new(mesh::MeshConfig::resolve())), chirp: chirp::ChirpService::new(chirp::ChirpConfig::resolve()), dmr: dmr::DmrService::new(dmr::QdmrConfig::resolve()),
                 agent: agent::AgentService::new(agent::ollama::Ollama::from_env(), agent::AgentConfig::default()), sdr });
             Ok(())
         })
@@ -461,7 +570,9 @@ pub fn run() {
             write_preview, write_approve, write_execute,
             agent_status, agent_model_details, agent_run, agent_cancel, agent_apply, agent_reject, agent_reset,
             sources_list, sources_import_file, sources_add_web, sources_add_preset, sources_refresh, sources_remove, repeaters_search, repeaters_lookup,
-            sdr_status, sdr_discover, sdr_start, sdr_tune, sdr_gain, sdr_demod, sdr_record, sdr_stop, sdr_presets_list, sdr_preset_save, sdr_preset_delete
+            sdr_status, sdr_discover, sdr_start, sdr_tune, sdr_gain, sdr_demod, sdr_record, sdr_stop, sdr_presets_list, sdr_preset_save, sdr_preset_delete,
+            mesh_status, mesh_discover, mesh_connect, mesh_disconnect, mesh_conversations, mesh_messages, mesh_send, mesh_queue, mesh_resend, mesh_read,
+            mesh_draft, mesh_nodes, mesh_alias, mesh_open_direct, mesh_group_add, mesh_invite, mesh_invite_parse, mesh_invite_join
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Squawk desktop application");
@@ -533,5 +644,11 @@ mod tests {
             if text.contains("TcpStream::connect") { assert_eq!(rel, "agent/ollama.rs", "{rel} opens sockets"); }
         }
         assert_eq!(super::NETWORK.iter().map(|(c, _)| *c).collect::<Vec<_>>(), ["sources_refresh"]);
+        let mesh: Vec<&str> = super::COMMANDS.iter().copied().filter(|c| c.starts_with("mesh_")).collect();
+        assert_eq!(mesh, super::MESSAGING.iter().map(|(c, _, _)| *c).collect::<Vec<_>>(), "every mesh_* command is listed in MESSAGING, in order");
+        let of = |kind: &str| super::MESSAGING.iter().filter(|(_, k, _)| *k == kind).map(|(c, _, _)| *c).collect::<Vec<_>>();
+        assert_eq!(of("transmit"), ["mesh_send", "mesh_resend"], "only Send and Retry transmit");
+        assert_eq!(of("configure"), ["mesh_group_add", "mesh_invite_join"], "only approved group changes write the node");
+        assert!(super::MESSAGING.iter().all(|(_, k, _)| ["local", "connect", "transmit", "configure"].contains(k)));
     }
 }
