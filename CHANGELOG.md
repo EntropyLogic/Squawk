@@ -13,7 +13,7 @@ Details: `docs/design/ASSISTANT-COPILOT.md`.
 - **One assistant session** shared by the panel and the workspace (`src/assistant/session.tsx`). There is one conversation and one approval handler, and the conversation survives navigation.
 - **Context-aware:** requests carry the page, selected library channels, the Digital studio view and the Signal lab state. The core checks them against the open profile and adds the radio model and its write policy.
 - **New tool `suggest_tune`** (action schema v3): a button that opens the Signal lab at a frequency the user gave or that is on screen. It never starts the receiver.
-- **Fix:** the last step may only reply or ask, so the assistant finishes with an answer instead of stopping silently (the open Phase 3 issue). This is not yet re-measured on real models.
+- **Fix:** the last step may only reply or ask, so the assistant finishes with an answer instead of stopping silently (the open Phase 3 issue). In a live check with qwen3.5:9b, all four requests ended with an answer; the full evaluation has not been re-run.
 - **Tests:**
   - 3 new Rust gateway tests;
   - stricter reachability checks (one apply call in the whole UI);

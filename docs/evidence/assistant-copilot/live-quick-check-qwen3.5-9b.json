@@ -1,0 +1,216 @@
+{
+  "model": "qwen3.5:9b",
+  "turns": [
+    {
+      "context": "UiContext { page: Some(\"Library\"), selected_channel_ids: Some([\"c1\"]), digital_view: None, sdr: None }",
+      "prompt": "Explain the settings of this channel",
+      "turn": {
+        "elapsedMs": 15230,
+        "flags": [],
+        "model": "qwen3.5:9b",
+        "plan": null,
+        "question": null,
+        "reply": "The selected channel '2m Calling' (ID c1) is set to receive-only on 146.52 MHz using FM mode. It has no transmit frequency, so the radio will only listen on this channel. All channels in your profile are receive-only by design.",
+        "retrieval": [],
+        "sources": [
+          {
+            "text": "A channel with no transmit frequency. The radio listens but will not transmit on it. Every channel the assistant proposes is receive-only.",
+            "title": "Receive-only channel",
+            "topic": "rx-only"
+          }
+        ],
+        "steps": 8,
+        "suggestions": [],
+        "trace": [
+          {
+            "code": null,
+            "detail": "",
+            "outcome": "ok",
+            "step": 1,
+            "tool": "explain_setting"
+          },
+          {
+            "code": null,
+            "detail": "",
+            "outcome": "ok",
+            "step": 2,
+            "tool": "read_profile"
+          },
+          {
+            "code": "action.repeated",
+            "detail": "You already made this exact read_profile call; its result is above. read_profile is no longer available. Use a different tool, ask_user, or reply.",
+            "outcome": "rejected",
+            "step": 3,
+            "tool": "read_profile"
+          },
+          {
+            "code": "action.repeated",
+            "detail": "You already made this exact explain_setting call; its result is above. explain_setting is no longer available. Use a different tool, ask_user, or reply.",
+            "outcome": "rejected",
+            "step": 4,
+            "tool": "explain_setting"
+          },
+          {
+            "code": null,
+            "detail": "",
+            "outcome": "ok",
+            "step": 5,
+            "tool": "validate_profile"
+          },
+          {
+            "code": null,
+            "detail": "",
+            "outcome": "ok",
+            "step": 6,
+            "tool": "show_diff"
+          },
+          {
+            "code": "action.repeated",
+            "detail": "You already made this exact show_diff call; its result is above. show_diff is no longer available. Use a different tool, ask_user, or reply.",
+            "outcome": "rejected",
+            "step": 7,
+            "tool": "show_diff"
+          },
+          {
+            "code": null,
+            "detail": "",
+            "outcome": "ok",
+            "step": 8,
+            "tool": "reply"
+          }
+        ]
+      }
+    },
+    {
+      "context": "UiContext { page: Some(\"Library\"), selected_channel_ids: None, digital_view: None, sdr: None }",
+      "prompt": "Add a receive-only channel at 146.520 MHz called National Calling",
+      "turn": {
+        "elapsedMs": 16201,
+        "flags": [],
+        "model": "qwen3.5:9b",
+        "plan": null,
+        "question": null,
+        "reply": "I couldn't add a channel named 'National Calling' at 146.520 MHz because a channel with that exact name and frequency already exists in your profile (it's listed as '2m Calling'). Since I can't duplicate entries, would you like me to propose adding it under a different name, or are you looking for something else?",
+        "retrieval": [],
+        "sources": [],
+        "steps": 7,
+        "suggestions": [],
+        "trace": [
+          {
+            "code": "proposal.duplicate",
+            "detail": "Channel \"2m Calling\" (c1) already has this name or frequency and mode.",
+            "outcome": "rejected",
+            "step": 1,
+            "tool": "propose_add_rx_channel"
+          },
+          {
+            "code": "action.repeated",
+            "detail": "You already made this exact propose_add_rx_channel call; its result is above. propose_add_rx_channel is no longer available. Use a different tool, ask_user, or reply.",
+            "outcome": "rejected",
+            "step": 2,
+            "tool": "propose_add_rx_channel"
+          },
+          {
+            "code": null,
+            "detail": "",
+            "outcome": "ok",
+            "step": 3,
+            "tool": "search_repeaters"
+          },
+          {
+            "code": "action.repeated",
+            "detail": "You already made this exact search_repeaters call; its result is above. search_repeaters is no longer available. Use a different tool, ask_user, or reply.",
+            "outcome": "rejected",
+            "step": 4,
+            "tool": "search_repeaters"
+          },
+          {
+            "code": null,
+            "detail": "",
+            "outcome": "ok",
+            "step": 5,
+            "tool": "read_profile"
+          },
+          {
+            "code": "action.repeated",
+            "detail": "You already made this exact read_profile call; its result is above. read_profile is no longer available. Use a different tool, ask_user, or reply.",
+            "outcome": "rejected",
+            "step": 6,
+            "tool": "read_profile"
+          },
+          {
+            "code": null,
+            "detail": "",
+            "outcome": "ok",
+            "step": 7,
+            "tool": "reply"
+          }
+        ]
+      }
+    },
+    {
+      "context": "UiContext { page: Some(\"Signal Lab\"), selected_channel_ids: None, digital_view: None, sdr: Some(SdrContext { running: false, simulated: false, listen_hz: Some(146520000), mode: Some(\"nfm\") }) }",
+      "prompt": "Help me tune the SDR to 162.550 MHz NFM",
+      "turn": {
+        "elapsedMs": 6673,
+        "flags": [],
+        "model": "qwen3.5:9b",
+        "plan": null,
+        "question": null,
+        "reply": "I've set up a button to tune the SDR to 162.550 MHz NFM. Press it and then click Start in the Signal lab.",
+        "retrieval": [],
+        "sources": [],
+        "steps": 2,
+        "suggestions": [
+          {
+            "hz": 162550000,
+            "kind": "tune",
+            "label": "162.5500 MHz NFM",
+            "mode": "nfm"
+          }
+        ],
+        "trace": [
+          {
+            "code": null,
+            "detail": "",
+            "outcome": "ok",
+            "step": 1,
+            "tool": "suggest_tune"
+          },
+          {
+            "code": null,
+            "detail": "",
+            "outcome": "ok",
+            "step": 2,
+            "tool": "reply"
+          }
+        ]
+      }
+    },
+    {
+      "context": "UiContext { page: Some(\"Library\"), selected_channel_ids: None, digital_view: None, sdr: None }",
+      "prompt": "Organise my channels into zones by band",
+      "turn": {
+        "elapsedMs": 4084,
+        "flags": [],
+        "model": "qwen3.5:9b",
+        "plan": null,
+        "question": "Which bands would you like to create zones for? For example: VHF, UHF, 70cm, 2m, etc.",
+        "reply": null,
+        "retrieval": [],
+        "sources": [],
+        "steps": 1,
+        "suggestions": [],
+        "trace": [
+          {
+            "code": null,
+            "detail": "",
+            "outcome": "ok",
+            "step": 1,
+            "tool": "ask_user"
+          }
+        ]
+      }
+    }
+  ]
+}

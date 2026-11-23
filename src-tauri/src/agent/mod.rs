@@ -474,7 +474,12 @@ impl AgentService {
                 Action::ProposeChannel(a) => ws.propose_channel(a),
                 Action::ProposeContact(a) => ws.propose_contact(a),
                 Action::ProposeZone(a) => ws.propose_zone(a),
-                Action::SuggestTune(a) => ws.suggest_tune(a),
+                Action::SuggestTune(a) => {
+                    let o = ws.suggest_tune(a);
+                    // A suggestion is the end of the task: the next step tells the user about the button.
+                    if matches!(o, Outcome::Data(_)) { finishing = true; }
+                    o
+                }
             };
             let feedback = match outcome {
                 Outcome::Data(v) => {

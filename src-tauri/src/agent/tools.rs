@@ -266,7 +266,7 @@ impl Workspace {
         if !self.suggestions.iter().any(|s| s.hz == hz && s.mode == mode) {
             self.suggestions.push(Suggestion { kind: "tune", hz, mode: mode.clone(), label: label.clone() });
         }
-        Outcome::Data(json!({ "suggested": label, "note": "The user sees a button that opens the Signal lab at this frequency. Squawk does not start or retune the receiver; the user does, and it only ever receives. Now reply to the user." }))
+        Outcome::Data(json!({ "suggested": label, "note": "The user now sees a button that opens the Signal lab at this frequency. Nothing has been opened or tuned yet: tell the user to press the button and then Start; never say you opened, tuned or started anything. Squawk only receives. Now reply to the user." }))
     }
 
     /// Remembers repeater records shown to the model, so a proposal on one of their output

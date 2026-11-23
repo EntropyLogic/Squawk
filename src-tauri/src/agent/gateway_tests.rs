@@ -368,6 +368,7 @@ async fn context_is_resolved_against_the_open_profile_and_tune_suggestions_need_
     assert!(!note.contains("nope") && !note.contains("<script>") && !note.contains("Digital studio"), "unknown ids and values are dropped: {note}");
     assert!(note.contains("not linked to a radio image") && note.contains("receiver is stopped; the listening frequency is set to 98.3000 MHz WFM"), "{note}");
     assert_eq!(turn.trace[0].code.as_deref(), Some("args.unsourced"), "an invented frequency is refused");
+    assert_eq!(tools_offered(&bodies[2]), ["reply", "ask_user"], "after a suggestion, the next step answers the user");
     assert_eq!(turn.suggestions.len(), 1);
     assert_eq!((turn.suggestions[0].hz, turn.suggestions[0].mode.as_str(), turn.suggestions[0].kind), (146_520_000, "nfm", "tune"));
     assert!(turn.plan.is_none(), "a suggestion is not a change to the profile");

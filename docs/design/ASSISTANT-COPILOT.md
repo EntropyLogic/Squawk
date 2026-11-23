@@ -57,7 +57,15 @@ The Phase 3 report's open issue: models often stopped without replying (qwen3.5:
 - The step limit is unchanged.
 - A model that still doesn't answer ends with no plan and a flag, as before.
 
-This is covered by deterministic gateway tests against a scripted fake Ollama. **It has not been re-measured on real models yet**: that needs one evaluation run with Ollama (about 10 minutes of fan noise).
+This is covered by deterministic gateway tests against a scripted fake Ollama.
+
+**Live check (2026-11-22, qwen3.5:9b, the model that most often stopped before):** four everyday requests with page context went through `run_with_context`, the call the panel makes (`agent_quick_check_with_context`; output in `docs/evidence/assistant-copilot/live-quick-check-qwen3.5-9b.json`). All four ended with an answer:
+- explaining the selected channel (correct);
+- adding a channel at 146.520 MHz (correctly refused as a duplicate of the test profile's "2m Calling", with an explanation);
+- tuning to 162.550 MHz NFM (a tune button and the reply "press it and then click Start", 2 steps);
+- organising into zones (it asked which bands).
+
+Two changes came from this run: a successful `suggest_tune` now ends the task, so the next step must answer; and the tool tells the model never to claim it opened or tuned anything. This is a quick check, not the full evaluation suite (about 10 minutes), which has not been re-run.
 
 ## Safety (unchanged)
 The assistant cannot write to radios, transmit, flash firmware, run programs, open files or use the network, and it cannot approve its own proposals. Proposals change nothing until the user presses Apply. Apply re-checks the profile revision and freezes both revisions. Model inference stays on 127.0.0.1.
@@ -78,6 +86,6 @@ The assistant cannot write to radios, transmit, flash firmware, run programs, op
 - **Screenshots:** `docs/evidence/assistant-copilot/`. The assistant turns in them are mocked: the recorded Phase 3 turn and a scripted tune suggestion.
 
 ## Remaining
-- The live model check is not done: Ollama was not running, and starting it needs the owner's OK.
+- The full evaluation suite (`agent_eval_suite_against_local_models`) has not been re-run with the final-step change; only the four-request live check has.
 - The panel overlays the right side of the page rather than resizing it, so it covers the library inspector while open.
 - Progress during a request is a timer, not live step-by-step updates: the core returns the whole turn at the end.
