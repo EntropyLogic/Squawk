@@ -3,7 +3,7 @@
  * (cable, model, read, import); the centre holds the results (radio profiles, original-image
  * backups, and the write plan). Safety wording sits next to the action it qualifies.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Check, Download, FileUp, HardDriveDownload, ListTree, LockKeyhole, Radio, RefreshCw, ShieldCheck, Usb, X } from 'lucide-react';
 import { ModelPicker } from './ModelPicker';
@@ -90,6 +90,9 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
   }, [client, refresh, notify]);
 
   const editing = editor?.id ?? null;
+  const railRef = useRef<HTMLElement>(null);
+  // Hidden steps are not focusable or clickable.
+  useLayoutEffect(() => { if (editing) railRef.current?.setAttribute('inert', ''); else railRef.current?.removeAttribute('inert'); }, [editing]);
   useEffect(() => { if (!editing) void refresh(); }, [editing, refresh]);
 
   // The approval window is two minutes; tick so the Write button and countdown stay accurate.
@@ -203,7 +206,10 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
     Importing, reading and backing up radio images run in the Squawk desktop app, which supervises the CHIRP worker. This browser preview cannot access radios or files.</EmptyState></div>;
 
   return <div className="split">
-    <aside className="rail" aria-label="Radio connection" style={{ width: railW }}>
+    {/* While a profile's channels are open, the connection steps slide away: the radio was read
+        earlier, and editing a stored profile needs no cable. They return for the write. */}
+    <aside ref={railRef} className={cx('rail', editing && 'is-away')} aria-label="Radio connection" aria-hidden={editing ? true : undefined}
+      style={{ width: railW, marginLeft: editing ? -(railW + 1) : 0 }}>
       {status && !status.ready && <div className="rail-section"><Callout tone="amber" role="alert">CHIRP is not set up: {status.missing.join('; ') || status.error?.message || 'worker unavailable'}. Run <code>scripts/chirp-dev-setup.sh</code>, then reopen this page.</Callout></div>}
       <Step n={1} title="Connect the cable" state={port ? 'done' : 'current'}>
         <Button disabled={!ready || !!busy} loading={busy === 'Find ports'} icon={<RefreshCw size={14} />} onClick={async () => { const p = await run('Find ports', () => client.discover()); if (p) { setPorts(p); setPort(p.length === 1 && p[0].permission !== 'denied' ? p[0].port : ''); } }}>{ports ? 'Look again' : 'Find serial ports'}</Button>
@@ -246,7 +252,7 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
 
       {status?.ready && <div className="rail-section rail-foot"><p className="faint small">Using {status.upstream?.name} {status.upstream?.version?.slice(0, 7)} ({status.upstream?.license}) through the supervised worker, contract v{status.contract}. {models.length} models known to CHIRP; support in CHIRP is not Squawk verification.</p></div>}
     </aside>
-    <Resizer pane="before" value={railW} onChange={setRailW} min={240} max={480} initial={300} label="Resize the side panel" />
+    {!editing && <Resizer pane="before" value={railW} onChange={setRailW} min={240} max={480} initial={300} label="Resize the side panel" />}
 
     <section className="center" aria-label="Radio results">
       {editor && <ChannelEditorPanel editor={editor} onClose={() => onCloseEditor?.()} onOpenInLibrary={() => onOpenProfile(editor.id)} />}
