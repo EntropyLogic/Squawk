@@ -14,7 +14,6 @@ import { validateChannel } from '../domain/validation';
 import { Badge, Button, Callout, Checkbox, Dialog, EmptyState, Field, Freq, IconButton, Input, InspectorSection, Menu, SearchInput, Segmented, Select, cx, Resizer, usePaneWidth } from '../ui/kit';
 import type { MenuItem } from '../ui/kit';
 import { AddChannelDialog, type RepeaterSearch } from './AddChannelDialog';
-import type { LookupHit } from '../services/sources';
 
 const DISCLAIMER = 'Validation is not legal or hardware compatibility approval.';
 const mkId = () => `sq-${Math.random().toString(36).slice(2, 10)}`;
@@ -140,9 +139,10 @@ export function LibraryPage(p: LibraryProps) {
   };
   /** Add channel: the repeater search when the desktop app has one, else a blank channel. */
   const startAdd = () => { if (p.repeaterSearch) setAdding(true); else addChannel(); };
-  const addFromRepeater = (c: Channel, from: LookupHit, notes: string[]) => {
-    commit([...profile.channels, c], `Added receive-only channel “${c.name}” (${c.rxMHz.toFixed(4)} MHz ${c.mode}) from ${from.sourceName}. Transmit settings were not added${notes.length ? `; ${notes.join('; ')}` : ''}.`);
-    setFocus(c.id); setSelected(new Set([c.id]));
+  const addFound = (cs: Channel[], message: string) => {
+    if (!cs.length) return;
+    commit([...profile.channels, ...cs], message);
+    setFocus(cs[cs.length - 1].id); setSelected(new Set(cs.map(c => c.id)));
   };
   const duplicate = (id: string) => {
     const src = profile.channels.find(c => c.id === id); if (!src) return;
@@ -314,7 +314,7 @@ export function LibraryPage(p: LibraryProps) {
       items={(Object.keys(GROUP_LABEL) as Group[]).map(g => ({ label: GROUP_LABEL[g], icon: g === group ? <Check size={14} /> : <span style={{ width: 14 }} />, onSelect: () => setGroup(g) }))} />}
     {toolMenu?.kind === 'export' && <Menu label="Export" at={toolMenu} onClose={() => setToolMenu(null)}
       items={[{ label: 'Channel list as CSV', icon: <FileSpreadsheet size={14} />, onSelect: exportCsv }, { label: 'Whole profile as JSON', icon: <FileJson size={14} />, onSelect: p.onExport }]} />}
-    {adding && p.repeaterSearch && <AddChannelDialog search={p.repeaterSearch} existing={profile.channels} onAdd={addFromRepeater} notify={p.notify}
+    {adding && p.repeaterSearch && <AddChannelDialog search={p.repeaterSearch} existing={profile.channels} onAdd={addFound} notify={p.notify}
       onBlank={() => { setAdding(false); addChannel(); }} onClose={() => setAdding(false)} />}
     {confirmDelete && <Dialog title={`Delete ${confirmDelete.length} channel${confirmDelete.length === 1 ? '' : 's'}?`} onClose={() => setConfirmDelete(null)}
       footer={<><Button onClick={() => setConfirmDelete(null)}>Cancel</Button><Button variant="danger" data-autofocus onClick={() => remove(confirmDelete)}>Delete</Button></>}>

@@ -63,6 +63,11 @@ If the user has no repeater lists, only the weather and calling channels are pro
 - **Near:** a town and state, prefilled from Your area. Results are sorted closest first, with distances, within 10, 25 or 50 mi (15, 40 or 80 km outside the US). The search box then narrows those results.
 - **Band:** any band, or one amateur band.
 - **Results:** one row per repeater. **Add** puts in a receive-only channel and the dialog stays open for more. DMR and other digital repeaters cannot be added here, and a repeater already in the library shows **In library**.
+- **Weather:** the seven NOAA Weather Radio channels are built in and always marked **Weather** (a blue badge with a cloud). They sit in their own group above the repeaters:
+  - collapsed to one line with **Add all**, when nothing is typed;
+  - listed one per row when the search asks for them: "weather", "wx", "noaa", "wx3" or a frequency such as "162.5".
+
+  A repeater-list entry on a weather frequency gets the same badge. The list lives in `src/domain/weather.ts`, and `tests/weather.test.ts` checks that it matches the core's reference list.
 - **Blank channel** adds the old default (146.520 MHz, receive-only) for editing in the inspector.
 - **No lists:** the dialog shows the free directory card instead.
 
@@ -98,6 +103,7 @@ The core command is `repeaters_lookup` (`sources::lookup`). It is local and read
 - `sources/json.rs`: the HearHam format, skips, tones, DCS and modes.
 - `sources/csv.rs`: coordinates and state columns.
 - `sources/mod.rs`: typed frequencies, and the library lookup (near with distances, narrowed by text, frequency and band, ambiguous, town name, not found).
+- `tests/weather.test.ts`: the weather list matches the core's reference list, search words and frequencies, and valid receive-only channels.
 - `tests/repeater-channel.test.ts`: the channel built from a record (output, tone, name, refusal of digital modes).
 - `agent/gateway_tests.rs`: a trip list (route order, receive-only, provenance, zone), the no-list case, a "near" search with provenance, and the area in the context note.
 - Ignored tests, run by hand:

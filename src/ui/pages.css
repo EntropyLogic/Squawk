@@ -309,12 +309,20 @@ pre.restore { white-space: pre-wrap; font: 12px/1.55 var(--font-mono); backgroun
 .lookup-near { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .lookup-near-field { display: flex; align-items: center; gap: 6px; flex: 1 1 220px; min-width: 0; color: var(--text-3); }
 .lookup-near-field .input { flex: 1; min-width: 0; }
-.lookup-results { min-height: 320px; display: flex; flex-direction: column; gap: 6px; }
+.lookup-results { min-height: 320px; max-height: min(470px, 58vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; }
+.lookup-results > * { flex-shrink: 0; }
 .lookup-status { color: var(--text-2); margin: 4px 0 0; }
-.lookup-list { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow-y: auto; border-top: 1px solid var(--divider); }
+.lookup-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--divider); }
 .lookup-row { display: flex; align-items: center; gap: 14px; padding: 8px 4px; border-bottom: 1px solid var(--divider); }
 .lookup-row:last-child { border-bottom: 0; }
 .lookup-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .lookup-title strong { font-family: var(--font-mono); font-weight: 600; letter-spacing: .01em; }
 .lookup-row .freq { flex: none; }
 .lookup-row .btn { flex: none; min-width: 96px; justify-content: center; }
+/* NOAA weather channels: a marked group above the repeaters. */
+.lookup-weather { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--weather-soft); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.lookup-weather-head { display: flex; align-items: center; gap: 10px; }
+.lookup-weather-head .btn { flex: none; }
+.lookup-weather .lookup-list { border-top-color: var(--border); }
+.lookup-weather .lookup-row { padding: 6px 2px; }
+.badge-weather svg { flex: none; }

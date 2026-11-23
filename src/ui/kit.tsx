@@ -21,7 +21,7 @@ export function IconButton({ label, icon, pressed, className, ...rest }: ButtonH
 }
 
 // ---- status -----------------------------------------------------------------------------
-export function Badge({ tone = 'neutral', dot, children, title }: { tone?: Tone; dot?: boolean; children: ReactNode; title?: string }) {
+export function Badge({ tone = 'neutral', dot, children, title }: { tone?: Tone | 'weather'; dot?: boolean; children: ReactNode; title?: string }) {
   return <span className={cx('badge', tone !== 'neutral' && `badge-${tone}`)} title={title}>{dot && <span className={cx('dot', tone !== 'neutral' && `dot-${tone}`)} />}{children}</span>;
 }
 export function Dot({ tone = 'neutral', pulse, label }: { tone?: Tone; pulse?: boolean; label?: string }) {

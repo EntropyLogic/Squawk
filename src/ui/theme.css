@@ -50,6 +50,7 @@
   --ok: #0F7535; --ok-soft: rgba(34, 197, 94, .14);
   --warn: #875800; --warn-soft: rgba(251, 191, 36, .2);
   --danger: #BF2D12; --danger-soft: rgba(255, 90, 60, .12);
+  --weather: #1F5FB8; --weather-soft: rgba(59, 130, 246, .13); /* NOAA weather channels */
   --chrome: #0B1F2A; --chrome-2: #102A38; --chrome-text: #D5E1E6; --chrome-text-2: #8AA3B1; --chrome-hover: rgba(255,255,255,.06); --chrome-active: rgba(0, 179, 184, .18);
   --shadow-pop: 0 12px 32px rgba(6, 19, 26, .18), 0 2px 6px rgba(6, 19, 26, .08);
   --scope-bg: #061620; --scope-grid: #16303D; --scope-trace: #2BE0D2;
@@ -78,6 +79,7 @@
   --ok: #3DDB7B; --ok-soft: rgba(34, 197, 94, .16);
   --warn: #FBBF24; --warn-soft: rgba(251, 191, 36, .14);
   --danger: #FF7A60; --danger-soft: rgba(255, 90, 60, .16);
+  --weather: #8DBBFF; --weather-soft: rgba(96, 165, 250, .16);
   --chrome: #071822; --chrome-2: #0B1F2A; --chrome-text: #D5E1E6; --chrome-text-2: #7F98A6; --chrome-hover: rgba(255,255,255,.05); --chrome-active: rgba(25, 194, 199, .16);
   --shadow-pop: 0 16px 40px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .35);
   color-scheme: dark;
@@ -173,6 +175,7 @@ input[type="range"] { accent-color: var(--accent); height: 18px; }
 .badge-green { background: var(--ok-soft); color: var(--ok); }
 .badge-amber { background: var(--warn-soft); color: var(--warn); }
 .badge-coral { background: var(--danger-soft); color: var(--danger); }
+.badge-weather { background: var(--weather-soft); color: var(--weather); }
 .badge-solid-green { background: var(--green); color: #052E14; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); flex: none; }
 .dot-teal { background: var(--teal); } .dot-green { background: var(--green); } .dot-amber { background: var(--amber); } .dot-coral { background: var(--coral); }
