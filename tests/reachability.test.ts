@@ -95,15 +95,23 @@ describe('native command surface', () => {
     expect(digital).toContain('phrase={preview.confirmationPhrase}');
   });
   it('keeps the assistant away from radio writes and from the network', () => {
-    const page = read('src', 'assistant', 'AssistantPage.tsx');
+    // The workspace, the floating parrot panel, their shared parts and the shared session.
+    const assistantFiles = ['AssistantPage.tsx', 'Copilot.tsx', 'parts.tsx', 'session.tsx'];
     const client = read('src', 'services', 'agent.ts');
-    for (const src of [page, client]) {
+    for (const src of [...assistantFiles.map(f => read('src', 'assistant', f)), client]) {
       expect(src).not.toMatch(/write_preview|write_approve|write_execute|read_radio|dmr_|chirp_/);
       expect(src).not.toMatch(/fetch\(|XMLHttpRequest|WebSocket|11434|https?:\/\//);
     }
-    // Proposals are applied only from the explicit approval handler.
-    expect(page.match(/client\.apply\(/g)?.length).toBe(1);
-    expect(page).toMatch(/if \(!approve\) \{ await client\.reject/);
+    // Proposals are applied from exactly one place in the whole UI: the session's approval
+    // handler, which the user reaches only by pressing Apply (or Reject) on a plan.
+    const applyCalls = walk('src', ['.ts', '.tsx']).filter(f => /client\.apply\(/.test(read(f)));
+    expect(applyCalls).toEqual([join('src', 'assistant', 'session.tsx')]);
+    const session = read('src', 'assistant', 'session.tsx');
+    expect(session.match(/client\.apply\(/g)?.length).toBe(1);
+    expect(session).toMatch(/const decide = useCallback\(async \(index: number, plan: PlanView, approve: boolean\) => \{[\s\S]*?if \(!approve\) \{ await client\.reject\(plan\.id\)[\s\S]*?client\.apply\(plan\.id\)/);
+    for (const f of ['AssistantPage.tsx', 'Copilot.tsx', 'parts.tsx']) expect(read('src', 'assistant', f), f).not.toMatch(/\.apply\(|agent_apply|\.reject\(/);
+    // Assistant suggestions are buttons; the Signal lab only fills in what the user pressed.
+    expect(read('src', 'sdr', 'SignalLab.tsx')).not.toMatch(/tuneRequest[\s\S]{0,400}client\.start\(/);
     // No UI code talks to Ollama directly; only the Rust core does.
     for (const f of walk('src', ['.ts', '.tsx'])) expect(read(f), f).not.toMatch(/11434|api\/chat|api\/generate/);
   });

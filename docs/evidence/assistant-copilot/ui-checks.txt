@@ -1,0 +1,52 @@
+COPILOT-CHECKS {
+ "openWithCmdJ": true,
+ "focusAfterOpen": {
+  "tag": "TEXTAREA",
+  "label": "Message to Squawk"
+ },
+ "closedWithEsc": true,
+ "focusAfterClose": {
+  "tag": "BUTTON",
+  "label": "Ask Squawk (⌘J). Local model ready"
+ },
+ "inertWhenClosed": true,
+ "contextSent": {
+  "page": "Overview"
+ },
+ "launcherOnPages": {
+  "Overview": {
+   "visible": true,
+   "onTop": true
+  },
+  "My radios": {
+   "visible": true,
+   "onTop": true
+  },
+  "Channel library": {
+   "visible": true,
+   "onTop": true
+  },
+  "Digital studio": {
+   "visible": true,
+   "onTop": true
+  },
+  "Signal lab": {
+   "visible": true,
+   "onTop": true
+  },
+  "Compatibility": {
+   "visible": true,
+   "onTop": true
+  },
+  "Settings": {
+   "visible": true,
+   "onTop": true
+  }
+ },
+ "historyKeptAfterNavigation": 1,
+ "workspaceShowsSameConversation": 1,
+ "launcherHiddenOnAssistantPage": true,
+ "rejectCalledCore": 1,
+ "rejectedBadge": 1
+}
+CONTEXT-CHECKS {"library":{"page":"Library","selectedChannelIds":["ch3"]},"signal":{"page":"Signal Lab","sdr":{"running":false,"simulated":false,"listenHz":146520000,"mode":"wfm"}},"prompts":[]}

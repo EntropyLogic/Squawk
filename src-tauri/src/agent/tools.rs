@@ -1,4 +1,4 @@
-//! Allowlisted assistant tools (schemas/agent-action-v2.schema.json).
+//! Allowlisted assistant tools (schemas/agent-action-v3.schema.json; v2 plus suggest_tune).
 //!
 //! The model's output is untrusted text. It is parsed here into a typed `Action` with
 //! exact key sets and `deny_unknown_fields`, independently of any constrained decoding
@@ -13,12 +13,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 
-pub const ACTION_SCHEMA: &str = include_str!("../../../schemas/agent-action-v2.schema.json");
+pub const ACTION_SCHEMA: &str = include_str!("../../../schemas/agent-action-v3.schema.json");
 /// Largest model message accepted (bytes).
 pub const MAX_OUTPUT: usize = 16 * 1024;
 pub const READ_TOOLS: [&str; 6] = ["list_devices", "read_profile", "explain_setting", "validate_profile", "show_diff", "search_repeaters"];
 pub const PROPOSE_TOOLS: [&str; 3] = ["propose_add_rx_channel", "propose_contact", "propose_zone"];
 pub const FINAL_TOOLS: [&str; 2] = ["reply", "ask_user"];
+/// UI suggestions: shown to the user as buttons; nothing happens unless the user presses one.
+pub const SUGGEST_TOOLS: [&str; 1] = ["suggest_tune"];
 const DMR_ALL_CALL: f64 = 16_777_215.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -63,6 +65,10 @@ pub struct ContactArgs { pub profile_id: String, pub name: String, pub dmr_id: f
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ZoneArgs { pub profile_id: String, pub name: String, pub channel_ids: Vec<String> }
 
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TuneArgs { pub mhz: f64, pub mode: String }
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
     ListDevices,
@@ -74,6 +80,7 @@ pub enum Action {
     ProposeChannel(ChannelArgs),
     ProposeContact(ContactArgs),
     ProposeZone(ZoneArgs),
+    SuggestTune(TuneArgs),
     Reply(String),
     AskUser(String),
 }
@@ -83,7 +90,7 @@ impl Action {
         match self {
             Action::ListDevices => "list_devices", Action::ReadProfile(_) => "read_profile", Action::ExplainSetting(_) => "explain_setting",
             Action::ValidateProfile => "validate_profile", Action::ShowDiff => "show_diff", Action::SearchRepeaters(_) => "search_repeaters", Action::ProposeChannel(_) => "propose_add_rx_channel",
-            Action::ProposeContact(_) => "propose_contact", Action::ProposeZone(_) => "propose_zone", Action::Reply(_) => "reply", Action::AskUser(_) => "ask_user",
+            Action::ProposeContact(_) => "propose_contact", Action::ProposeZone(_) => "propose_zone", Action::SuggestTune(_) => "suggest_tune", Action::Reply(_) => "reply", Action::AskUser(_) => "ask_user",
         }
     }
 }
@@ -118,7 +125,7 @@ pub fn parse_action(text: &str) -> Result<Action, ToolError> {
     match tool {
         "reply" => { expect(&["tool", "message"])?; Ok(Action::Reply(short_text(action.get("message"), 800, "message")?)) }
         "ask_user" => { expect(&["tool", "question"])?; Ok(Action::AskUser(short_text(action.get("question"), 400, "question")?)) }
-        t if READ_TOOLS.contains(&t) || PROPOSE_TOOLS.contains(&t) => {
+        t if READ_TOOLS.contains(&t) || PROPOSE_TOOLS.contains(&t) || SUGGEST_TOOLS.contains(&t) => {
             expect(&["tool", "args"])?;
             Ok(match t {
                 "list_devices" => { args::<NoArgs>(t, &a)?; Action::ListDevices }
@@ -129,11 +136,12 @@ pub fn parse_action(text: &str) -> Result<Action, ToolError> {
                 "search_repeaters" => Action::SearchRepeaters(args(t, &a)?),
                 "propose_add_rx_channel" => Action::ProposeChannel(args(t, &a)?),
                 "propose_contact" => Action::ProposeContact(args(t, &a)?),
+                "suggest_tune" => Action::SuggestTune(args(t, &a)?),
                 _ => Action::ProposeZone(args(t, &a)?),
             })
         }
-        other => Err(terr("tool.not-allowed", format!("\"{}\" is not a Squawk tool. Allowed: {}, {}, {}.",
-            other.chars().take(40).collect::<String>(), READ_TOOLS.join(", "), PROPOSE_TOOLS.join(", "), FINAL_TOOLS.join(", ")))),
+        other => Err(terr("tool.not-allowed", format!("\"{}\" is not a Squawk tool. Allowed: {}, {}, {}, {}.",
+            other.chars().take(40).collect::<String>(), READ_TOOLS.join(", "), PROPOSE_TOOLS.join(", "), SUGGEST_TOOLS.join(", "), FINAL_TOOLS.join(", ")))),
     }
 }
 
@@ -187,7 +195,17 @@ pub struct Workspace {
     other_profiles: Vec<(String, Vec<String>)>,
     /// Repeater records returned by search_repeaters in this request: (output Hz, provenance).
     retrieved: Vec<(i64, Value)>,
+    /// Frequencies Squawk itself put in front of the model (the selected channels), in MHz.
+    context_values: Vec<f64>,
+    /// Buttons offered to the user (never executed by the model).
+    pub suggestions: Vec<Suggestion>,
 }
+
+/// A suggestion shown to the user as a button. `kind` "tune": open the Signal lab at `hz`
+/// with `mode`; the user starts or retunes the receiver themselves.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Suggestion { pub kind: &'static str, pub hz: u64, pub mode: String, pub label: String }
 
 /// Numbers written by the user, with kHz/GHz readings, for value provenance.
 pub fn numbers_in(text: &str) -> Vec<f64> {
@@ -215,7 +233,8 @@ fn norm(s: &str) -> String { s.trim().to_lowercase() }
 
 impl Workspace {
     pub fn new(base: RadioProfile, max_proposals: usize, salt: impl Into<String>) -> Workspace {
-        Workspace { draft: base.clone(), base, proposals: vec![], sources: vec![], max_proposals, salt: salt.into(), user_text: String::new(), user_numbers: vec![], other_profiles: vec![], retrieved: vec![] }
+        Workspace { draft: base.clone(), base, proposals: vec![], sources: vec![], max_proposals, salt: salt.into(), user_text: String::new(), user_numbers: vec![], other_profiles: vec![], retrieved: vec![],
+            context_values: vec![], suggestions: vec![] }
     }
 
     /// Records what the user wrote (current and earlier messages) and the names of their other profiles.
@@ -226,7 +245,29 @@ impl Workspace {
         self
     }
 
-    fn user_gave(&self, value: f64) -> bool { self.user_numbers.iter().any(|n| (n - value).abs() < 5e-7) }
+    /// The value came from the user: typed in this conversation, or on screen in the context Squawk sent
+    /// (the selected channel, the Signal lab's listening frequency).
+    fn user_gave(&self, value: f64) -> bool { self.user_numbers.iter().chain(&self.context_values).any(|n| (n - value).abs() < 5e-7) }
+
+    /// Values Squawk showed the model from the UI context (e.g. the selected channel's receive MHz).
+    pub fn allow_context_values(&mut self, mhz: &[f64]) { self.context_values.extend_from_slice(mhz); }
+
+    /// suggest_tune: a button for the user, receive only. The frequency must come from the
+    /// user's own words or the selected channel; the model may not invent one.
+    pub fn suggest_tune(&mut self, a: &TuneArgs) -> Outcome {
+        let mode = a.mode.trim().to_lowercase();
+        if !["wfm", "nfm", "am"].contains(&mode.as_str()) { return Outcome::Rejected(terr("args.invalid", "mode must be wfm, nfm or am")); }
+        if !a.mhz.is_finite() || !(0.1..=2200.0).contains(&a.mhz) { return Outcome::Rejected(terr("args.invalid", "Squawk's receiver tunes 0.1–2200 MHz")); }
+        let sourced = self.user_gave(a.mhz);
+        if !sourced { return Outcome::Rejected(terr("args.unsourced", "Use a frequency the user gave you or the selected channel's frequency; never invent one. If you are unsure, use ask_user.")); }
+        if self.suggestions.len() >= 3 { return Outcome::Rejected(terr("limit.suggestions", "at most three suggestions per request")); }
+        let hz = (a.mhz * 1e6).round() as u64;
+        let label = format!("{:.4} MHz {}", hz as f64 / 1e6, mode.to_uppercase());
+        if !self.suggestions.iter().any(|s| s.hz == hz && s.mode == mode) {
+            self.suggestions.push(Suggestion { kind: "tune", hz, mode: mode.clone(), label: label.clone() });
+        }
+        Outcome::Data(json!({ "suggested": label, "note": "The user sees a button that opens the Signal lab at this frequency. Squawk does not start or retune the receiver; the user does, and it only ever receives. Now reply to the user." }))
+    }
 
     /// Remembers repeater records shown to the model, so a proposal on one of their output
     /// frequencies is attributed to its source instead of being treated as invented.
@@ -497,7 +538,7 @@ mod tests {
     fn every_schema_tool_has_a_parser_and_nothing_else_exists() {
         let schema: Value = serde_json::from_str(ACTION_SCHEMA).unwrap();
         let tools: Vec<&str> = schema["properties"]["action"]["oneOf"].as_array().unwrap().iter().map(|v| v["properties"]["tool"]["const"].as_str().unwrap()).collect();
-        let ours: Vec<&str> = READ_TOOLS.iter().chain(&PROPOSE_TOOLS).chain(&FINAL_TOOLS).copied().collect();
+        let ours: Vec<&str> = READ_TOOLS.iter().chain(&PROPOSE_TOOLS).chain(&SUGGEST_TOOLS).chain(&FINAL_TOOLS).copied().collect();
         assert_eq!(tools.iter().copied().collect::<BTreeSet<_>>(), ours.iter().copied().collect::<BTreeSet<_>>());
         for t in &tools { for bad in ["write", "transmit", "flash", "firmware", "exec", "shell", "open_file", "read_file", "http", "approve", "upload", "read_radio"] { assert!(!t.contains(bad), "{t}"); } }
         let channel = schema["properties"]["action"]["oneOf"].as_array().unwrap().iter().find(|v| v["properties"]["tool"]["const"] == "propose_add_rx_channel").unwrap();

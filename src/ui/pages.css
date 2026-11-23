@@ -259,3 +259,14 @@ pre.restore { white-space: pre-wrap; font: 12px/1.55 var(--font-mono); backgroun
 .legend { margin: 0; display: flex; flex-direction: column; gap: 10px; font-size: var(--fs-sm); }
 .legend dt { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text); }
 .legend dd { margin: 2px 0 0 15px; color: var(--text-2); line-height: 1.5; }
+
+/* The parrot's corner is reserved: footers, inspectors and rails keep their last controls clear of it. */
+.page-foot { padding-right: 92px; }
+.lab-rail { display: flex; flex-direction: column; }
+/* A sticky band at the foot of right-hand panels where the parrot sits; content scrolls above it. */
+.dock-space { position: sticky; bottom: 0; flex: none; height: 84px; margin-top: auto; pointer-events: none;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--surface) 0%, transparent), var(--surface) 45%); }
+.center-pad, .work-pad, .settings, .overview { padding-bottom: 96px; }
+.library-grid { padding-bottom: 56px; }
+.toasts { bottom: calc(var(--status-h) + 84px) !important; }
+:root[data-copilot-open] .toasts { right: 452px !important; bottom: calc(var(--status-h) + 12px) !important; }

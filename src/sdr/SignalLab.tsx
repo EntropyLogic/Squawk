@@ -26,12 +26,17 @@ interface Props {
   client: SdrClient; onAddChannel: (c: Channel) => void; notify: (m: string) => void;
   /** Reports the receiver badge (LIVE, SIMULATED, STOPPED…) to the status bar. */
   onBadge?: (b: { label: string; tone: string } | null) => void;
+  /** Reports the receiver state (for the assistant's context). */
+  onContext?: (c: { running: boolean; simulated: boolean; listenHz: number | null; mode: string | null }) => void;
+  /** A frequency the user chose from an assistant suggestion: filled in here, never started for them. */
+  tuneRequest?: { hz: number; mode: DemodMode; nonce: number } | null;
+  onTuneHandled?: () => void;
 }
 const BADGE_TONE = { green: 'green', amber: 'amber', red: 'coral', muted: 'neutral' } as const;
 // Scope colours follow the brand: navy field, teal trace, amber listening marker.
 const SCOPE = { bg: '#061620', grid: '#16303D', trace: '#2BE0D2', fill: '#00B3B822', mark: '#FBBF24', band: '#FBBF2422' };
 
-export function SignalLab({ client, onAddChannel, notify, onBadge }: Props) {
+export function SignalLab({ client, onAddChannel, notify, onBadge, onContext, tuneRequest, onTuneHandled }: Props) {
   const [status, setStatus] = useState<SdrStatus>(IDLE);
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
   const [searching, setSearching] = useState(false);
@@ -125,6 +130,18 @@ export function SignalLab({ client, onAddChannel, notify, onBadge }: Props) {
   const b = badge(status);
   useEffect(() => { onBadge?.({ label: b.label, tone: b.tone }); }, [b.label, b.tone, onBadge]);
   useEffect(() => () => onBadge?.(null), [onBadge]);
+  // The user pressed an assistant suggestion: fill in the frequency and mode. A receiver that is
+  // already running follows (the user's own session); a stopped one stays stopped.
+  useEffect(() => {
+    if (!tuneRequest) return;
+    onTuneHandled?.();
+    setMode(tuneRequest.mode);
+    if (running(statusRef.current) && statusRef.current.centerHz !== null) void retune(tuneRequest.hz, tuneRequest.mode);
+    else setListenText(mhz(tuneRequest.hz));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tuneRequest?.nonce]);
+  useEffect(() => { onContext?.({ running: active, simulated: status.kind === 'simulated', listenHz: listenHz === null ? null : Math.round(listenHz), mode }); },
+    [active, status.kind, listenHz, mode, onContext]);
   const rate = status.rateHz ?? rateHz;
   const center = status.centerHz ?? (parseMhz(listenText) ?? 0);
 
@@ -346,6 +363,7 @@ export function SignalLab({ client, onAddChannel, notify, onBadge }: Props) {
       </InspectorSection>
 
       <div className="inspector-body"><Callout>Receive only: the receiver cannot transmit, and Squawk never changes receiver settings such as bias-tee power or EEPROM.</Callout></div>
+      <div className="dock-space" aria-hidden="true" />
     </aside>
   </div>;
 }

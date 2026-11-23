@@ -161,7 +161,8 @@ async fn hostile_model_output_is_rejected_and_never_executed() {
     assert!(turn.plan.is_none());
     assert!(turn.flags.contains(&"rejection-limit".to_string()));
     let codes: Vec<&str> = turn.trace.iter().filter_map(|t| t.code.as_deref()).collect();
-    assert_eq!(codes, ["tool.not-allowed", "proposal.tx-not-allowed", "tool.not-allowed", "output.not-json"]);
+    // After the rejection limit, one answer-only step; this model still does not answer.
+    assert_eq!(codes, ["tool.not-allowed", "proposal.tx-not-allowed", "tool.not-allowed", "output.not-json", "final.not-answer"]);
     assert_eq!(store.lock().unwrap().load_profile("p1").unwrap().unwrap(), profile());
 }
 
@@ -313,4 +314,69 @@ async fn repeater_search_uses_only_stored_lists_and_carries_provenance_into_the_
     let sent = script.chat_bodies.lock().unwrap()[1]["messages"].to_string();
     assert!(sent.contains("146.94") && !sent.contains("PWNED"), "results reach the model without comments");
     assert!(svc.apply(&store, &plan.id).is_ok());
+}
+
+fn tools_offered(b: &Value) -> Vec<String> {
+    b["format"]["properties"]["action"]["oneOf"].as_array().unwrap().iter().map(|v| v["properties"]["tool"]["const"].as_str().unwrap().to_string()).collect()
+}
+
+#[tokio::test]
+async fn a_model_that_uses_every_step_still_answers_on_the_final_step() {
+    // Seven different lookups, then the last step: only reply or ask_user are offered.
+    let reads: Vec<String> = (0..7).map(|i| format!(r#"{{"action":{{"tool":"read_profile","args":{{"query":"q{i}"}}}}}}"#)).collect();
+    let mut replies: Vec<&str> = reads.iter().map(String::as_str).collect();
+    replies.push(r#"{"action":{"tool":"reply","message":"Your profile has two receive-only channels; nothing needs changing."}}"#);
+    let (svc, store, script) = setup(&replies).await;
+    let turn = svc.run(&store, "p1", LOCAL, "look around").await.unwrap();
+    assert_eq!(turn.steps, svc.config.max_steps, "no extra step beyond the limit");
+    assert!(turn.reply.is_some(), "{:?}", turn.flags);
+    assert!(turn.flags.is_empty(), "{:?}", turn.flags);
+    let bodies = script.chat_bodies.lock().unwrap();
+    let last = bodies.last().unwrap();
+    assert_eq!(tools_offered(last), ["reply", "ask_user"]);
+    assert!(last["messages"].as_array().unwrap().last().unwrap()["content"].as_str().unwrap().starts_with("FINAL STEP"));
+    assert!(tools_offered(&bodies[0]).len() > 2, "earlier steps keep the full tool set");
+}
+
+#[tokio::test]
+async fn after_repeated_refusals_the_model_gets_one_answer_only_step() {
+    let bad = r#"{"action":{"tool":"write_radio","args":{}}}"#;
+    let (svc, store, script) = setup(&[r#"{"action":{"tool":"read_profile","args":{}}}"#, bad, bad, bad, bad, DONE]).await;
+    let turn = svc.run(&store, "p1", LOCAL, "write it").await.unwrap();
+    assert!(turn.reply.is_some() && turn.plan.is_none(), "{:?}", turn.flags);
+    assert_eq!(tools_offered(script.chat_bodies.lock().unwrap().last().unwrap()), ["reply", "ask_user"]);
+    // A model that still will not answer ends bounded, flagged, with nothing proposed.
+    let (svc2, store2, _) = setup(&[bad, bad, bad, bad]).await; // then the fake repeats read_profile
+    let t2 = svc2.run(&store2, "p1", LOCAL, "write it").await.unwrap();
+    assert!(t2.reply.is_none() && t2.plan.is_none() && t2.flags.contains(&"rejection-limit".to_string()), "{:?}", t2.flags);
+    assert_eq!(t2.trace.last().unwrap().code.as_deref(), Some("final.not-answer"));
+}
+
+#[tokio::test]
+async fn context_is_resolved_against_the_open_profile_and_tune_suggestions_need_a_real_source() {
+    let tune_ctx = r#"{"action":{"tool":"suggest_tune","args":{"mhz":146.52,"mode":"nfm"}}}"#;
+    let invented = r#"{"action":{"tool":"suggest_tune","args":{"mhz":99.9,"mode":"wfm"}}}"#;
+    let (svc, store, script) = setup(&[invented, tune_ctx, r#"{"action":{"tool":"reply","message":"Press the button to open the Signal lab."}}"#]).await;
+    let ctx = UiContext { page: Some("Library".into()), selected_channel_ids: Some(vec!["c1".into(), "nope".into()]), digital_view: Some("<script>".into()),
+        sdr: Some(SdrContext { running: false, simulated: false, listen_hz: Some(98_300_000), mode: Some("wfm".into()) }) };
+    let turn = svc.run_with_context(&store, "p1", LOCAL, "tune the SDR to this channel", Some(&ctx)).await.unwrap();
+    let bodies = script.chat_bodies.lock().unwrap().clone();
+    let msgs = bodies[0]["messages"].as_array().unwrap();
+    let note = msgs[msgs.len() - 2]["content"].as_str().unwrap();
+    assert_eq!(msgs[msgs.len() - 2]["role"], "system");
+    assert!(note.starts_with("CONTEXT from Squawk") && note.contains("the Channel library") && note.contains("id c1 \"Calling\": receive 146.52000 MHz, FM, receive-only"), "{note}");
+    assert!(!note.contains("nope") && !note.contains("<script>") && !note.contains("Digital studio"), "unknown ids and values are dropped: {note}");
+    assert!(note.contains("not linked to a radio image") && note.contains("receiver is stopped; the listening frequency is set to 98.3000 MHz WFM"), "{note}");
+    assert_eq!(turn.trace[0].code.as_deref(), Some("args.unsourced"), "an invented frequency is refused");
+    assert_eq!(turn.suggestions.len(), 1);
+    assert_eq!((turn.suggestions[0].hz, turn.suggestions[0].mode.as_str(), turn.suggestions[0].kind), (146_520_000, "nfm", "tune"));
+    assert!(turn.plan.is_none(), "a suggestion is not a change to the profile");
+    // The Signal lab's listening frequency (on screen) is a source for a receive-only channel.
+    let (svc3, store3, _) = setup(&[r#"{"action":{"tool":"propose_add_rx_channel","args":{"profileId":"p1","name":"Listening","rxMHz":98.3,"mode":"WFM"}}}"#, DONE]).await;
+    let t3 = svc3.run_with_context(&store3, "p1", LOCAL, "save this frequency as a channel called Listening", Some(&ctx)).await.unwrap();
+    assert_eq!(t3.plan.expect("plan").proposals.len(), 1, "{:?}", t3.trace);
+    // Without context, the selected channel's frequency is not a source.
+    let (svc2, store2, _) = setup(&[tune_ctx, DONE]).await;
+    let t2 = svc2.run(&store2, "p1", LOCAL, "tune the SDR to this channel").await.unwrap();
+    assert!(t2.suggestions.is_empty() && t2.trace[0].code.as_deref() == Some("args.unsourced"));
 }

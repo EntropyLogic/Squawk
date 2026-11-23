@@ -24,9 +24,21 @@ export interface PlanView {
 }
 export interface GlossaryEntry { topic: string; title: string; text: string }
 export interface RetrievalRef { source: string; kind: 'file' | 'url'; origin: string; importedAt: string | null }
+/** A button offered to the user. "tune": open the Signal lab at `hz` in `mode`; the user starts the receiver. */
+export interface Suggestion { kind: 'tune'; hz: number; mode: 'wfm' | 'nfm' | 'am'; label: string }
 export interface AgentTurn {
   reply: string | null; question: string | null; plan: PlanView | null; trace: TraceStep[];
-  flags: string[]; sources: GlossaryEntry[]; retrieval: RetrievalRef[]; model: string; steps: number; elapsedMs: number;
+  flags: string[]; sources: GlossaryEntry[]; retrieval: RetrievalRef[]; suggestions: Suggestion[]; model: string; steps: number; elapsedMs: number;
+}
+/**
+ * What the user is looking at, sent with a request. The core checks every field (known pages
+ * only, channel ids resolved against the open profile) before any of it reaches the model.
+ */
+export interface UiContext {
+  page?: string;
+  selectedChannelIds?: string[];
+  digitalView?: string;
+  sdr?: { running: boolean; simulated: boolean; listenHz: number | null; mode: string | null };
 }
 
 export const FLAG_TEXT: Record<string, string> = {
@@ -64,7 +76,7 @@ export class AgentClient {
   constructor(private readonly invoke: Invoke) {}
   status() { return this.invoke<AgentStatus>('agent_status'); }
   details(model: string) { return this.invoke<ModelDetails>('agent_model_details', { model }); }
-  run(profileId: string, model: string, message: string) { return this.invoke<AgentTurn>('agent_run', { profileId, model, message }); }
+  run(profileId: string, model: string, message: string, context?: UiContext) { return this.invoke<AgentTurn>('agent_run', { profileId, model, message, context: context ?? null }); }
   cancel() { return this.invoke<boolean>('agent_cancel'); }
   apply(planId: string) { return this.invoke<RadioProfile>('agent_apply', { planId }); }
   reject(planId: string) { return this.invoke<void>('agent_reject', { planId }); }

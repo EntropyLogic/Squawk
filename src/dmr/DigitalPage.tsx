@@ -52,11 +52,13 @@ function EditableText({ value, label, onCommit, className = 'cell-input', type =
   return <input className={className} type={type} value={draft} aria-label={label} style={width ? { width } : undefined} onChange={e => setDraft(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setDraft(String(value)); (e.target as HTMLInputElement).blur(); } }} />;
 }
 
-export function DigitalPage({ profile, onChange, dmr, radio, notify, onOpenProfile, onStatus }: {
+export function DigitalPage({ profile, onChange, dmr, radio, notify, onOpenProfile, onStatus, onViewChange }: {
   profile: RadioProfile; onChange: (next: RadioProfile) => void; dmr: DmrClient | null; radio: RadioClient | null;
   notify: (m: string) => void; onOpenProfile: (profileId: string) => void;
   /** Reports the QDMR worker state to the status bar. */
   onStatus?: (s: ChirpStatus) => void;
+  /** Reports which part of the codeplug is open, for the assistant's context. */
+  onViewChange?: (view: string) => void;
 }) {
   const native = dmr !== null && radio !== null;
   const [railW, setRailW] = usePaneWidth('squawk.dmrrail.w', 248, 220, 440);
@@ -75,6 +77,7 @@ export function DigitalPage({ profile, onChange, dmr, radio, notify, onOpenProfi
   const [confirmRead, setConfirmRead] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [view, setView] = useState<View>('channels');
+  useEffect(() => { onViewChange?.(view); }, [view, onViewChange]);
   const [query, setQuery] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [confirmApprove, setConfirmApprove] = useState(false);

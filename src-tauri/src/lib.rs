@@ -277,8 +277,8 @@ async fn agent_model_details(state: State<'_, AppState>, model: String) -> Resul
 
 /// Runs one assistant request. Never changes the profile: proposals come back as a plan.
 #[tauri::command]
-async fn agent_run(state: State<'_, AppState>, profile_id: String, model: String, message: String) -> Result<agent::AgentTurn, CommandError> {
-    Ok(state.agent.run(state.store_mutex()?, &profile_id, &model, &message).await?)
+async fn agent_run(state: State<'_, AppState>, profile_id: String, model: String, message: String, context: Option<agent::UiContext>) -> Result<agent::AgentTurn, CommandError> {
+    Ok(state.agent.run_with_context(state.store_mutex()?, &profile_id, &model, &message, context.as_ref()).await?)
 }
 
 #[tauri::command]

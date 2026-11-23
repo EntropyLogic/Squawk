@@ -131,6 +131,7 @@ export function CompatibilityPage() {
           <dl className="legend">{(['tested', 'integration', 'upstream', 'unsupported'] as Status[]).map(st => <div key={st}><dt><span className={cx('dot', st === 'tested' ? 'dot-green' : st === 'integration' ? 'dot-teal' : st === 'unsupported' ? 'dot-coral' : '')} />{st === 'tested' ? 'Tested on hardware' : st === 'integration' ? 'Experimental' : st === 'upstream' ? 'Upstream only' : 'No radio path'}</dt><dd>{MEANING[st]}</dd></div>)}</dl>
           <p className="faint small">An upstream driver is not a Squawk verification. Results vary with firmware, region, hardware revision and cable.</p>
         </InspectorSection>
+        <div className="dock-space" aria-hidden="true" />
       </aside>
     </div>
   </div>;

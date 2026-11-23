@@ -2,6 +2,23 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: floating parrot assistant and assistant fixes (branch `ui-redesign`)
+
+Details: `docs/design/ASSISTANT-COPILOT.md`.
+
+- **Ask Squawk:**
+  - A floating parrot launcher on every screen except the full Assistant page. A status dot on its ring shows whether a local model is ready, and ⌘J toggles it.
+  - It opens a chat panel on the right with the welcome "Hey! What are we working on?", page-aware starter requests, the conversation, working indicator and Stop, tool steps, and proposals with Apply and Reject.
+  - It explains how to connect a local model when Ollama is not running, and expands into the full workspace.
+- **One assistant session** shared by the panel and the workspace (`src/assistant/session.tsx`). There is one conversation and one approval handler, and the conversation survives navigation.
+- **Context-aware:** requests carry the page, selected library channels, the Digital studio view and the Signal lab state. The core checks them against the open profile and adds the radio model and its write policy.
+- **New tool `suggest_tune`** (action schema v3): a button that opens the Signal lab at a frequency the user gave or that is on screen. It never starts the receiver.
+- **Fix:** the last step may only reply or ask, so the assistant finishes with an answer instead of stopping silently (the open Phase 3 issue). This is not yet re-measured on real models.
+- **Tests:**
+  - 3 new Rust gateway tests;
+  - stricter reachability checks (one apply call in the whole UI);
+  - recorded UI behaviour checks (`docs/evidence/assistant-copilot/ui-checks.txt`).
+
 ## Unreleased: UI polish pass (branch `ui-redesign`)
 
 A readability and finish pass over the redesign; the design and every safety gate are unchanged. Details: `docs/design/UI-REDESIGN.md` › Polish pass. Screenshots: `docs/evidence/ui-polish/`.

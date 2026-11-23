@@ -40,7 +40,7 @@ async function open(native) {
         case 'native_status': return { app: 'Squawk', version: '0.1.0', storage: 'sqlite', hardwareWritesEnabled: true, driverBackendsConnected: true, message: 'mock IPC (evidence render)' };
         case 'storage_status': return { backend: 'sqlite', schemaVersion: 5, profiles: Object.keys(profiles).length, revisions: 3, backups: data.backups.length, audit: { entries: data.audit.length, intact: true } };
         case 'profile_load': return profiles[a.id] ?? null;
-        case 'profile_save': profiles[a.profile.id] = a.profile; return { profileId: a.profile.id, headRevision: a.profile.revision, created: false };
+        case 'profile_save': profiles[a.profile.id] = a.profile; window.__lastSaved = a.profile.id; return { profileId: a.profile.id, headRevision: a.profile.revision, created: false };
         case 'profile_snapshot': return { profileId: a.id, revision: profiles[a.id]?.revision ?? 1, sha256: 'a'.repeat(64), actor: 'user', createdAt: '2026-11-22T10:00:00Z' };
         case 'profile_revisions': return [];
         case 'profiles_list': return Object.values(profiles).map(p => ({ id: p.id, name: p.name, headRevision: p.revision, updatedAt: p.updatedAt }));
@@ -60,8 +60,16 @@ async function open(native) {
         case 'dmr_discover': return [];
         case 'agent_status': return window.__noOllama ? { ...data.agentStatus, running: false, models: [] } : data.agentStatus;
         case 'agent_model_details': return data.agentDetails;
-        case 'agent_run': await new Promise(r => setTimeout(r, 100)); return data.turn.turn;
-        case 'agent_reset': case 'agent_cancel': case 'agent_reject': return null;
+        case 'agent_run': {
+          window.__lastContext = a.context;
+          await new Promise(r => setTimeout(r, window.__slowTurn ? 4000 : 400));
+          const cur = profiles[window.__lastSaved] ?? Object.values(profiles)[0];
+          if (window.__tuneTurn) return { ...data.turn.turn, plan: null, reply: 'Press the button below to open the Signal lab at 146.520 MHz in NFM. You start the receiver yourself.', suggestions: [{ kind: 'tune', hz: 146520000, mode: 'nfm', label: '146.5200 MHz NFM' }],
+            trace: [{ step: 1, tool: 'suggest_tune', outcome: 'ok', code: null, detail: '' }, { step: 2, tool: 'reply', outcome: 'ok', code: null, detail: '' }], steps: 2 };
+          return { ...data.turn.turn, suggestions: [], plan: { ...data.turn.turn.plan, profileId: cur.id, baseRevision: cur.revision } };
+        }
+        case 'agent_apply': { const cur = profiles[window.__lastSaved] ?? Object.values(profiles)[0]; const next = { ...cur, channels: [...cur.channels, data.turn.turn.plan.proposals[0].entity], revision: cur.revision + 1 }; profiles[cur.id] = next; return next; }
+        case 'agent_reset': case 'agent_cancel': case 'agent_reject': window.__rejected = (window.__rejected ?? 0) + 1; return null;
         case 'sources_list': return data.sources;
         case 'repeaters_search': return [];
         case 'sdr_status': return { state: 'idle', session: 0, kind: null, live: false, label: null, rateHz: null, centerHz: null, gainDb: null, gainRange: null, mode: 'off', offsetHz: 0, stats: null, recording: null, lastError: null };
@@ -111,6 +119,63 @@ const scenes = {
   'native-signal-streaming': async p => { await nav(p, 'Signal lab'); await generic(p); const sim = p.getByLabel('Receiver'); if (await sim.count()) { try { await sim.selectOption('sim'); } catch {} } await click(p, /Start (receiver|simulator)/); await p.waitForTimeout(2600); },
   'native-assistant': async p => { await nav(p, '(Squawk )?Assistant'); await p.waitForTimeout(500); const box = p.getByLabel('Message to the assistant'); if (await box.count()) { await box.fill(data.turn.prompt); await click(p, /^Send$/); await p.waitForTimeout(900); } },
   'native-assistant-setup': async p => { await p.evaluate(() => { window.__noOllama = true; }); await nav(p, '(Squawk )?Assistant'); await p.waitForTimeout(500); },
+  'copilot-welcome': async p => { await nav(p, 'Channel library'); await p.locator('table tbody tr').first().click(); await p.keyboard.press('Meta+j'); await p.waitForTimeout(450); },
+  'copilot-disconnected': async p => { await p.addInitScript(() => { window.__noOllama = true; }); await p.reload(); await p.waitForTimeout(900); for (const b of await p.getByRole('button', { name: 'Dismiss' }).all()) await b.click().catch(() => {}); await p.getByRole('button', { name: /^Ask Squawk/ }).click(); await p.waitForTimeout(450); },
+  'copilot-thinking': async p => { await p.evaluate(() => { window.__slowTurn = true; }); await p.keyboard.press('Meta+j'); await p.waitForTimeout(300); await p.getByLabel('Message to Squawk').fill(data.turn.prompt); await p.keyboard.press('Enter'); await p.waitForTimeout(1600); },
+  'copilot-proposal': async p => { await nav(p, 'Channel library'); await p.keyboard.press('Meta+j'); await p.waitForTimeout(300); await p.getByLabel('Message to Squawk').fill(data.turn.prompt); await p.keyboard.press('Enter'); await p.waitForTimeout(1200); },
+  'copilot-applied': async p => { await nav(p, 'Channel library'); await p.keyboard.press('Meta+j'); await p.waitForTimeout(300); await p.getByLabel('Message to Squawk').fill(data.turn.prompt); await p.keyboard.press('Enter'); await p.waitForTimeout(1200); await p.locator('#copilot-panel').getByRole('button', { name: /^Apply 1 change/ }).click(); await p.waitForTimeout(900); },
+  'copilot-rejected': async p => { await p.keyboard.press('Meta+j'); await p.waitForTimeout(300); await p.getByLabel('Message to Squawk').fill(data.turn.prompt); await p.keyboard.press('Enter'); await p.waitForTimeout(1200); await p.locator('#copilot-panel').getByRole('button', { name: /^Reject/ }).click(); await p.waitForTimeout(500); },
+  'copilot-suggestion': async p => { await p.evaluate(() => { window.__tuneTurn = true; }); await nav(p, 'Signal lab'); await p.keyboard.press('Meta+j'); await p.waitForTimeout(300); await p.getByLabel('Message to Squawk').fill('Help me tune the SDR to the 2 m calling frequency, 146.520 MHz NFM'); await p.keyboard.press('Enter'); await p.waitForTimeout(1200); },
+  'copilot-tuned': async p => { await p.evaluate(() => { window.__tuneTurn = true; }); await p.keyboard.press('Meta+j'); await p.waitForTimeout(300); await p.getByLabel('Message to Squawk').fill('Help me tune the SDR to the 2 m calling frequency, 146.520 MHz NFM'); await p.keyboard.press('Enter'); await p.waitForTimeout(1200); await p.locator('#copilot-panel').getByRole('button', { name: /Open Signal lab at/ }).click(); await p.waitForTimeout(900); await unblur(p); },
+  'copilot-checks': async p => {
+    const r = {};
+    const focusInfo = () => p.evaluate(() => ({ tag: document.activeElement?.tagName, label: document.activeElement?.getAttribute('aria-label') }));
+    const panelOpen = () => p.evaluate(() => document.getElementById('copilot-panel')?.classList.contains('is-open'));
+    const launcher = () => p.locator('.copilot-launcher');
+    await p.keyboard.press('Meta+j'); await p.waitForTimeout(250);
+    r.openWithCmdJ = await panelOpen(); r.focusAfterOpen = await focusInfo();
+    await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+    r.closedWithEsc = !(await panelOpen()); r.focusAfterClose = await focusInfo();
+    r.inertWhenClosed = await p.evaluate(() => document.getElementById('copilot-panel')?.hasAttribute('inert'));
+    // Send one message, close, move between pages, reopen: the conversation is still there.
+    await p.keyboard.press('Meta+j'); await p.waitForTimeout(250);
+    await p.getByLabel('Message to Squawk').fill(data.turn.prompt); await p.keyboard.press('Enter'); await p.waitForTimeout(1100);
+    r.contextSent = await p.evaluate(() => window.__lastContext);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    const pages = ['Overview', 'My radios', 'Channel library', 'Digital studio', 'Signal lab', 'Compatibility', 'Settings'];
+    r.launcherOnPages = {};
+    for (const name of pages) {
+      await nav(p, name);
+      const box = await launcher().boundingBox();
+      // Is the launcher the topmost element at its centre (not hidden under anything)?
+      const top = box ? await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.copilot-launcher') !== null, [box.x + box.width / 2, box.y + box.height / 2]) : false;
+      r.launcherOnPages[name] = { visible: !!box, onTop: top };
+    }
+    await p.keyboard.press('Meta+j'); await p.waitForTimeout(300);
+    r.historyKeptAfterNavigation = await p.locator('#copilot-panel .copilot-bubble.from-user').count();
+    await p.getByRole('button', { name: 'Open the full assistant workspace' }).click(); await p.waitForTimeout(500);
+    r.workspaceShowsSameConversation = await p.locator('.assistant-ws .msg-user').count();
+    r.launcherHiddenOnAssistantPage = (await launcher().count()) === 0;
+    await nav(p, 'Channel library');
+    await p.keyboard.press('Meta+j'); await p.waitForTimeout(300);
+    await p.locator('#copilot-panel').getByRole('button', { name: /^Reject/ }).click(); await p.waitForTimeout(300);
+    r.rejectCalledCore = await p.evaluate(() => window.__rejected ?? 0);
+    r.rejectedBadge = await p.locator('#copilot-panel').getByText('Rejected', { exact: true }).count();
+    console.log('COPILOT-CHECKS ' + JSON.stringify(r, null, 1));
+  },
+  'copilot-context-checks': async p => {
+    const r = {};
+    await nav(p, 'Channel library'); await p.locator('table tbody tr').nth(2).click(); await p.waitForTimeout(200);
+    await p.keyboard.press('Meta+j'); await p.waitForTimeout(250);
+    await p.getByLabel('Message to Squawk').fill('explain this channel'); await p.keyboard.press('Enter'); await p.waitForTimeout(900);
+    r.library = await p.evaluate(() => window.__lastContext);
+    await p.keyboard.press('Escape'); await nav(p, 'Signal lab'); await generic(p); await p.waitForTimeout(300);
+    await p.keyboard.press('Meta+j'); await p.waitForTimeout(250);
+    await p.getByLabel('Message to Squawk').fill('what am I listening to'); await p.keyboard.press('Enter'); await p.waitForTimeout(900);
+    r.signal = await p.evaluate(() => window.__lastContext);
+    r.prompts = await p.locator('.copilot-chip').allTextContents();
+    console.log('CONTEXT-CHECKS ' + JSON.stringify(r));
+  },
   'native-compatibility': async p => { await nav(p, 'Compatibility'); },
   'native-settings': async p => { await nav(p, 'Settings'); },
   'browser-overview': async p => {},
@@ -119,7 +184,7 @@ const scenes = {
 };
 for (const [name, run] of Object.entries(scenes)) {
   if (only.length && !only.includes(name)) continue;
-  const { p, ctx } = await open(name.startsWith('native'));
+  const { p, ctx } = await open(name.startsWith('native') || name.startsWith('copilot'));
   try { await run(p); } catch (e) { console.log(name, 'step failed:', String(e).split('\n')[0]); }
   // Layout QA: any scroll container wider than its box, or anything poking past the window edge.
   const issues = await p.evaluate(() => {

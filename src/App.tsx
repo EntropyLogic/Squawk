@@ -14,7 +14,9 @@ import { createRepository, isNativeShell, tauriInvoke, type ProfileRepository, t
 import { DmrClient, RadioClient } from './services/radio';
 import { DigitalPage } from './dmr/DigitalPage';
 import { AssistantPage } from './assistant/AssistantPage';
-import { AgentClient } from './services/agent';
+import { AgentClient, type Suggestion, type UiContext } from './services/agent';
+import { AssistantProvider, useAssistant } from './assistant/session';
+import { Copilot } from './assistant/Copilot';
 import { SourcesClient, type RepeaterHit } from './services/sources';
 import { RadiosPage } from './radio/RadiosPage';
 import { TxDialog } from './radio/TxDialog';
@@ -60,6 +62,12 @@ export default function App() {
   const [dmrState, setDmrState] = useState<WorkerState>(null);
   const [sdrBadge, setSdrBadge] = useState<{ label: string; tone: string } | null>(null);
   const issues = useMemo(() => validateProfile(profile), [profile]);
+  // What the assistant may be told about the user's view (checked again by the core).
+  const [selectedChannels, setSelectedChannels] = useState<string[]>([]);
+  const [digitalView, setDigitalView] = useState<string | undefined>();
+  const [sdrContext, setSdrContext] = useState<UiContext['sdr']>();
+  /** A frequency the user chose to open from an assistant suggestion (the Signal lab only fills it in). */
+  const [tuneRequest, setTuneRequest] = useState<{ hz: number; mode: Suggestion['mode']; nonce: number } | null>(null);
 
   // ---- undo / redo (library edits) -----------------------------------------------------
   const past = useRef<RadioProfile[]>([]);
@@ -184,6 +192,37 @@ export default function App() {
   const radioBound = !!repo?.activeProfileId.startsWith('radio-');
   async function previewWrite() { if (!repo) return; await repo.flush?.(); setPreviewRequest(repo.activeProfileId); setPage('Radios'); }
 
+  // ---- assistant context ------------------------------------------------------------------------
+  const uiContext = useMemo<UiContext>(() => ({
+    page,
+    ...(page === 'Library' && selectedChannels.length ? { selectedChannelIds: selectedChannels.slice(0, 50) } : {}),
+    ...(page === 'Digital' && digitalView ? { digitalView } : {}),
+    ...(sdrContext ? { sdr: sdrContext } : {}),
+  }), [page, selectedChannels, digitalView, sdrContext]);
+  const contextRef = useRef(uiContext);
+  contextRef.current = uiContext;
+  const getContext = useCallback(() => contextRef.current, []);
+  const selected = profile.channels.filter(c => selectedChannels.includes(c.id));
+  const contextLabel = [PAGE_LABEL[page], page === 'Library' && selected.length ? (selected.length === 1 ? `“${selected[0].name}” selected` : `${selected.length} channels selected`) : null,
+    page === 'Signal Lab' && sdrContext ? (sdrContext.running ? 'receiver running' : 'receiver stopped') : null, `“${profile.name}”`].filter(Boolean).join(' · ');
+  const prompts = useMemo(() => {
+    const one = page === 'Library' && selected.length === 1 ? selected[0] : null;
+    switch (page) {
+      case 'Library': return one ? [`Explain the settings of “${one.name}”`, `Tune the Signal lab to “${one.name}”`, 'Organise my channels into zones by band']
+        : ['Add a receive-only channel at 146.520 MHz called National Calling', 'Organise my channels into zones by band', 'What’s the difference between CTCSS and DCS?'];
+      case 'Digital': return ['Explain colour codes and time slots', 'Create a zone called Local Repeaters', 'What is an RX group list for?'];
+      case 'Signal Lab': return sdrContext?.listenHz ? ['Save this frequency as a receive-only channel', 'What’s the difference between WFM and NFM?', 'Tune to 162.550 MHz in NFM']
+        : ['Tune to 162.550 MHz in NFM', 'What’s the difference between WFM and NFM?'];
+      case 'Radios': return ['Which of my radios can Squawk write to?', 'What does a write plan check before writing?', 'What is a codeplug backup?'];
+      default: return ['Add a receive-only channel at 146.520 MHz called National Calling', 'Explain CTCSS tones', 'Which of my radios can Squawk write to?'];
+    }
+  }, [page, selected, sdrContext]);
+  const onTune = useCallback((s: Suggestion) => {
+    setTuneRequest({ hz: s.hz, mode: s.mode, nonce: Date.now() });
+    setPage('Signal Lab');
+    notify(`Signal lab set to ${s.label}. Press Start to listen; Squawk only receives.`, 'info');
+  }, [notify]);
+
   // ---- shell: commands, status, context ------------------------------------------------------
   const commands: Command[] = [
     ...NAV.flatMap(g => g.items).map(i => ({ id: `go-${i.id}`, group: 'Go to', label: i.label, shortcut: `⌘${i.key}`, run: () => setPage(i.id) })),
@@ -200,6 +239,7 @@ export default function App() {
     { id: 'compat', group: 'Radios', label: 'Is my radio supported? (Compatibility)', run: () => setPage('Compatibility') },
     { id: 'sdr', group: 'Radios', label: 'Listen with an SDR receiver', run: () => setPage('Signal Lab') },
     { id: 'policy', group: 'Safety', label: 'Write policy: what Squawk may write', run: () => setPage('Settings') },
+    { id: 'ask', group: 'Assistant', label: 'Ask Squawk (the parrot)', shortcut: '⌘J', run: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true, ctrlKey: !/Mac/.test(navigator.platform) })) },
     { id: 'theme-system', group: 'Appearance', label: 'Theme: follow the system', run: () => setTheme('system') },
     { id: 'theme-light', group: 'Appearance', label: 'Theme: light', run: () => setTheme('light') },
     { id: 'theme-dark', group: 'Appearance', label: 'Theme: dark', run: () => setTheme('dark') },
@@ -221,30 +261,31 @@ export default function App() {
   const context = page === 'Library' || page === 'Digital'
     ? <>{profile.name} · revision {profile.revision}{radioBound && profile.targetRadioModel ? ` · ${profile.targetRadioModel}` : ''}</> : undefined;
 
-  return <Shell page={page} onNavigate={setPage} context={context} theme={theme} onTheme={setTheme} commands={commands} status={status} policy={policy}
+  return <AssistantProvider client={native ? agentClient : null} profile={profile} flush={async () => { await repo?.flush?.(); }} onApplied={adoptStored} notify={notify} context={getContext}>
+  <Shell page={page} onNavigate={setPage} context={context} theme={theme} onTheme={setTheme} commands={commands} status={status} policy={policy}
     brand={BRAND} profileChip={{ name: profile.name, sub: `${profile.channels.length} channels · rev ${profile.revision}`, onClick: () => setPage('Library') }}
     actions={page === 'Library' && errorCount > 0 ? <Badge tone="coral" dot>{errorCount} validation error{errorCount === 1 ? '' : 's'}</Badge> : undefined}>
     {page === 'Overview' && <OverviewPage profile={profile} native={native} radio={radioClient} sdr={sdrClient} onNavigate={setPage} onOpenProfile={id => openProfile(id)} backupCount={backupCount} heroImage={BRAND.parrot} />}
     {page === 'Radios' && <RadiosPage client={radioClient} onOpenProfile={openProfile} notify={notify} previewRequest={previewRequest} onPreviewHandled={() => setPreviewRequest(null)}
       onStatus={s => setChirpState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version?.slice(0, 7) ?? ''}` : s.missing.join('; ') })} />}
     {page === 'Library' && <LibraryPage profile={profile} onChange={editProfile} canUndo={past.current.length > 0} canRedo={future.current.length > 0} onUndo={undo} onRedo={redo}
-      radioBound={radioBound} onPreviewWrite={previewWrite} onSnapshot={createBackup} onExport={() => exportProfile(profile)} onSetTransmit={setTxChannel} onOpenDigital={() => setPage('Digital')} onNavigate={setPage} notify={notify} />}
+      radioBound={radioBound} onPreviewWrite={previewWrite} onSnapshot={createBackup} onExport={() => exportProfile(profile)} onSetTransmit={setTxChannel} onOpenDigital={() => setPage('Digital')} onNavigate={setPage} notify={notify} onSelectionChange={setSelectedChannels} />}
     {page === 'Digital' && <DigitalPage profile={profile} onChange={p => editProfile(p)} dmr={dmrClient} radio={radioClient} notify={notify} onOpenProfile={id => openProfile(id, 'Digital')}
-      onStatus={s => setDmrState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version ?? ''}` : s.missing.join('; ') })} />}
+      onStatus={s => setDmrState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version ?? ''}` : s.missing.join('; ') })} onViewChange={setDigitalView} />}
     {page === 'Signal Lab' && (native && sdrClient
-      ? <SignalLab client={sdrClient} onAddChannel={addSdrChannel} notify={notify} onBadge={setSdrBadge} />
+      ? <SignalLab client={sdrClient} onAddChannel={addSdrChannel} notify={notify} onBadge={setSdrBadge} onContext={setSdrContext} tuneRequest={tuneRequest} onTuneHandled={() => setTuneRequest(null)} />
       : <div className="work-fill"><EmptyState icon={<Activity size={20} />} title="No receiver in the browser preview"
           actions={<Button disabled icon={<Headphones size={14} />}>Start receiver (desktop app only)</Button>}>
           The Signal lab runs in the desktop app: the receiver works in a separate native process that this browser preview cannot reach. No spectrum is drawn here, so nothing can be mistaken for received data.</EmptyState></div>)}
     {page === 'Assistant' && (native && agentClient && sourcesClient
-      ? <AssistantPage client={agentClient} sources={sourcesClient} onAddChannel={addListenChannel} profile={profile} flush={async () => { await repo?.flush?.(); }} onApplied={adoptStored} notify={notify} />
+      ? <AssistantRoute sources={sourcesClient} onAddChannel={addListenChannel} notify={notify} onTune={onTune} />
       : <AssistantDemo profile={profile} plan={plan} onSubmit={submitAssistant} onAccept={acceptPlan} onReject={() => setPlan(null)} />)}
     {page === 'Compatibility' && <Suspense fallback={<div className="work-pad"><Progress label="Loading the compatibility catalogue" indeterminate /></div>}><CompatibilityPage /></Suspense>}
     {page === 'Settings' && <SettingsPage theme={theme} onTheme={setTheme} native={native} storage={storageInfo} backupCount={backupCount} nativeMessage={nativeStatus?.message} onSnapshot={createBackup} onReset={reset}
       workers={[
         { name: 'CHIRP', purpose: 'Analog radios: read, back up, plan writes (pinned upstream driver)', state: !native ? 'Desktop app only' : chirpState ? (chirpState.ready ? 'Ready' : 'Not set up') : 'Not checked yet', tone: chirpState?.ready ? 'green' : native ? 'amber' : 'neutral' },
         { name: 'QDMR / dmrconf', purpose: 'DMR codeplugs: import, read, edit, preview', state: !native ? 'Desktop app only' : dmrState ? (dmrState.ready ? 'Ready' : 'Not set up') : 'Not checked yet', tone: dmrState?.ready ? 'green' : native ? 'amber' : 'neutral' },
-        { name: 'Ollama', purpose: 'Local assistant model, reached on this computer only', state: native ? 'Checked on the Assistant page' : 'Desktop app only', tone: 'neutral' },
+        { name: 'Ollama', purpose: 'Local assistant model, reached on this computer only', state: native ? 'Shown on the parrot (⌘J)' : 'Desktop app only', tone: 'neutral' },
         { name: 'SoapySDR', purpose: 'SDR receivers, receive only, in a separate process', state: native ? (sdrBadge?.label ?? 'Idle') : 'Desktop app only', tone: 'neutral' },
       ]} />}
     {txChannel && <TxDialog channel={txChannel} onCancel={() => setTxChannel(null)} onApply={f => {
@@ -252,5 +293,19 @@ export default function App() {
         'Transmit frequency set by you. It is flagged for review and reaches a radio only through a write plan you approve.');
       setTxChannel(null);
     }} />}
-  </Shell>;
+  </Shell>
+  <CopilotDock hidden={page === 'Assistant'} parrot={BRAND.parrot} prompts={prompts} contextLabel={contextLabel} onExpand={() => setPage('Assistant')} onTune={onTune} />
+  </AssistantProvider>;
+}
+
+const PAGE_LABEL: Record<Page, string> = { Overview: 'Overview', Radios: 'My radios', Library: 'Channel library', Digital: 'Digital studio', 'Signal Lab': 'Signal lab', Assistant: 'Assistant', Compatibility: 'Compatibility', Settings: 'Settings' };
+
+/** The full Assistant workspace, on the shared session. */
+function AssistantRoute(props: Omit<Parameters<typeof AssistantPage>[0], 'session'>) {
+  const session = useAssistant();
+  return session ? <AssistantPage session={session} {...props} /> : null;
+}
+/** The floating parrot, on the same session. */
+function CopilotDock(props: Omit<Parameters<typeof Copilot>[0], 'session'>) {
+  return <Copilot session={useAssistant()} {...props} />;
 }

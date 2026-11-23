@@ -53,6 +53,8 @@ export interface LibraryProps {
   onOpenDigital: () => void;
   /** Opens My radios or the assistant from the sparse-library hint. */
   onNavigate?: (page: 'Radios' | 'Assistant') => void;
+  /** Reports the selected (or focused) channel ids, for the assistant's context. */
+  onSelectionChange?: (ids: string[]) => void;
   notify: (m: string) => void;
 }
 
@@ -109,6 +111,8 @@ export function LibraryPage(p: LibraryProps) {
   const focused = profile.channels.find(c => c.id === focus) ?? null;
   const selCount = selected.size;
   useEffect(() => { setSelected(s => new Set([...s].filter(id => profile.channels.some(c => c.id === id)))); }, [profile.channels]);
+  const { onSelectionChange } = p;
+  useEffect(() => { onSelectionChange?.(selected.size ? [...selected] : focus ? [focus] : []); }, [selected, focus, onSelectionChange]);
 
   // ---- edits ---------------------------------------------------------------------------
   const commit = (channels: Channel[], message?: string) => p.onChange({ ...profile, channels, revision: profile.revision + 1, updatedAt: new Date().toISOString() }, message);
@@ -274,6 +278,7 @@ export function LibraryPage(p: LibraryProps) {
          focused ? <ChannelInspector key={focused.id} c={focused} issues={issuesById.get(focused.id) ?? []} zone={zoneOf.get(focused.id)} patch={ch => patch(focused.id, ch)}
            onSetTransmit={() => p.onSetTransmit(focused)} onOpenDigital={p.onOpenDigital} onDuplicate={() => duplicate(focused.id)} onDelete={() => setConfirmDelete([focused.id])} /> :
          <EmptyState icon={<Database size={20} />} title="No channel selected">Select a row to see and edit every field.</EmptyState>}
+        <div className="dock-space" aria-hidden="true" />
       </aside>}
     </div>
 

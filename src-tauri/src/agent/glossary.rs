@@ -40,7 +40,7 @@ pub fn lookup(topic: &str) -> Option<&'static Entry> { ENTRIES.iter().find(|e| e
 mod tests {
     #[test]
     fn glossary_topics_match_the_action_schema_exactly() {
-        let schema: serde_json::Value = serde_json::from_str(include_str!("../../../schemas/agent-action-v2.schema.json")).unwrap();
+        let schema: serde_json::Value = serde_json::from_str(include_str!("../../../schemas/agent-action-v3.schema.json")).unwrap();
         let variants = schema["properties"]["action"]["oneOf"].as_array().unwrap();
         let explain = variants.iter().find(|v| v["properties"]["tool"]["const"] == "explain_setting").unwrap();
         let topics: Vec<&str> = explain["properties"]["args"]["properties"]["topic"]["enum"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
