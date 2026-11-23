@@ -4,7 +4,7 @@
  * authoritative for everything that touches devices.
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, Headphones } from 'lucide-react';
+import { Activity, Headphones, MessagesSquare } from 'lucide-react';
 import { DEMO_PROFILE } from './domain/fixtures';
 import { applyPlan, makeDemoPlan } from './domain/agent';
 import type { AgentPlan, Channel, RadioProfile } from './domain/types';
@@ -24,6 +24,8 @@ import { TxDialog } from './radio/TxDialog';
 import { describeError } from './domain/adapterErrors';
 import { SignalLab } from './sdr/SignalLab';
 import { SdrClient, tauriListen } from './services/sdr';
+import { MeshClient, meshListen } from './services/mesh';
+import { MessagesPage } from './messages/MessagesPage';
 import { Shell, NAV, type Command, type Page, type StatusItem } from './shell/Shell';
 import { Badge, EmptyState, Button, Progress, Resizer, usePaneWidth, useToasts } from './ui/kit';
 import { useTheme } from './ui/theme';
@@ -66,6 +68,7 @@ export default function App() {
   /** The user's area from Settings, for "repeaters near me". Kept in this browser profile only. */
   const [homeArea, setHomeArea] = useState(() => { try { return localStorage.getItem(AREA_KEY) ?? ''; } catch { return ''; } });
   const [sdrClient, setSdrClient] = useState<SdrClient | null>(null);
+  const [meshClient, setMeshClient] = useState<MeshClient | null>(null);
   const [txChannel, setTxChannel] = useState<Channel | null>(null);
   const [plan, setPlan] = useState<AgentPlan | null>(null);
   /** A radio profile whose write preview My radios should open (from the library's button). */
@@ -129,7 +132,7 @@ export default function App() {
     (async () => {
       try {
         const r = await createRepository(readLastList());
-        if (isNativeShell()) { const invoke = await tauriInvoke(); setRadioClient(new RadioClient(invoke)); setDmrClient(new DmrClient(invoke)); setAgentClient(new AgentClient(invoke)); setSourcesClient(new SourcesClient(invoke)); setSdrClient(new SdrClient(invoke, await tauriListen())); }
+        if (isNativeShell()) { const invoke = await tauriInvoke(); setRadioClient(new RadioClient(invoke)); setDmrClient(new DmrClient(invoke)); setAgentClient(new AgentClient(invoke)); setSourcesClient(new SourcesClient(invoke)); setSdrClient(new SdrClient(invoke, await tauriListen())); setMeshClient(new MeshClient(invoke, await meshListen())); }
         const loaded = await r.load();
         if (!live) return;
         setProfile(loaded.profile);
@@ -462,6 +465,10 @@ export default function App() {
       : <LibraryPage {...libraryProps} onNavigate={setPage} />)}
     {page === 'Digital' && !switchingBack && <DigitalPage profile={profile} onChange={p => editProfile(p)} dmr={dmrClient} radio={radioClient} notify={notify} onOpenProfile={id => openProfile(id, 'Digital')}
       onStatus={s => setDmrState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version ?? ''}` : s.missing.join('; ') })} onViewChange={setDigitalView} />}
+    {page === 'Messages' && (native && meshClient
+      ? <MessagesPage client={meshClient} notify={notify} parrot={BRAND.parrot} />
+      : <div className="work-fill"><EmptyState icon={<MessagesSquare size={20} />} title="Messages runs in the desktop app">
+          Squawk Messages talks to a Meshtastic node by USB through a separate process, which this browser preview cannot reach. Nothing here is sent anywhere.</EmptyState></div>)}
     {page === 'Signal Lab' && (native && sdrClient
       ? <SignalLab client={sdrClient} onAddChannel={addSdrChannel} notify={notify} onBadge={setSdrBadge} onContext={setSdrContext} tuneRequest={tuneRequest} onTuneHandled={() => setTuneRequest(null)} />
       : <div className="work-fill"><EmptyState icon={<Activity size={20} />} title="No receiver in the browser preview"
@@ -503,7 +510,7 @@ const AREA_KEY = 'squawk.homeArea';
 const LIST_KEY = 'squawk.lastList';
 const readLastList = () => { try { return localStorage.getItem(LIST_KEY); } catch { return null; } };
 const rememberList = (id: string) => { try { localStorage.setItem(LIST_KEY, id); } catch { /* convenience only */ } };
-const PAGE_LABEL: Record<Page, string> = { Overview: 'Overview', Radios: 'My radios', Library: 'Channel library', Digital: 'Digital studio', 'Signal Lab': 'Signal lab', Assistant: 'Assistant', Compatibility: 'Compatibility', Settings: 'Settings' };
+const PAGE_LABEL: Record<Page, string> = { Overview: 'Overview', Radios: 'My radios', Library: 'Channel library', Digital: 'Digital studio', Messages: 'Messages', 'Signal Lab': 'Signal lab', Assistant: 'Assistant', Compatibility: 'Compatibility', Settings: 'Settings' };
 
 /** The full Assistant workspace, on the shared session. */
 function AssistantRoute(props: Omit<Parameters<typeof AssistantPage>[0], 'session'>) {

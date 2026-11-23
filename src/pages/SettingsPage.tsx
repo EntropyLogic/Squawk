@@ -36,7 +36,7 @@ export function SettingsPage({ theme, onTheme, homeArea, onHomeArea, autoDirecto
         <Callout tone="teal">{WRITE_POLICY_TEXT}</Callout>
         <div className="setting"><div className="label"><b>Radio writes</b><span>Enabled per model only after an operator-supervised write, read-back and recovery test on that radio, cable and OS.</span></div><Badge tone="amber">Baofeng BF-F8HP (under test)</Badge></div>
         <div className="setting"><div className="label"><b>DMR codeplug writes</b><span>Not available: no DMR radio has been tested.</span></div><Badge tone="coral">Disabled</Badge></div>
-        <div className="setting"><div className="label"><b>Firmware and transmit</b><span>Squawk never flashes firmware and never transmits.</span></div><Badge tone="coral">Never</Badge></div>
+        <div className="setting"><div className="label"><b>Firmware and transmit</b><span>Squawk never flashes firmware. It transmits only when you send a message in Messages (through your Meshtastic node); the Signal lab only receives, and the assistant never sends.</span></div><Badge tone="amber">Only when you send</Badge></div>
         <div className="setting"><div className="label"><b>Network</b><span>The free repeater directory once on first start (switch above), and when you download or refresh a repeater list. Ollama is reached on this computer only.</span></div><Badge>Repeater lists only</Badge></div>
       </Pane>
 
@@ -56,7 +56,7 @@ export function SettingsPage({ theme, onTheme, homeArea, onHomeArea, autoDirecto
       <Pane title="Shortcuts" id="set-Shortcuts">
         <dl className="kv">
           <dt>Command palette</dt><dd><Kbd>{shortcut('K')}</Kbd></dd>
-          <dt>Go to a page</dt><dd><Kbd>{shortcut('1')}</Kbd> … <Kbd>{shortcut('7')}</Kbd></dd>
+          <dt>Go to a page</dt><dd><Kbd>{shortcut('1')}</Kbd> … <Kbd>{shortcut('8')}</Kbd></dd>
           <dt>Settings</dt><dd><Kbd>{shortcut(',')}</Kbd></dd>
           <dt>Collapse the sidebar</dt><dd><Kbd>{shortcut('\\')}</Kbd></dd>
           <dt>Show or hide the inspector (library)</dt><dd><Kbd>{shortcut('I')}</Kbd></dd>

@@ -5,25 +5,26 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Activity, Command, Cpu, Database, History, LayoutDashboard, Moon, PanelLeftClose, PanelLeftOpen, Radio, RadioTower, Settings, ShieldCheck, Sparkles, Sun, SunMoon } from 'lucide-react';
+import { Activity, Command, Cpu, Database, History, LayoutDashboard, MessagesSquare, Moon, PanelLeftClose, PanelLeftOpen, Radio, RadioTower, Settings, ShieldCheck, Sparkles, Sun, SunMoon } from 'lucide-react';
 import { Dialog, IconButton, Kbd, useToasts, cx } from '../ui/kit';
 import type { ThemeChoice } from '../ui/theme';
 
-export type Page = 'Overview' | 'Radios' | 'Library' | 'Digital' | 'Signal Lab' | 'Assistant' | 'Compatibility' | 'Settings';
+export type Page = 'Overview' | 'Radios' | 'Library' | 'Digital' | 'Messages' | 'Signal Lab' | 'Assistant' | 'Compatibility' | 'Settings';
 export const NAV: { section: string; items: { id: Page; label: string; icon: typeof Radio; key: string }[] }[] = [
   { section: 'Workspace', items: [
     { id: 'Overview', label: 'Overview', icon: LayoutDashboard, key: '1' },
     { id: 'Radios', label: 'My radios', icon: Radio, key: '2' },
     { id: 'Library', label: 'Channel library', icon: Database, key: '3' },
     { id: 'Digital', label: 'Digital studio', icon: RadioTower, key: '4' },
+    { id: 'Messages', label: 'Messages', icon: MessagesSquare, key: '5' },
   ] },
   { section: 'Tools', items: [
-    { id: 'Signal Lab', label: 'Signal lab', icon: Activity, key: '5' },
-    { id: 'Assistant', label: 'Assistant', icon: Sparkles, key: '6' },
-    { id: 'Compatibility', label: 'Compatibility', icon: Cpu, key: '7' },
+    { id: 'Signal Lab', label: 'Signal lab', icon: Activity, key: '6' },
+    { id: 'Assistant', label: 'Assistant', icon: Sparkles, key: '7' },
+    { id: 'Compatibility', label: 'Compatibility', icon: Cpu, key: '8' },
   ] },
 ];
-export const PAGE_TITLE: Record<Page, string> = { Overview: 'Overview', Radios: 'My radios', Library: 'Channel library', Digital: 'Digital studio', 'Signal Lab': 'Signal lab', Assistant: 'Squawk assistant', Compatibility: 'Compatibility', Settings: 'Settings' };
+export const PAGE_TITLE: Record<Page, string> = { Overview: 'Overview', Radios: 'My radios', Library: 'Channel library', Digital: 'Digital studio', Messages: 'Messages', 'Signal Lab': 'Signal lab', Assistant: 'Squawk assistant', Compatibility: 'Compatibility', Settings: 'Settings' };
 
 export interface Command { id: string; label: string; group: string; shortcut?: string; run: () => void }
 export interface StatusItem { id: string; label: ReactNode; title?: string; onClick?: () => void; tone?: 'ok' | 'warn' | 'danger' | 'muted' }

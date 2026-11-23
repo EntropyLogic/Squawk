@@ -110,6 +110,8 @@ export const NATIVE_COMMANDS = [
   'agent_status', 'agent_model_details', 'agent_run', 'agent_cancel', 'agent_apply', 'agent_reject', 'agent_reset',
   'sources_list', 'sources_import_file', 'sources_add_web', 'sources_add_preset', 'sources_refresh', 'sources_remove', 'repeaters_search', 'repeaters_lookup',
   'sdr_status', 'sdr_discover', 'sdr_start', 'sdr_tune', 'sdr_gain', 'sdr_demod', 'sdr_record', 'sdr_stop', 'sdr_presets_list', 'sdr_preset_save', 'sdr_preset_delete',
+  'mesh_status', 'mesh_discover', 'mesh_connect', 'mesh_disconnect', 'mesh_conversations', 'mesh_messages', 'mesh_send', 'mesh_queue', 'mesh_resend', 'mesh_read',
+  'mesh_draft', 'mesh_nodes', 'mesh_alias', 'mesh_open_direct', 'mesh_group_add', 'mesh_invite', 'mesh_invite_parse', 'mesh_invite_join',
 ] as const;
 export type NativeCommand = typeof NATIVE_COMMANDS[number];
 

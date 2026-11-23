@@ -33,6 +33,55 @@ async function open(native) {
   if (native) await p.addInitScript(({ model }) => { try { localStorage.setItem('squawk.assistant.model', model); } catch {} }, { model: data.turn.turn.model });
   if (native) await p.addInitScript(({ data }) => {
     const profiles = { [data.uv5r.profile.id]: data.uv5r.profile, [data.dmr.profile.id]: data.dmr.profile };
+    // ---- Squawk Messages mock: a simulated node, synthetic people and messages (made-up ids) ----
+    let meshListener = null;
+    const ME = 0x5a0b0001, ANA = 0x5a0b00a1, BEN = 0x5a0b00b2, CLEO = 0x5a0b00c3, HILL = 0x5a0b00d4, B = 0xffffffff;
+    const nowS = Math.floor(Date.now() / 1000);
+    const iso = s => new Date((nowS - s) * 1000).toISOString();
+    const mesh = {
+      connected: null,
+      device: { num: ME, id: '!5a0b0001', longName: 'Squawk simulator', shortName: 'SQK', hwModel: 'SIMULATED', firmware: 'simulated', simulated: true },
+      channels: [{ index: 0, role: 'PRIMARY', name: '', privacy: 'public' }, { index: 1, role: 'SECONDARY', name: 'Trailhead', privacy: 'private' }, ...[2, 3, 4, 5, 6, 7].map(i => ({ index: i, role: 'DISABLED', name: '', privacy: null }))],
+      lora: { usePreset: true, modemPreset: 'LONG_FAST', region: 'US', hopLimit: 3, txEnabled: true, channelNum: 0 },
+      nodes: [
+        { num: ANA, id: '!5a0b00a1', longName: 'Ana (base camp)', shortName: 'ANA', hwModel: 'T_ECHO', lastHeard: nowS - 120, snr: 7.5, hopsAway: 0, hasPublicKey: true, alias: null },
+        { num: BEN, id: '!5a0b00b2', longName: 'Ben', shortName: 'BEN', hwModel: 'HELTEC_V3', lastHeard: nowS - 2400, snr: 2, hopsAway: 1, hasPublicKey: true, alias: null },
+        { num: CLEO, id: '!5a0b00c3', longName: 'Cleo', shortName: 'CLO', hwModel: 'RAK4631', lastHeard: nowS - 3 * 3600, snr: -6, hopsAway: 3, hasPublicKey: true, alias: null },
+        { num: HILL, id: '!5a0b00d4', longName: 'Hill relay', shortName: 'HIL', hwModel: 'STATION_G2', lastHeard: nowS - 300, snr: 4, hopsAway: 0, hasPublicKey: false, alias: null },
+      ],
+      convs: [
+        { id: 'cv-ana', deviceId: '!5a0b0001', kind: 'direct', peerNum: ANA, channelIndex: null, channelName: null, title: 'Ana (base camp)', subtitle: '!5a0b00a1', privacy: null, lastText: 'Copy. Water is at the second switchback.', lastDirection: 'in', lastAt: iso(240), unread: 0, draft: null, lastHeard: nowS - 120 },
+        { id: 'cv-ben', deviceId: '!5a0b0001', kind: 'direct', peerNum: BEN, channelIndex: null, channelName: null, title: 'Ben', subtitle: '!5a0b00b2', privacy: null, lastText: 'Are you on the trail net tonight?', lastDirection: 'in', lastAt: iso(900), unread: 1, draft: null, lastHeard: nowS - 2400 },
+        { id: 'cv-trail', deviceId: '!5a0b0001', kind: 'group', peerNum: null, channelIndex: 1, channelName: 'Trailhead', title: 'Trailhead', subtitle: null, privacy: 'private', lastText: 'Lot is nearly full, park on the road.', lastDirection: 'in', lastAt: iso(3600), unread: 2, draft: null, lastHeard: null },
+        { id: 'cv-cleo', deviceId: '!5a0b0001', kind: 'direct', peerNum: CLEO, channelIndex: null, channelName: null, title: 'Cleo', subtitle: '!5a0b00c3', privacy: null, lastText: 'Cleo, are you there?', lastDirection: 'out', lastAt: iso(5400), unread: 0, draft: 'Heading down at 4', lastHeard: nowS - 3 * 3600 },
+        { id: 'cv-primary', deviceId: '!5a0b0001', kind: 'group', peerNum: null, channelIndex: 0, channelName: '', title: 'Primary channel', subtitle: null, privacy: 'public', lastText: 'Anyone copy on the north ridge?', lastDirection: 'in', lastAt: iso(26 * 3600), unread: 0, draft: null, lastHeard: null },
+      ],
+      msgs: {},
+    };
+    const mk = (id, conv, dir, from, to, ch, text, ago, status, extra = {}) => ({ id, conversationId: conv, direction: dir, packetId: 1000 + id.length, fromNum: from, toNum: to, channelIndex: ch, text, createdAt: iso(ago), rxTime: dir === 'in' ? nowS - ago : null, status, statusDetail: null, proof: null, hops: dir === 'in' ? 1 : null, snr: null, viaMqtt: false, attempts: dir === 'out' ? 1 : 0, ...extra });
+    mesh.msgs['cv-ana'] = [
+      mk('a1', 'cv-ana', 'in', ANA, ME, 0, 'Made it to camp. Signal is good up here.', 26 * 3600 + 40, 'received', { hops: 0 }),
+      mk('a2', 'cv-ana', 'out', ME, ANA, 0, 'Great. We start up at 7 tomorrow.', 26 * 3600, 'delivered', { proof: 'pki' }),
+      mk('a3', 'cv-ana', 'out', ME, ANA, 0, 'Where is the water stop?', 600, 'delivered', { proof: 'pki' }),
+      mk('a4', 'cv-ana', 'in', ANA, ME, 0, 'Copy. Water is at the second switchback.', 240, 'received', { hops: 0 }),
+      mk('a5', 'cv-ana', 'out', ME, ANA, 0, 'Thanks! Leaving the car now.', 120, 'relayed'),
+      mk('a6', 'cv-ana', 'out', ME, ANA, 0, 'Spotted the trail marker, all good.', 30, 'failed', { statusDetail: 'Sent several times; the recipient never confirmed it.', attempts: 2 }),
+    ];
+    mesh.msgs['cv-trail'] = [
+      mk('t1', 'cv-trail', 'in', BEN, B, 1, 'Morning all, conditions look clear.', 5 * 3600, 'received', { hops: 2 }),
+      mk('t2', 'cv-trail', 'out', ME, B, 1, 'Heading out from the lower lot at 8.', 4 * 3600, 'mesh'),
+      mk('t3', 'cv-trail', 'in', ANA, B, 1, 'See you at the top.', 3 * 3600, 'received', { hops: 0 }),
+      mk('t4', 'cv-trail', 'in', HILL, B, 1, 'Lot is nearly full, park on the road.', 3600, 'received', { hops: 1 }),
+    ];
+    mesh.msgs['cv-ben'] = [mk('b1', 'cv-ben', 'in', BEN, ME, 0, 'Are you on the trail net tonight?', 900, 'received', { hops: 1 })];
+    mesh.msgs['cv-cleo'] = [mk('c1', 'cv-cleo', 'out', ME, CLEO, 0, 'Cleo, are you there?', 5400, 'unconfirmed', { statusDetail: 'No answer from the mesh before the node disconnected.' })];
+    mesh.msgs['cv-primary'] = [mk('p1', 'cv-primary', 'in', HILL, B, 0, 'Anyone copy on the north ridge?', 26 * 3600, 'received', { hops: 0 })];
+    const meshInit = () => { if (mesh.connected !== null) return; mesh.connected = !window.__meshNone && !window.__meshOffline; if (window.__meshOffline) mesh.msgs['cv-ana'].push(mk('a7', 'cv-ana', 'out', ME, ANA, 0, 'Back at the car by 6.', 20, 'queued', { attempts: 0 })); };
+    const meshStatus = () => (meshInit(), window.__meshNone)
+      ? { installed: true, simulatorAvailable: true, connected: false, transport: null, device: null, channels: [], lora: null, nodes: 0, queued: 0, lastDevice: null, textLimitBytes: 200 }
+      : { installed: true, simulatorAvailable: true, connected: mesh.connected, transport: mesh.connected ? 'simulator' : null, device: mesh.connected ? mesh.device : null, channels: mesh.channels, lora: mesh.lora,
+          nodes: mesh.nodes.length, queued: Object.values(mesh.msgs).flat().filter(m => m.status === 'queued').length, lastDevice: mesh.device, textLimitBytes: 200 };
+    const meshEmit = ev => meshListener && callbacks[meshListener]?.({ event: 'mesh-event', id: 2, payload: ev });
     const bindings = { [data.uv5r.profile.id]: data.uv5r.binding, [data.dmr.profile.id]: data.dmr.binding };
     const callbacks = {}; let nextCb = 1; let sdrListener = null;
     const respond = async (cmd, a = {}) => {
@@ -110,7 +159,30 @@ async function open(native) {
           return { state: 'starting', session: 1, kind: 'simulated', live: false, label: null, rateHz: a.rateHz, centerHz: a.centerHz, gainDb: null, gainRange: null, mode: 'off', offsetHz: 0, stats: null, recording: null, lastError: null };
         }
         case 'sdr_demod': case 'sdr_tune': case 'sdr_gain': case 'sdr_stop': return null;
-        case 'plugin:event|listen': if (a.event === 'sdr-event') sdrListener = a.handler; return 1;
+        case 'plugin:event|listen': if (a.event === 'sdr-event') sdrListener = a.handler; if (a.event === 'mesh-event') meshListener = a.handler; return 1;
+        case 'mesh_status': return meshStatus();
+        case 'mesh_discover': return [{ port: '/dev/cu.usbmodem-DEMO', description: 'Meshtastic node (USB)', likely: true }];
+        case 'mesh_connect': mesh.connected = true; window.__meshNone = false; return meshStatus();
+        case 'mesh_disconnect': mesh.connected = false; return null;
+        case 'mesh_conversations': return window.__meshNone ? [] : mesh.convs;
+        case 'mesh_messages': meshInit(); return mesh.msgs[a.conversationId] ?? [];
+        case 'mesh_nodes': return window.__meshNone ? [] : mesh.nodes;
+        case 'mesh_read': { const c = mesh.convs.find(x => x.id === a.conversationId); if (c) c.unread = 0; return null; }
+        case 'mesh_draft': { const c = mesh.convs.find(x => x.id === a.conversationId); if (c) c.draft = a.text; return null; }
+        case 'mesh_open_direct': return mesh.convs.find(c => c.peerNum === a.num)?.id ?? 'cv-ana';
+        case 'mesh_send': case 'mesh_queue': {
+          const c = mesh.convs.find(x => x.id === a.conversationId);
+          const m = mk('n' + Math.random().toString(36).slice(2, 7), a.conversationId, 'out', ME, c.peerNum ?? B, c.channelIndex ?? 0, a.text, 0, cmd === 'mesh_send' ? 'sending' : 'queued');
+          (mesh.msgs[a.conversationId] ??= []).push(m); c.lastText = a.text; c.lastDirection = 'out'; c.lastAt = new Date().toISOString();
+          if (cmd === 'mesh_send') setTimeout(() => { m.status = c.kind === 'group' ? 'mesh' : 'delivered'; if (c.kind !== 'group') m.proof = 'pki'; meshEmit({ kind: 'status', message: { ...m } }); }, 700);
+          return { ...m };
+        }
+        case 'mesh_resend': { const m = Object.values(mesh.msgs).flat().find(x => x.id === a.messageId); m.status = 'sending'; m.attempts += 1; setTimeout(() => { m.status = 'delivered'; meshEmit({ kind: 'status', message: { ...m } }); }, 700); return { ...m }; }
+        case 'mesh_alias': return null;
+        case 'mesh_group_add': { const ch = mesh.channels[a.index]; Object.assign(ch, { role: 'SECONDARY', name: a.name, privacy: a.privacy }); mesh.convs.unshift({ id: 'cv-g' + a.index, deviceId: '!5a0b0001', kind: 'group', peerNum: null, channelIndex: a.index, channelName: a.name, title: a.name, subtitle: null, privacy: a.privacy, lastText: null, lastDirection: null, lastAt: new Date().toISOString(), unread: 0, draft: null, lastHeard: null }); return { ...ch }; }
+        case 'mesh_invite': { const ch = mesh.channels[a.index]; return { url: 'https://meshtastic.org/e/?add=true#CiQSIDEyMzQ1Njc4OTBhYmNkZWZEZW1vT25seU5vdEFLZXkxMjM0GglSaWRnZSBjcmV3EgYIARACOAM', name: ch.name, privacy: ch.privacy ?? 'public' }; }
+        case 'mesh_invite_parse': return { token: 'tok', channels: [{ name: 'Valley net', privacy: 'private' }], lora: { usePreset: true, modemPreset: 'MEDIUM_FAST', region: 'US', hopLimit: 3, txEnabled: true, channelNum: 20 },
+          differences: ['Modem preset: this node uses Long Fast, the group uses Medium Fast.', 'Frequency slot: this node uses slot 0, the group uses slot 20.'], freeSlots: [2, 3, 4, 5, 6, 7] };
         case 'plugin:event|unlisten': return null;
         default: throw { code: 'MOCK', message: `not mocked: ${cmd}` };
       }
@@ -331,6 +403,19 @@ const scenes = {
     await side.getByRole('button', { name: /Undo/ }).click(); await p.waitForTimeout(900);
     console.log('native-list-beside-edit', JSON.stringify(await p.evaluate(() => ({ name: document.querySelector('.library-split-side input.cell-input')?.value, saved: (() => { const id = localStorage.getItem('squawk.beside.last'); return id; })(), rows: document.querySelectorAll('.library-split-side .library-grid tbody tr').length }))));
     console.log('native-list-beside-saved', JSON.stringify(await p.evaluate(() => window.__lastSaved))); },
+  // Squawk Messages (simulated node; synthetic people and messages).
+  'native-messages-connect': async p => { await p.addInitScript(() => { window.__meshNone = true; }); await p.reload(); await p.waitForTimeout(700); await nav(p, 'Messages'); await p.waitForTimeout(600); },
+  'native-messages-thread': async p => { await nav(p, 'Messages'); await p.waitForTimeout(700); },
+  'native-messages-sent': async p => { await nav(p, 'Messages'); await p.waitForTimeout(500); await p.getByLabel(/^Message Ana/).fill('On the summit now, coming down in an hour.'); await p.keyboard.press('Enter'); await p.waitForTimeout(250); await p.screenshot({ path: `${out}/native-messages-sending.png` }); await p.waitForTimeout(900); },
+  'native-messages-group': async p => { await nav(p, 'Messages'); await p.waitForTimeout(400); await p.locator('.conv', { hasText: 'Trailhead' }).click(); await p.waitForTimeout(500); },
+  'native-messages-new-group': async p => { await nav(p, 'Messages'); await p.waitForTimeout(400); await p.getByRole('button', { name: 'New group' }).click(); await p.waitForTimeout(300);
+    await p.locator('#group-name').fill('Ridge crew'); await p.getByRole('button', { name: 'Review' }).click(); await p.waitForTimeout(300); },
+  'native-messages-invite': async p => { await nav(p, 'Messages'); await p.waitForTimeout(400); await p.getByRole('button', { name: 'New group' }).click(); await p.waitForTimeout(300);
+    await p.locator('#group-name').fill('Ridge crew'); await p.getByRole('button', { name: 'Review' }).click(); await p.waitForTimeout(200);
+    await p.getByRole('checkbox', { name: /I understand/ }).click(); await p.getByRole('button', { name: /^Add group to/ }).click(); await p.waitForTimeout(700); },
+  'native-messages-join-mismatch': async p => { await nav(p, 'Messages'); await p.waitForTimeout(400); await p.getByRole('button', { name: 'Join a group from an invite link' }).click(); await p.waitForTimeout(300);
+    await p.locator('#invite-url').fill('https://meshtastic.org/e/?add=true#CgkSAQEaBVZhbGxleQ'); await p.getByRole('button', { name: 'Read invite' }).click(); await p.waitForTimeout(500); },
+  'native-messages-offline': async p => { await p.addInitScript(() => { window.__meshOffline = true; }); await p.reload(); await p.waitForTimeout(700); await nav(p, 'Messages'); await p.waitForTimeout(700); },
   // Library: Add channel opens the repeater search (starts near Your area).
   'native-add-channel-near': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700); },
   'native-add-channel-added': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700);
