@@ -216,3 +216,87 @@ Screenshots: `docs/evidence/ui-redesign/` (index in its README). Before and afte
 - **Columns are fixed.** Library columns cannot yet be resized, reordered or hidden.
 - **The spectrum and waterfall draw into fixed bitmaps** (1024 × 150 and 1024 × 220) scaled to the pane. Line weight varies with window size; a device-pixel-ratio-aware canvas would be sharper.
 - **The assistant columns have fixed widths** (280, flexible, 380 px) and do not resize.
+
+## Polish pass (2026-11-22)
+
+A production polish of the redesign, not a new concept. Screenshots: `docs/evidence/ui-polish/` (before and after; 1280, 1440, 1728 and 1920 px wide).
+
+### Readability
+- **Type scale one step up:**
+  - body text and controls 13 → 14 px;
+  - secondary text 12 → 13 px;
+  - the floor (badges, counts, captions) 11 → 12 px;
+  - the Signal lab readout 34 → 40 px.
+- **Token names describe roles** (`--fs-xs … --fs-3xl`) instead of pixel values.
+- **Sizes:**
+  - controls 34 px (compact 30 px);
+  - table rows 38 px;
+  - top bar and page toolbars 48 px;
+  - sidebar 220 px.
+- **Dark-theme contrast:** secondary text is 8.3–10.9:1 and faint text 5.9–7.7:1, depending on the surface (both were lower before). Light secondary text is 6.3:1.
+- **Dividers:** a quieter `--divider` token for rows and sections; pane borders keep `--border`.
+
+### System
+- **One tooltip layer** for every `title`. It appears after 450 ms on hover or at once on keyboard focus, stays inside the window, and restores the native title afterwards.
+- **Buttons** take `loading` (spinner plus `aria-busy`). Scan, find ports, read, import and check-again use it.
+- **Disabled state:** the same opacity and `not-allowed` cursor everywhere.
+- **Focus ring:** a 2 px teal ring with a 2 px offset.
+- **Table selects** show their chevron only on the row you're in.
+- **Selected rows** carry a 3 px teal edge.
+- **Empty states** wrap their actions.
+
+### Screens
+- **Overview:**
+  - Recent activity groups by day, merges repeated entries (×2) and says who acted (you, Squawk, assistant).
+  - The three policy callouts became one "Safety limits" list.
+  - Other profiles are whole-row buttons.
+  - The project phase strip moved to Settings › About.
+  - The page width is capped at 1520 px.
+- **My radios:**
+  - The rail is a three-step sequence: connect the cable, choose the model, read and back up. Each step shows done or current from real state, and a single detected port is preselected (the read still names it in the confirmation).
+  - Import is the alternative path.
+  - The write review shows Review → Approve → Write → Verify from the plan's actual state; unsupported models show one "not enabled" step.
+  - A next-step hint sits under the profiles.
+- **Channel library:**
+  - Grouping and export moved into compact menus, snapshot became an icon, and labels hide below 1366 px. The toolbar fits on one line from 1280 px.
+  - Columns size to their content with minimum widths.
+  - When the grid itself is narrow (container queries), Source hides first, then TX tone and Skip; all three stay editable in the inspector.
+  - An "Add a receive-only channel" row ends the grid. A sparse-library hint (fewer than 12 channels) offers Read or import, Ask the assistant and Add.
+  - Inspector order: Channel, Frequencies, Mode, Details (read-only facts as text, not disabled inputs). The multi-selection inspector shows the real receive range, modes and transmit count.
+- **Digital studio:**
+  - Each entity has a one-line explanation, a count and a framed table.
+  - Empty entities invite the first entry.
+  - The channel grid fits from 1280 px, with offset badges and an icon to make a channel receive-only.
+  - Import and read fold into the rail, open when there's no codeplug yet.
+- **Signal lab:**
+  - The axis labels are larger, with MHz on the centre tick, and hidden until the receiver has run.
+  - The stopped state names the selected receiver and repeats that Squawk only receives.
+  - The meters are brighter.
+- **Assistant:**
+  - When no model is usable, the conversation shows the real setup state and steps (install Ollama, open it, pull a model, check again). Nothing is installed or started.
+  - With models but none chosen, it offers them as one-click choices.
+  - Suggested prompts are cards.
+  - Tool activity is a step list.
+  - The proposal header is shorter.
+  - Long text wraps, so the panel no longer overflows sideways.
+- **Compatibility:**
+  - Rows are grouped by vendor under sticky headers, with hardware-tested devices pinned first.
+  - Only "tested" and "no radio path" get colour; "Experimental", nearly every row, is plain text.
+  - The search is wider, and the type filter shows counts.
+  - The details panel shows a status block coloured by its meaning and a legend; it is resizable.
+  - The "Upstream driver" column hides when the grid is narrow.
+- **Sidebar:** "Squawk assistant" is now "Assistant" so it fits on one line; the page title is unchanged.
+
+### Checks
+- `npm run check` is clean, `npx vitest run` passes 181 tests, and `npm run build` passes.
+- Safety tests are unchanged: the write gates, button labels, dialog modes and policy text are all still matched.
+- The automated layout scan reports no overflow at 1280 × 800 (all screens), 1440 × 900 (all screens, both themes), and 1728 × 1117 and 1920 × 1200 (key screens).
+- The screenshots were inspected at full size.
+
+### Remaining usability defects
+- Checked in Chrome with mocked IPC; the user's running desktop app picked up the changes live, but nobody has walked through it in WebKit yet. Container queries need Safari 16 or later, which current macOS has.
+- WebKit may not send pointer events to disabled buttons, so a disabled button's tooltip may not appear there. Every disabled write button also has visible text explaining why.
+- On narrow grids, the library hides TX tone and Skip and Compatibility hides Upstream driver. Everything stays reachable in the inspector, but there's no column picker yet.
+- The DMR channel grid needs 760 px. Widening the Digital studio rail at 1280 px makes the grid scroll sideways inside its frame.
+- Toasts (5 s) can briefly cover the bottom-right corner, such as the library footer or the assistant's Send button.
+- The earlier remaining issues still apply: no virtualised grid, fixed-bitmap spectrum, fixed assistant columns, and no automated screen-reader audit.

@@ -19,7 +19,7 @@ export const NAV: { section: string; items: { id: Page; label: string; icon: typ
   ] },
   { section: 'Tools', items: [
     { id: 'Signal Lab', label: 'Signal lab', icon: Activity, key: '5' },
-    { id: 'Assistant', label: 'Squawk assistant', icon: Sparkles, key: '6' },
+    { id: 'Assistant', label: 'Assistant', icon: Sparkles, key: '6' },
     { id: 'Compatibility', label: 'Compatibility', icon: Cpu, key: '7' },
   ] },
 ];

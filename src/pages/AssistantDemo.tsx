@@ -24,8 +24,10 @@ export function AssistantDemo({ profile, plan, onSubmit, onAccept, onReject }: {
     </aside>
     <section className="convo" aria-label="Conversation">
       <div className="thread">
-        {asked.length === 0 && <EmptyState icon={<Sparkles size={20} />} title="What would you like to change?" actions={<>{SAMPLES.map(s => <Button key={s} size="sm" onClick={() => send(s)}>{s}</Button>)}</>}>
-          Try a sample instruction. Each one becomes a proposal on the right that changes nothing until you approve it.</EmptyState>}
+        {asked.length === 0 && <div className="prompt-start">
+          <EmptyState icon={<Sparkles size={20} />} title="What would you like to change?">Try a sample instruction. Each one becomes a proposal on the right that changes nothing until you approve it.</EmptyState>
+          <div className="prompt-list" role="list" aria-label="Sample instructions">{SAMPLES.map(t => <button key={t} type="button" role="listitem" className="prompt-card" onClick={() => send(t)}><Sparkles size={15} /><span className="grow">{t}</span></button>)}</div>
+        </div>}
         {asked.map((a, i) => <div key={i} className="msg msg-user">{a}</div>)}
         {asked.length > 0 && <div className="msg msg-assistant">{plan ? <>Proposal ready: <strong>{plan.summary}</strong>. Review it on the right.</> : 'The demo parser understands “create zone Weekend”, “rename profile Field Kit” and “add receive channel 145.500”.'}</div>}
       </div>

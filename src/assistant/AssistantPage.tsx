@@ -4,6 +4,7 @@
  * is untrusted: it can only produce typed proposals, applied from the approval handler.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { BookOpen, Check, CircleAlert, Cpu, LockKeyhole, RefreshCw, RotateCcw, Send, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
 import type { Channel, RadioProfile } from '../domain/types';
 import type { RepeaterHit, SourcesClient } from '../services/sources';
@@ -87,7 +88,13 @@ export function AssistantPage({ client, sources, profile, flush, onApplied, onAd
 
   const planned = history.map((x, i) => ({ x, i })).filter(({ x }) => x.turn?.plan).reverse();
   const pendingCount = planned.filter(({ x }) => x.planState === 'pending').length;
-  const SAMPLES = ['Add a receive-only FM channel at 145.800 MHz called ISS Downlink', 'Create a zone called Weather with my NOAA channel', 'What is a CTCSS tone?'];
+  const SAMPLES: [string, string][] = [
+    ['Add a receive-only FM channel at 145.800 MHz called ISS Downlink', 'Proposes a channel'],
+    ['Create a zone called Weather with my NOAA channel', 'Proposes a zone'],
+    ['What is a CTCSS tone?', 'Explains from the glossary'],
+  ];
+  const [checking, setChecking] = useState(false);
+  const recheck = async () => { setChecking(true); try { await refresh(); } finally { setChecking(false); } };
 
   return <div className="assistant-ws">
     <aside className="ctx" aria-label="Assistant context">
@@ -97,7 +104,7 @@ export function AssistantPage({ client, sources, profile, flush, onApplied, onAd
       </div>
       <div className="rail-section"><h2><Cpu size={14} /> Local model {status?.running ? <Badge tone="green" dot>Ollama {status.version}</Badge> : status ? <Badge tone="amber" dot>Not running</Badge> : null}</h2>
         {!status && <p className="small muted">Checking for Ollama…</p>}
-        {status && !status.running && <Callout tone="amber">Ollama is not running on this computer (port {status.port}). Start the Ollama app, then check again. Squawk never uses an online model.</Callout>}
+        {status && !status.running && <p className="small muted">Ollama is not running on this computer. The steps to connect one are in the middle panel.</p>}
         {status?.running && !status.versionSupported && <Callout tone="amber">Ollama {status.version} is too old for structured answers. Update it to 0.5 or later.</Callout>}
         {status?.running && <>
           <div className="field"><label className="field-label" htmlFor="agent-model">Model</label>
@@ -110,17 +117,22 @@ export function AssistantPage({ client, sources, profile, flush, onApplied, onAd
           {details?.licenseExcerpt && <details><summary className="small muted">Model licence (from Ollama)</summary><pre className="restore" style={{ maxHeight: 200, overflow: 'auto' }}>{details.licenseExcerpt}</pre></details>}
           <p className="faint small">Ollama on 127.0.0.1:{status.port}. Models that run on a remote server are listed but cannot be chosen. Smaller models are faster but follow instructions less reliably.</p>
         </>}
-        <Button size="sm" variant="ghost" icon={<RefreshCw size={13} />} onClick={refresh}>Check again</Button>
+        <Button size="sm" variant="ghost" loading={checking} icon={<RefreshCw size={13} />} onClick={recheck}>Check again</Button>
       </div>
       <div className="rail-section"><Callout icon={<LockKeyhole size={15} />}>The assistant cannot write to radios, transmit, flash firmware, run programs, open files or use the internet. It cannot approve its own proposals, and model answers can be wrong.</Callout></div>
     </aside>
 
     <section className="convo" aria-label="Conversation">
-      <div className="page-toolbar"><h2 className="grow" style={{ font: '600 var(--fs-14)/1 var(--font-display)' }}>Ask about “{profile.name}”</h2>
+      <div className="page-toolbar"><h2 className="grow" style={{ font: '600 var(--fs-md)/1 var(--font-display)' }}>Ask about “{profile.name}”</h2>
         <IconButton label="Start a new conversation" icon={<RotateCcw size={15} />} onClick={reset} /></div>
       <div className="thread" aria-live="polite">
-        {history.length === 0 && <EmptyState icon={<Sparkles size={20} />} title="What would you like to change?" actions={<>{SAMPLES.map(p => <Button key={p} size="sm" disabled={!chosen || busy} onClick={() => send(p)}>{p}</Button>)}</>}>
-          The assistant can read this profile, explain settings from Squawk’s glossary, and propose receive-only channels, DMR contacts and zones. Every proposal waits for your approval in the change review.</EmptyState>}
+        {history.length === 0 && !chosen && <ModelSetup status={status} usable={usable.map(m => m.name)} checking={checking} onCheck={recheck} onChoose={m => { setModel(m); saveModel(m); }} />}
+        {history.length === 0 && chosen && <div className="prompt-start">
+          <EmptyState icon={<Sparkles size={20} />} title="What would you like to change?">
+            The assistant reads this profile, explains settings from Squawk’s glossary, and proposes receive-only channels, DMR contacts and zones. Every proposal waits for you in the change review.</EmptyState>
+          <div className="prompt-list" role="list" aria-label="Suggested requests">{SAMPLES.map(([p, what]) => <button key={p} type="button" role="listitem" className="prompt-card" disabled={busy} onClick={() => send(p)}>
+            <Sparkles size={15} /><span className="grow">{p}</span><span className="faint small">{what}</span></button>)}</div>
+        </div>}
         {history.map((x, i) => <div key={i} className="stack" style={{ gap: 8 }}>
           <div className="msg msg-user">{x.prompt}</div>
           {requestWarnings(x.prompt).map(w => <Callout key={w} tone="amber">{w}</Callout>)}
@@ -163,17 +175,21 @@ function TurnView({ turn, planState, onReview }: { turn: AgentTurn; planState: E
     {turn.retrieval.length > 0 && <p className="small muted"><BookOpen size={12} /> Searched your repeater lists: {turn.retrieval.map(r => `${r.source} (${r.origin}, updated ${r.importedAt?.slice(0, 10) ?? 'never'})`).join('; ')}</p>}
     {turn.plan && <button type="button" className="callout callout-teal" style={{ textAlign: 'left', cursor: 'pointer' }} onClick={onReview}>
       <ShieldCheck size={15} /><div className="grow"><strong>{turn.plan.proposals.length} proposed change{turn.plan.proposals.length === 1 ? '' : 's'}</strong> · {planState === 'applied' ? 'applied' : planState === 'rejected' ? 'rejected' : planState === 'stale' ? 'out of date' : 'waiting for your approval in the change review'}</div></button>}
-    <details><summary className="small muted">What the assistant did ({turn.steps} step{turn.steps === 1 ? '' : 's'})</summary>
-      <ol style={{ margin: '6px 0 0 18px', padding: 0 }}>{turn.trace.map(s => <li key={s.step} className="tool-step"><code className="mono">{s.tool}</code> <Badge tone={s.outcome === 'rejected' || s.outcome === 'invalid' ? 'amber' : s.outcome === 'proposed' ? 'teal' : 'neutral'}>{s.outcome}</Badge>{s.code && <span className="mono faint"> {s.code}</span>}{s.detail && <span className="faint"> {s.detail}</span>}</li>)}</ol>
+    <details className="trace"><summary>What the assistant did · {turn.steps} step{turn.steps === 1 ? '' : 's'}</summary>
+      <ol className="trace-list">{turn.trace.map(s => <li key={s.step} className={`trace-${s.outcome}`}>
+        <span className="trace-dot" aria-hidden="true" /><code className="mono">{s.tool}</code>
+        <Badge tone={s.outcome === 'rejected' || s.outcome === 'invalid' ? 'amber' : s.outcome === 'proposed' ? 'teal' : 'neutral'}>{s.outcome}</Badge>
+        {(s.code || s.detail) && <span className="faint small trace-detail">{s.code && <span className="mono">{s.code} </span>}{s.detail}</span>}
+      </li>)}</ol>
     </details>
   </div>;
 }
 
 function PlanCard({ plan, profileName, state, onDecide }: { plan: PlanView; profileName: string; state: Exchange['planState']; onDecide: (approve: boolean) => void }) {
   return <div className="pane"><div className="pane-body stack">
-    <div className="row" style={{ alignItems: 'flex-start' }}><ShieldCheck size={16} style={{ marginTop: 2 }} /><strong className="grow">{plan.proposals.length} proposed change{plan.proposals.length === 1 ? '' : 's'} · nothing has changed yet</strong>
+    <div className="row"><ShieldCheck size={17} className="faint" /><strong className="grow" style={{ font: '600 var(--fs-md)/1.3 var(--font-display)' }}>{plan.proposals.length} proposed change{plan.proposals.length === 1 ? '' : 's'}</strong>
       {state === 'applied' ? <Badge tone="green">Applied</Badge> : state === 'rejected' ? <Badge>Rejected</Badge> : state === 'stale' ? <Badge tone="amber">Out of date</Badge> : <Badge tone="amber" dot>Needs your approval</Badge>}</div>
-    <p className="small muted">For “{profileName}”, revision {plan.baseRevision}. If the profile changes before you approve, this proposal is refused and you can ask again.</p>
+    <p className="small muted">{state === 'applied' ? 'Applied to' : 'Nothing has changed yet in'} “{profileName}” (revision {plan.baseRevision}). If the profile changes before you approve, this proposal is refused and you can ask again.</p>
     <CountsRow before={plan.before} after={plan.after} />
     <ol className="stack" style={{ gap: 8, margin: 0, paddingLeft: 18 }}>{plan.proposals.map(p => <li key={p.id} className="small"><span>{p.summary}</span>
       {p.warnings.map(w => <Callout key={w} tone="amber">{w}</Callout>)}
@@ -185,4 +201,26 @@ function PlanCard({ plan, profileName, state, onDecide }: { plan: PlanView; prof
       <Button icon={<X size={14} />} onClick={() => onDecide(false)}>Reject</Button>
     </div>}
   </div></div>;
+}
+
+/** What to do when no local model can be used yet: real status, concrete steps, nothing started for you. */
+function ModelSetup({ status, usable, checking, onCheck, onChoose }: { status: AgentStatus | null; usable: string[]; checking: boolean; onCheck: () => void; onChoose: (m: string) => void }) {
+  if (!status) return <div className="setup"><span className="spinner" /> Checking for Ollama on this computer…</div>;
+  const running = status.running && status.versionSupported;
+  const steps: [string, ReactNode, boolean][] = [
+    ['Install Ollama', <>Free, from ollama.com. It runs models on this computer; Squawk never uses an online model.</>, status.running],
+    ['Open the Ollama app', <>Squawk looks for it on 127.0.0.1:{status.port}{status.running && !status.versionSupported ? `. Version ${status.version} is too old: update to 0.5 or later.` : '.'}</>, running],
+    ['Download a chat model', <>In Terminal, for example: <code>ollama pull llama3.2</code> (about 2 GB). Larger models follow instructions better but are slower.</>, usable.length > 0],
+  ];
+  return <div className="setup">
+    <div className="empty-icon"><Cpu size={20} /></div>
+    <h3>{usable.length ? 'Choose a local model' : 'Connect a local model'}</h3>
+    <p className="muted">The assistant needs a model running on this Mac. Nothing is installed or started for you.</p>
+    {usable.length === 0 ? <ol className="setup-steps">{steps.map(([t, d, done], i) => <li key={t} className={done ? 'done' : ''}>
+      <span className="step-num" aria-hidden="true">{done ? <Check size={13} strokeWidth={3} /> : i + 1}</span>
+      <div><strong>{t}</strong>{done && <span className="faint small"> · done</span>}<p className="small muted">{d}</p></div>
+    </li>)}</ol>
+    : <div className="prompt-list">{usable.slice(0, 6).map(m => <button key={m} type="button" className="prompt-card" onClick={() => onChoose(m)}><Cpu size={15} /><span className="grow mono">{m}</span><span className="faint small">Use this model</span></button>)}</div>}
+    <Button loading={checking} icon={<RefreshCw size={14} />} onClick={onCheck}>Check again</Button>
+  </div>;
 }

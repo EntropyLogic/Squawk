@@ -263,9 +263,9 @@ export function SignalLab({ client, onAddChannel, notify, onBadge }: Props) {
         {status.kind === 'simulated' && active && <div className="scope-overlay">SIMULATED SIGNALS · NOT RECEIVED</div>}
         {!active && status.session > 0 && <div className="scope-overlay frozen">{b.label} · DISPLAY FROZEN AT THE LAST FRAME</div>}
         {!active && status.session === 0 && <div className="scope-empty"><EmptyState icon={<Activity size={20} />} title="The receiver is off">
-          {selectedDevice ? `${selectedDevice.label} is selected.` : searching ? 'Looking for receivers…' : 'No receiver selected: the simulator draws synthetic test signals.'} Choose a frequency and press {source === 'sim' ? 'Start simulator' : 'Start receiver'}. Nothing is drawn until samples arrive.</EmptyState></div>}
+          {selectedDevice ? <><strong>{selectedDevice.label}</strong> is selected.</> : searching ? 'Looking for receivers…' : 'No receiver found: the simulator draws synthetic test signals, clearly labelled.'} Choose a listening frequency, then press {source === 'sim' ? 'Start simulator' : 'Start receiver'}. The spectrum stays empty until real samples arrive, and Squawk only ever receives.</EmptyState></div>}
         <canvas ref={spec} width={W} height={SPEC_H} onClick={clickTune} role="img" aria-label="Spectrum (click to listen)" className="spec" style={{ cursor: active && mode !== 'off' ? 'crosshair' : 'default' }} />
-        <div className="scope-axis" data-private>{ticks.map((t, i) => <span key={i}>{mhz(t, 3)}</span>)}</div>
+        <div className="scope-axis" data-private style={status.session === 0 && !active ? { visibility: 'hidden' } : undefined}>{ticks.map((t, i) => <span key={i}>{mhz(t, 3)}{i === 2 ? ' MHz' : ''}</span>)}</div>
         <canvas ref={fall} width={W} height={FALL_H} onClick={clickTune} role="img" aria-label="Waterfall (click to listen)" className="fall" style={{ cursor: active && mode !== 'off' ? 'crosshair' : 'default' }} />
       </div>
 

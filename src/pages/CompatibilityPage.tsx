@@ -6,10 +6,10 @@
  * - unsupported: no path in Squawk today.
  */
 import { useMemo, useState } from 'react';
-import { Activity, CircleHelp, Cpu, Radio, RadioTower } from 'lucide-react';
+import { Activity, BadgeCheck, CircleHelp, Cpu, Radio, RadioTower } from 'lucide-react';
 import inventory from '../../docs/compatibility/chirp-inventory-86e9d31.json';
 import qdmrModels from '../../docs/evidence/phase-2/e2e/dmr-models.json';
-import { Badge, Callout, EmptyState, SearchInput, Segmented, Select, cx } from '../ui/kit';
+import { Badge, EmptyState, InspectorSection, Resizer, SearchInput, Segmented, Select, cx, usePaneWidth } from '../ui/kit';
 
 type Kind = 'analog' | 'dmr' | 'sdr';
 type Status = 'tested' | 'integration' | 'upstream' | 'unsupported';
@@ -40,7 +40,20 @@ function build(): Device[] {
     notes: 'Squawk’s receive path should work with any SoapySDR receiver, but none other than the RTL-SDR Blog V4 has been tested.' });
   return out;
 }
-const TONE: Record<Status, 'green' | 'teal' | 'neutral' | 'coral'> = { tested: 'green', integration: 'teal', upstream: 'neutral', unsupported: 'coral' };
+const MEANING: Record<Status, string> = {
+  tested: 'A recorded, supervised test on that model with Squawk. Only what was tested is claimed.',
+  integration: 'Squawk drives the upstream driver (read, back up, decode, plan), but nobody has tested this model with Squawk yet.',
+  upstream: 'The upstream project lists it; Squawk has not tried it.',
+  unsupported: 'CHIRP handles it as a file format only; there is no radio connection.',
+};
+const KIND_LABEL: Record<Kind, string> = { analog: 'Analog', dmr: 'DMR (digital)', sdr: 'SDR receiver' };
+
+/** Only the statuses that change what you can do get a badge; the common case stays quiet. */
+function StatusCell({ d }: { d: Device }) {
+  if (d.status === 'tested') return <Badge tone="green" dot>{d.statusText}</Badge>;
+  if (d.status === 'unsupported') return <span className="status-quiet coral">{d.statusText}</span>;
+  return <span className="status-quiet">{d.statusText}</span>;
+}
 
 export function CompatibilityPage() {
   const all = useMemo(build, []);
@@ -48,54 +61,76 @@ export function CompatibilityPage() {
   const [kind, setKind] = useState<'all' | Kind>('all');
   const [status, setStatus] = useState<'' | Status>('');
   const [focus, setFocus] = useState<string | null>(null);
+  const [inspW, setInspW] = usePaneWidth('squawk.compat.w', 340, 280, 520);
   const list = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     return all.filter(d => (kind === 'all' || d.kind === kind) && (!status || d.status === status) &&
       words.every(w => `${d.vendor} ${d.model} ${d.variant ?? ''} ${d.upstream}`.toLowerCase().includes(w)));
   }, [all, q, kind, status]);
+  const groups = useMemo(() => {
+    const tested = list.filter(d => d.status === 'tested');
+    const rest = list.filter(d => d.status !== 'tested');
+    const byVendor = new Map<string, Device[]>();
+    for (const d of rest) byVendor.set(d.vendor, [...(byVendor.get(d.vendor) ?? []), d]);
+    const out: { key: string; label: string; rows: Device[]; pinned?: boolean }[] = [];
+    if (tested.length) out.push({ key: '__tested', label: 'Tested with Squawk on real hardware', rows: tested, pinned: true });
+    for (const [v, rows] of [...byVendor.entries()].sort((a, b) => a[0].localeCompare(b[0]))) out.push({ key: v, label: v, rows });
+    return out;
+  }, [list]);
   const d = all.find(x => x.id === focus) ?? null;
-  const counts = { tested: all.filter(x => x.status === 'tested').length, all: all.length };
+  const count = (k: 'all' | Kind) => all.filter(x => k === 'all' || x.kind === k).length;
+  const tested = all.filter(x => x.status === 'tested').length;
   const Icon = (k: Kind) => k === 'dmr' ? RadioTower : k === 'sdr' ? Activity : Radio;
+  let shown = 0;
 
   return <div className="work-fill">
     <div className="page-toolbar">
-      <div style={{ width: 280 }}><SearchInput size="sm" placeholder={`Search ${counts.all} devices`} value={q} onChange={e => setQ(e.target.value)} aria-label="Search devices" /></div>
-      <Segmented label="Device type" value={kind} onChange={setKind} options={[{ id: 'all', label: 'All' }, { id: 'analog', label: 'Analog' }, { id: 'dmr', label: 'DMR' }, { id: 'sdr', label: 'SDR' }]} />
-      <Select size="sm" value={status} onChange={e => setStatus(e.target.value as '' | Status)} aria-label="Squawk status" style={{ width: 190 }}>
+      <div className="compat-search"><SearchInput placeholder={`Search ${all.length} radios and receivers by vendor or model`} value={q} onChange={e => setQ(e.target.value)} aria-label="Search devices" /></div>
+      <Segmented label="Device type" value={kind} onChange={setKind} options={[{ id: 'all', label: `All ${count('all')}` }, { id: 'analog', label: `Analog ${count('analog')}` }, { id: 'dmr', label: `DMR ${count('dmr')}` }, { id: 'sdr', label: `SDR ${count('sdr')}` }]} />
+      <Select size="sm" value={status} onChange={e => setStatus(e.target.value as '' | Status)} aria-label="Squawk status" style={{ width: 200 }}>
         <option value="">Any status</option><option value="tested">Tested on hardware</option><option value="integration">Experimental in Squawk</option><option value="upstream">Upstream only</option><option value="unsupported">No radio path</option>
       </Select>
       <span className="spacer" />
-      <Badge tone="green" dot>{counts.tested} tested on hardware</Badge>
+      <span className="faint small hide-narrow">{list.length === all.length ? `${tested} tested on hardware` : `${list.length} shown`}</span>
     </div>
     <div className="library-body">
       <div className="table-wrap library-grid">
         {list.length === 0 ? <EmptyState icon={<Cpu size={20} />} title="No device matches">Try the vendor or model name, or clear the filters.</EmptyState> :
-        <table className="table">
-          <thead><tr><th style={{ width: 34 }} aria-label="Type" /><th>Device</th><th style={{ width: 190 }}>Connection</th><th style={{ width: 150 }}>Upstream driver</th><th style={{ width: 170 }}>Squawk status</th></tr></thead>
-          <tbody>{list.slice(0, 400).map(x => { const I = Icon(x.kind); return <tr key={x.id} className={cx(focus === x.id && 'is-selected')} onClick={() => setFocus(x.id)} style={{ cursor: 'pointer' }}>
-            <td><I size={14} className="faint" /></td>
-            <td><strong style={{ fontWeight: 550 }}>{x.vendor} {x.model}</strong>{x.variant && <span className="faint"> {x.variant}</span>}</td>
-            <td className="muted small">{x.iface}</td><td className="muted small">{x.upstream}</td>
-            <td><Badge tone={TONE[x.status]} dot>{x.statusText}</Badge></td>
-          </tr>; })}</tbody>
+        <table className="table compat-table">
+          <thead><tr><th>Device</th><th style={{ width: 200 }}>Connection</th><th className="col-upstream" style={{ width: 160 }}>Upstream driver</th><th style={{ width: 160 }}>With Squawk</th></tr></thead>
+          <tbody>{groups.map(g => {
+            if (shown >= 400) return null;
+            const rows = g.rows.slice(0, 400 - shown); shown += rows.length;
+            return [<tr key={`g-${g.key}`} className={cx('group-row', g.pinned && 'pinned')}><td colSpan={4}>{g.pinned && <BadgeCheck size={14} />}{g.label}<span className="faint"> {g.rows.length}</span></td></tr>,
+              ...rows.map(x => { const I = Icon(x.kind); return <tr key={x.id} className={cx(focus === x.id && 'is-selected')} onClick={() => setFocus(x.id)} tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setFocus(x.id); } }} style={{ cursor: 'pointer' }}>
+                <td><span className="dev-name"><I size={15} className="faint" /><span>{g.pinned ? `${x.vendor} ` : ''}{x.model}</span>{x.variant && <span className="faint">{x.variant}</span>}</span></td>
+                <td className="muted">{x.iface}</td><td className="muted col-upstream">{x.upstream}</td>
+                <td><StatusCell d={x} /></td>
+              </tr>; })];
+          })}</tbody>
         </table>}
-        {list.length > 400 && <p className="faint small" style={{ padding: '8px 14px' }}>Showing 400 of {list.length}. Search to narrow the list.</p>}
+        {list.length > 400 && <p className="pane-note">Showing 400 of {list.length}. Search to narrow the list.</p>}
       </div>
-      <aside className="inspector" aria-label="Device details">
+      <Resizer pane="after" value={inspW} onChange={setInspW} min={280} max={520} initial={340} label="Resize the details panel" />
+      <aside className="inspector" aria-label="Device details" style={{ width: inspW }}>
         {d ? <>
-          <div className="inspector-head"><span className="grow">{d.vendor} {d.model}</span></div>
-          <div className="inspector-body" style={{ paddingTop: 12 }}>
-            <Badge tone={TONE[d.status]} dot>{d.statusText}</Badge>
-            <p className="small">{d.notes}</p>
-            <dl className="kv"><dt>Type</dt><dd>{d.kind === 'dmr' ? 'DMR (digital)' : d.kind === 'sdr' ? 'SDR receiver' : 'Analog'}</dd><dt>Connection</dt><dd>{d.iface}</dd><dt>Upstream</dt><dd>{d.upstream}</dd>{d.evidence && <><dt>Evidence</dt><dd className="mono small">{d.evidence}</dd></>}</dl>
+          <div className="inspector-head"><span className="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.vendor} {d.model}</span></div>
+          <div className={cx('status-block', `status-${d.status}`)}>
+            <div className="row"><strong>{d.statusText}</strong></div>
+            <p>{d.notes}</p>
           </div>
-        </> : <EmptyState icon={<CircleHelp size={20} />} title="What the statuses mean">Select a device for details.</EmptyState>}
-        <div className="inspector-body" style={{ paddingTop: 12 }}>
-          <Callout tone="green"><strong>Tested on hardware:</strong> a recorded, supervised test on that model with Squawk.</Callout>
-          <Callout tone="teal"><strong>Experimental:</strong> Squawk drives the upstream driver; no hardware test yet.</Callout>
-          <Callout><strong>Upstream only:</strong> the upstream project lists it; Squawk has not tried it.</Callout>
+          <InspectorSection title="Details">
+            <dl className="kv"><dt>Type</dt><dd>{KIND_LABEL[d.kind]}</dd>{d.variant && <><dt>Variant</dt><dd>{d.variant}</dd></>}<dt>Connection</dt><dd>{d.iface}</dd><dt>Upstream driver</dt><dd>{d.upstream}</dd>{d.evidence && <><dt>Evidence</dt><dd className="mono small">{d.evidence}</dd></>}</dl>
+          </InspectorSection>
+        </> : <div className="inspector-body" style={{ paddingTop: 18 }}>
+          <div className="empty-icon"><CircleHelp size={20} /></div>
+          <h3 style={{ font: '600 var(--fs-md)/1.3 var(--font-display)' }}>Is my radio supported?</h3>
+          <p className="muted small">Search for the vendor or model, then select it to see exactly what Squawk can do with it today.</p>
+        </div>}
+        <InspectorSection title="What the statuses mean" open={!d}>
+          <dl className="legend">{(['tested', 'integration', 'upstream', 'unsupported'] as Status[]).map(st => <div key={st}><dt><span className={cx('dot', st === 'tested' ? 'dot-green' : st === 'integration' ? 'dot-teal' : st === 'unsupported' ? 'dot-coral' : '')} />{st === 'tested' ? 'Tested on hardware' : st === 'integration' ? 'Experimental' : st === 'upstream' ? 'Upstream only' : 'No radio path'}</dt><dd>{MEANING[st]}</dd></div>)}</dl>
           <p className="faint small">An upstream driver is not a Squawk verification. Results vary with firmware, region, hardware revision and cable.</p>
-        </div>
+        </InspectorSection>
       </aside>
     </div>
   </div>;

@@ -1,0 +1,144 @@
+// UI redesign evidence: every main screen at the desktop window size (1440x920), in the native
+// shell (IPC mocked with recorded/public data only) and in the browser preview.
+// Usage: node ui-shots.mjs <repo> <outdir> [--theme=dark]
+import { chromium } from 'playwright-core';
+import { readFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const [repo, out, ...flags] = process.argv.slice(2);
+const theme = (flags.find(f => f.startsWith('--theme=')) || '--theme=light').slice(8);
+const only = (flags.find(f => f.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
+const [VW, VH] = (flags.find(f => f.startsWith('--size=')) || '--size=1440x900').slice(7).split('x').map(Number);
+const suffix = (flags.find(f => f.startsWith('--suffix=')) || '--suffix=').slice(9);
+mkdirSync(out, { recursive: true });
+const ev = (p) => JSON.parse(readFileSync(join(repo, 'docs/evidence', p), 'utf8'));
+const data = {
+  chirpStatus: ev('phase-1/e2e/chirp-status.json'), backups: ev('phase-1/e2e/backups.json'), uv5r: ev('phase-1/e2e/uv5r-import.json'),
+  uv5rPreview: ev('phase-1/e2e/uv5r-preview.json'), audit: ev('phase-1/e2e/audit-log.json'),
+  dmrStatus: ev('phase-2/e2e/dmr-status.json'), dmrModels: ev('phase-2/e2e/dmr-models.json'), dmr: ev('phase-2/e2e/dmr-import.json'),
+  agentStatus: ev('phase-3/e2e/agent-status.json'), agentDetails: ev('phase-3/e2e/agent-model-details.json'), turn: ev('phase-3/e2e/turn-add-channel.json'),
+  sources: ev('phase-3/e2e/repeater-sources.json'),
+  sdrCapture: readFileSync(join(repo, 'docs/evidence/phase-4/captures/simulated-session.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)),
+  sdrDiscovery: ev('phase-4/captures/discovery-rtl-sdr-blog-v4.json'),
+  chirpModels: JSON.parse(readFileSync(join(repo, 'docs/compatibility/chirp-inventory-86e9d31.json'), 'utf8')).models.slice(0, 600)
+    .map(m => ({ id: m.id ?? m.modelId ?? `${m.vendor}_${m.model}`, vendor: m.vendor, model: m.model, variant: m.variant ?? '', cloneMode: m.cloneMode ?? true })),
+};
+const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
+
+async function open(native) {
+  const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, colorScheme: theme === 'dark' ? 'dark' : 'light' });
+  const p = await ctx.newPage();
+  // Privacy: frequencies and port names are blurred unless a scene typed a generic value itself.
+  await p.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.id = 'evidence-blur'; st.textContent = '[data-private]{filter:blur(7px)!important}'; document.head.appendChild(st); }); });
+  if (native) await p.addInitScript(({ model }) => { try { localStorage.setItem('squawk.assistant.model', model); } catch {} }, { model: data.turn.turn.model });
+  if (native) await p.addInitScript(({ data }) => {
+    const profiles = { [data.uv5r.profile.id]: data.uv5r.profile, [data.dmr.profile.id]: data.dmr.profile };
+    const bindings = { [data.uv5r.profile.id]: data.uv5r.binding, [data.dmr.profile.id]: data.dmr.binding };
+    const callbacks = {}; let nextCb = 1; let sdrListener = null;
+    const respond = async (cmd, a = {}) => {
+      switch (cmd) {
+        case 'native_status': return { app: 'Squawk', version: '0.1.0', storage: 'sqlite', hardwareWritesEnabled: true, driverBackendsConnected: true, message: 'mock IPC (evidence render)' };
+        case 'storage_status': return { backend: 'sqlite', schemaVersion: 5, profiles: Object.keys(profiles).length, revisions: 3, backups: data.backups.length, audit: { entries: data.audit.length, intact: true } };
+        case 'profile_load': return profiles[a.id] ?? null;
+        case 'profile_save': profiles[a.profile.id] = a.profile; return { profileId: a.profile.id, headRevision: a.profile.revision, created: false };
+        case 'profile_snapshot': return { profileId: a.id, revision: profiles[a.id]?.revision ?? 1, sha256: 'a'.repeat(64), actor: 'user', createdAt: '2026-11-22T10:00:00Z' };
+        case 'profile_revisions': return [];
+        case 'profiles_list': return Object.values(profiles).map(p => ({ id: p.id, name: p.name, headRevision: p.revision, updatedAt: p.updatedAt }));
+        case 'audit_recent': return data.audit;
+        case 'backups_list': return data.backups;
+        case 'backup_export': return { fileName: 'backup.img', imageB64: '', sha256: 'b'.repeat(64), restoreInstructions: 'mock' };
+        case 'device_binding_get': return bindings[a.profileId] ?? null;
+        case 'chirp_status': return data.chirpStatus;
+        case 'chirp_models': return data.chirpModels;
+        case 'chirp_capabilities': return null;
+        case 'chirp_discover': return [{ port: '/dev/cu.usbserial-A1', description: 'USB-Serial Controller', vid: 0x067b, pid: 0x2303, permission: 'ok', simulated: false }];
+        case 'chirp_identify_image': return { model: null, vendor: null, modelName: null, variant: null, hasMetadata: false, metadata: {}, rawSize: 0 };
+        case 'write_preview': return data.uv5rPreview;
+        case 'write_approve': return { planId: a.planId, bindingSha256: 'c'.repeat(64), expiresInSeconds: 120 };
+        case 'dmr_status': return data.dmrStatus;
+        case 'dmr_models': return data.dmrModels;
+        case 'dmr_discover': return [];
+        case 'agent_status': return window.__noOllama ? { ...data.agentStatus, running: false, models: [] } : data.agentStatus;
+        case 'agent_model_details': return data.agentDetails;
+        case 'agent_run': await new Promise(r => setTimeout(r, 100)); return data.turn.turn;
+        case 'agent_reset': case 'agent_cancel': case 'agent_reject': return null;
+        case 'sources_list': return data.sources;
+        case 'repeaters_search': return [];
+        case 'sdr_status': return { state: 'idle', session: 0, kind: null, live: false, label: null, rateHz: null, centerHz: null, gainDb: null, gainRange: null, mode: 'off', offsetHz: 0, stats: null, recording: null, lastError: null };
+        case 'sdr_discover': return data.sdrDiscovery;
+        case 'sdr_presets_list': return [];
+        case 'sdr_start': {
+          // Replay the recorded simulator session around the requested (generic) centre frequency.
+          const cap = data.sdrCapture.slice(0, data.sdrCapture.map(e => e.event).lastIndexOf('spectrum') + 1).map(e => e.centerHz != null ? { ...e, centerHz: a.centerHz } : e);
+          let t = 30; for (const e of cap) { t += e.event === 'spectrum' ? 40 : 4; setTimeout(() => sdrListener && callbacks[sdrListener]?.({ event: 'sdr-event', id: 1, payload: e }), t); }
+          return { state: 'starting', session: 1, kind: 'simulated', live: false, label: null, rateHz: a.rateHz, centerHz: a.centerHz, gainDb: null, gainRange: null, mode: 'off', offsetHz: 0, stats: null, recording: null, lastError: null };
+        }
+        case 'sdr_demod': case 'sdr_tune': case 'sdr_gain': case 'sdr_stop': return null;
+        case 'plugin:event|listen': if (a.event === 'sdr-event') sdrListener = a.handler; return 1;
+        case 'plugin:event|unlisten': return null;
+        default: throw { code: 'MOCK', message: `not mocked: ${cmd}` };
+      }
+    };
+    window.__TAURI_INTERNALS__ = { invoke: respond, transformCallback: (cb) => { const id = nextCb++; callbacks[id] = cb; return id; }, unregisterCallback: (id) => { delete callbacks[id]; }, metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } } };
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+    window.AudioContext = class { constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; } createGain() { return { gain: { value: 1 }, connect() {} }; } createBuffer() { return { copyToChannel() {} }; } createBufferSource() { return { connect() {}, start() {} }; } async resume() {} async close() {} };
+  }, { data });
+  await p.goto(process.env.SHOTS_URL || 'http://127.0.0.1:1420/', { waitUntil: 'load' });
+  await p.waitForTimeout(700);
+  // The mock database starts empty, so every run shows the one-off "created the starter profile" toast: dismiss it.
+  for (const b of await p.getByRole('button', { name: 'Dismiss' }).all()) await b.click().catch(() => {});
+  return { p, ctx };
+}
+const nav = (p, name) => p.getByRole('button', { name: new RegExp(`^${name}`, 'i') }).first().click().then(() => p.waitForTimeout(450));
+const click = async (p, name) => { const b = p.getByRole('button', { name }).first(); if (await b.count()) { await b.click(); await p.waitForTimeout(350); return true; } return false; };
+const shot = (p, name) => p.screenshot({ path: `${out}/${name}.png` });
+const unblur = p => p.evaluate(() => document.getElementById('evidence-blur')?.remove());
+// 146.520 MHz is the generic 2 m simplex calling frequency: it says nothing about a location.
+const generic = async p => { const f = p.getByLabel('Listening frequency (MHz)'); if (await f.count()) { await f.fill('146.5200'); await unblur(p); } };
+
+const scenes = {
+  'native-overview': async p => {},
+  'native-radios': async p => { await nav(p, 'My radios'); await click(p, /Find serial ports/); },
+  'native-radios-preview': async p => { await nav(p, 'My radios'); await click(p, /Preview write/); await p.waitForTimeout(600); },
+  'native-radios-backups': async p => { await nav(p, 'My radios'); await p.getByRole('tab', { name: /^Backups/ }).click(); await p.waitForTimeout(300); },
+  'native-library': async p => { await nav(p, 'Channel library'); },
+  'native-library-select': async p => { await nav(p, 'Channel library'); const rows = p.locator('table tbody tr:not(.group-row)'); await rows.nth(1).click(); await rows.nth(3).click({ modifiers: ['Shift'] }); await p.waitForTimeout(300); },
+  'native-palette': async p => { await nav(p, 'Channel library'); await p.keyboard.press('Meta+k'); await p.waitForTimeout(250); await p.keyboard.type('write'); await p.waitForTimeout(250); },
+  'native-library-radio': async p => { await nav(p, 'My radios'); await click(p, /Edit in library/); await p.waitForTimeout(500); },
+  'native-digital': async p => { await nav(p, 'Digital studio'); },
+  'native-digital-codeplug': async p => { await nav(p, 'Digital studio'); await p.getByRole('radio', { name: new RegExp(data.dmr.profile.name) }).first().click(); await p.waitForTimeout(700); await nav(p, 'Contacts'); },
+  'native-signal-idle': async p => { await nav(p, 'Signal lab'); await p.waitForTimeout(400); await generic(p); },
+  'native-signal-streaming': async p => { await nav(p, 'Signal lab'); await generic(p); const sim = p.getByLabel('Receiver'); if (await sim.count()) { try { await sim.selectOption('sim'); } catch {} } await click(p, /Start (receiver|simulator)/); await p.waitForTimeout(2600); },
+  'native-assistant': async p => { await nav(p, '(Squawk )?Assistant'); await p.waitForTimeout(500); const box = p.getByLabel('Message to the assistant'); if (await box.count()) { await box.fill(data.turn.prompt); await click(p, /^Send$/); await p.waitForTimeout(900); } },
+  'native-assistant-setup': async p => { await p.evaluate(() => { window.__noOllama = true; }); await nav(p, '(Squawk )?Assistant'); await p.waitForTimeout(500); },
+  'native-compatibility': async p => { await nav(p, 'Compatibility'); },
+  'native-settings': async p => { await nav(p, 'Settings'); },
+  'browser-overview': async p => {},
+  'browser-signal': async p => { await nav(p, 'Signal lab'); },
+  'browser-assistant': async p => { await nav(p, '(Squawk )?Assistant'); },
+};
+for (const [name, run] of Object.entries(scenes)) {
+  if (only.length && !only.includes(name)) continue;
+  const { p, ctx } = await open(name.startsWith('native'));
+  try { await run(p); } catch (e) { console.log(name, 'step failed:', String(e).split('\n')[0]); }
+  // Layout QA: any scroll container wider than its box, or anything poking past the window edge.
+  const issues = await p.evaluate(() => {
+    const out = [];
+    const W = window.innerWidth;
+    if (document.documentElement.scrollWidth > W + 1) out.push(`page scrolls horizontally (${document.documentElement.scrollWidth} > ${W})`);
+    for (const el of document.querySelectorAll('body *')) {
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      const id = el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '') + (el.getAttribute('aria-label') ? `[${el.getAttribute('aria-label')}]` : '');
+      if (/(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 2) out.push(`h-scroll ${id} (${el.scrollWidth}>${el.clientWidth})`);
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.right > W + 1 && !el.closest('.toasts')) out.push(`past right edge ${id} (${Math.round(r.right)})`);
+    }
+    return [...new Set(out)].slice(0, 12);
+  });
+  if (issues.length) console.log(name, 'LAYOUT', JSON.stringify(issues));
+  await shot(p, `${name}${theme === 'dark' ? '-dark' : ''}${suffix}`);
+  console.log('shot', name);
+  await ctx.close();
+}
+await browser.close();

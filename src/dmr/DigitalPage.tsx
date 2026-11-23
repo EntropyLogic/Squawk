@@ -4,7 +4,7 @@
  * entity in a dense table. Writes stay disabled for every DMR radio.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, Contact, FileUp, Fingerprint, HardDriveDownload, Layers, ListTree, LockKeyhole, Plus, RadioTower, RefreshCw, Rows3, Trash2, Usb, X } from 'lucide-react';
+import { ArrowLeftRight, CircleOff, Contact, FileUp, Fingerprint, HardDriveDownload, Layers, ListTree, LockKeyhole, Plus, RadioTower, RefreshCw, Rows3, Trash2, Usb, X } from 'lucide-react';
 import type { Admit, Channel, ContactKind, RadioProfile } from '../domain/types';
 import { ADMITS } from '../domain/types';
 import { validateProfile } from '../domain/validation';
@@ -28,6 +28,20 @@ const ROW_LIMIT = 200;
 const KIND_LABEL: Record<ContactKind, string> = { group: 'Group call', private: 'Private call', 'all-call': 'All call' };
 const ADMIT_LABEL: Record<Admit, string> = { always: 'Always', 'channel-free': 'Channel free', 'color-code': 'Color code' };
 type View = 'channels' | 'contacts' | 'groups' | 'radioIds' | 'zones' | 'plan' | 'convert';
+const INTRO = {
+  channels: 'DMR settings for each channel: colour code, time slot, the contact it calls, the RX group list it listens to and the ID it transmits. Frequencies, analog channels and transmit settings are edited in the channel library.',
+  contacts: 'Talkgroups and people your radio can call. A group call reaches everyone on a talkgroup; a private call reaches one radio.',
+  groups: 'RX group lists: the extra talkgroups a channel listens to besides its own contact.',
+  radioIds: 'Your own DMR IDs. They identify your radio on the network and are personal data: Squawk never logs them or sends them anywhere.',
+  zones: 'Zones are folders of channels on the radio. List B is used by radios with dual-watch zones (for example AnyTone); other radios ignore it.',
+};
+function offsetLabel(c: Channel) {
+  if (c.txMHz === null) return null;
+  const d = Math.round((c.txMHz - c.rxMHz) * 1e6);
+  if (d === 0) return 'simplex';
+  const a = Math.abs(d);
+  return `${d > 0 ? '+' : '−'}${a >= 1e6 ? `${+(a / 1e6).toFixed(4)} MHz` : `${+(a / 1e3).toFixed(1)} kHz`}`;
+}
 const levelTone = (l: string): Tone => l === 'error' ? 'coral' : l === 'warning' ? 'amber' : 'neutral';
 
 /** Text input that commits on blur or Enter, and reverts if the edit is refused. */
@@ -45,7 +59,7 @@ export function DigitalPage({ profile, onChange, dmr, radio, notify, onOpenProfi
   onStatus?: (s: ChirpStatus) => void;
 }) {
   const native = dmr !== null && radio !== null;
-  const [railW, setRailW] = usePaneWidth('squawk.rail.w', 300, 240, 480);
+  const [railW, setRailW] = usePaneWidth('squawk.dmrrail.w', 248, 220, 440);
   const [status, setStatus] = useState<ChirpStatus | null>(null);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [codeplugs, setCodeplugs] = useState<(ProfileSummary & { model: string })[]>([]);
@@ -214,25 +228,28 @@ export function DigitalPage({ profile, onChange, dmr, radio, notify, onOpenProfi
         <h2><RadioTower size={14} /> DMR codeplugs</h2>
         <div className="stack" style={{ gap: 4 }}>{codeplugs.map(c => <button key={c.id} type="button" className="port" role="radio" aria-checked={c.id === profile.id} onClick={() => c.id !== profile.id && onOpenProfile(c.id)}>
           <RadioTower size={15} /><span className="grow" style={{ minWidth: 0 }}><span style={{ display: 'block', fontWeight: 550, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span><span className="port-sub">{c.model} · revision {c.headRevision}</span></span>
-          {c.id === profile.id && <Badge tone="teal">Editing</Badge>}
         </button>)}</div>
       </div>}
 
-      {native && <div className="rail-section">
-        <h2><FileUp size={14} /> Import a codeplug</h2>
+      {native && <details className="rail-disclosure" open={codeplugs.length === 0 || !!file}>
+        <summary><FileUp size={15} /> Import a codeplug</summary>
+        <div className="rail-disclosure-body">
         <p className="small muted">A binary codeplug or a QDMR YAML file. Stored unchanged as an immutable backup, then decoded. Binary codeplugs do not name their radio: choose the exact model.</p>
         <FileButton label={file ? file.name : 'Choose a codeplug file…'} accept=".dfu,.bin,.rdt,.yaml,.yml,application/octet-stream" disabled={!status?.ready || !!busy} onFile={chooseFile} icon={<FileUp size={15} />} />
         {file && <>
           <p className="small muted">{file.yaml ? 'QDMR YAML. It is checked by encoding it for the model you choose; anything that model cannot hold is not imported.' : 'Binary codeplug. Choose the model it was read from; a wrong model is rejected or decodes as nonsense.'}</p>
           <ModelPicker id="dmr-import-model" label="Radio model (QDMR)" example="gd77" models={models} value={importModel} onChange={setImportModel} />
-          <Button variant="primary" disabled={!modelIds.has(importModel) || !!busy} icon={<FileUp size={14} />} onClick={doImport}>Import and back up</Button>
+          <Button variant="primary" disabled={!modelIds.has(importModel) || !!busy} loading={busy === 'Import'} icon={<FileUp size={14} />} onClick={doImport}>Import and back up</Button>
         </>}
-      </div>}
+        </div>
+      </details>}
 
-      {native && <div className="rail-section">
-        <h2><Usb size={14} /> Read a DMR radio <Badge tone="amber">Experimental</Badge></h2>
+      {native && <details className="rail-disclosure" open={codeplugs.length === 0 || !!ports || busy === 'Read radio' || !!readOutcome}>
+        <summary><Usb size={15} /> Read a DMR radio</summary>
+        <div className="rail-disclosure-body">
+        <div><Badge tone="amber">Experimental</Badge></div>
         <p className="small muted">Reads the codeplug with <code>dmrconf read</code> and does not change the radio. Reading is experimental and not verified on any hardware. An analog radio such as a Baofeng UV-5R or BF-F8HP is read on My radios instead.</p>
-        <Button disabled={!status?.ready || !!busy} icon={<RefreshCw size={14} />} onClick={async () => { const p = await run('Find ports', () => dmr.discover()); if (p) { setPorts(p); setPort(''); } }}>Find serial ports</Button>
+        <Button disabled={!status?.ready || !!busy} loading={busy === 'Find ports'} icon={<RefreshCw size={14} />} onClick={async () => { const p = await run('Find ports', () => dmr.discover()); if (p) { setPorts(p); setPort(''); } }}>{ports ? 'Look again' : 'Find serial ports'}</Button>
         {ports && (ports.length === 0 ? <p className="small muted">No serial ports found. Connect the programming cable and try again.</p> :
           <div className="stack" style={{ gap: 6 }} role="radiogroup" aria-label="Serial port">{ports.map(p => <button key={p.port} type="button" role="radio" aria-checked={port === p.port} className="port" onClick={() => setPort(p.port)}>
             <Usb size={15} /><span className="grow" style={{ minWidth: 0 }}><span className="port-name" style={{ display: 'block' }} data-private>{p.port}</span><span className="port-sub">{p.description}</span></span>
@@ -245,20 +262,23 @@ export function DigitalPage({ profile, onChange, dmr, radio, notify, onOpenProfi
           <div className="row"><span className="small muted grow">{progress ? 'Reading with dmrconf…' : 'Starting…'}</span><Button size="sm" variant="ghost" icon={<X size={13} />} onClick={() => dmr.cancel()}>Cancel</Button></div>
         </div>}
         {readOutcome && <Callout tone={readOutcome.ok ? 'green' : 'coral'} role={readOutcome.ok ? 'status' : 'alert'}><strong>{readOutcome.ok ? 'Read complete.' : 'Read failed.'}</strong> {readOutcome.text}</Callout>}
-      </div>}
+        </div>
+      </details>}
 
-      {native && status?.ready && <div className="rail-section"><p className="faint small">Using {status.upstream?.name} {status.upstream?.version} ({status.upstream?.license}) through the supervised worker, contract v{status.contract}. {models.length} radio models known to QDMR; QDMR support is not Squawk verification, and re-encoding is not lossless for every radio: Squawk blocks any setting that would change without an edit.</p></div>}
+      {native && status?.ready && <div className="rail-section rail-foot"><p className="faint small">Using {status.upstream?.name} {status.upstream?.version} ({status.upstream?.license}) through the supervised worker, contract v{status.contract}. {models.length} radio models known to QDMR; QDMR support is not Squawk verification, and re-encoding is not lossless for every radio: Squawk blocks any setting that would change without an edit.</p></div>}
     </aside>
-    <Resizer pane="before" value={railW} onChange={setRailW} min={240} max={480} initial={300} label="Resize the side panel" />
+    <Resizer pane="before" value={railW} onChange={setRailW} min={220} max={440} initial={248} label="Resize the side panel" />
 
     <section className="center" aria-label={title}>
       <div className="page-toolbar">
-        <h2 style={{ font: '600 var(--fs-14)/1 var(--font-display)' }}>{title}</h2>
-        {boundToQdmr ? <Badge tone="teal">Bound to a {binding!.model} codeplug</Badge> : <Badge>Local profile · not bound to a codeplug</Badge>}
+        <h2 style={{ font: '600 var(--fs-lg)/1 var(--font-display)' }}>{title}</h2>
+        {entityView && <span className="faint tabular">{ENTITIES.find(e => e.id === view)?.count}</span>}
         <span className="grow" />
-        {entityView && <SearchInput size="sm" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search names and DMR IDs…" aria-label="Search DMR entities" style={{ width: 240 }} />}
+        {boundToQdmr ? <Badge tone="teal" title="Edits here are checked against this codeplug before any write">{binding!.model.replace(/^qdmr:/, '').toUpperCase()} codeplug</Badge> : <Badge title="This profile is not bound to a radio codeplug; open one from the list on the left to prepare a write">Local profile</Badge>}
+        {entityView && <SearchInput size="sm" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search names and DMR IDs" aria-label="Search DMR entities" style={{ width: 240 }} />}
       </div>
       <div className="center-pad">
+        {entityView && <p className="entity-intro">{INTRO[view as keyof typeof INTRO]}</p>}
         {view === 'channels' && <ChannelsTab profile={profile} query={query} edit={edit} contactName={contactName} />}
         {view === 'contacts' && <ContactsTab profile={profile} query={query} edit={edit} />}
         {view === 'groups' && <GroupsTab profile={profile} query={query} edit={edit} contactName={contactName} />}
@@ -269,7 +289,7 @@ export function DigitalPage({ profile, onChange, dmr, radio, notify, onOpenProfi
           <Callout tone="amber" icon={<LockKeyhole size={15} />}><strong>Radio writes are disabled.</strong> Squawk imports, backs up and edits DMR codeplugs with QDMR and prepares a verified write plan, but it will not write to a DMR radio until an operator-supervised physical test has passed.</Callout>
           <div className="row" style={{ alignItems: 'flex-start' }}>
             <div className="grow">
-              <h3 style={{ font: '600 var(--fs-16)/1.3 var(--font-display)' }}>{preview ? (preview.plan ? `${preview.changedMemories} codeplug entit${preview.changedMemories === 1 ? 'y' : 'ies'} would change` : 'No plan created') : 'Preview codeplug changes'}</h3>
+              <h3 style={{ font: '600 var(--fs-lg)/1.3 var(--font-display)' }}>{preview ? (preview.plan ? `${preview.changedMemories} codeplug entit${preview.changedMemories === 1 ? 'y' : 'ies'} would change` : 'No plan created') : 'Preview codeplug changes'}</h3>
               <p className="small muted" style={{ marginTop: 4 }}>Encodes this profile into the original codeplug with QDMR, decodes the result independently and checks every entity: anything you did not edit must be identical. Nothing is written.</p>
               {preview?.plan && <p className="mono faint small" style={{ marginTop: 4 }}>plan {preview.plan.id} · original {short(preview.plan.baseSha256)} · candidate {short(preview.plan.candidateSha256)} · revision {preview.plan.profileRevision}</p>}
             </div>
@@ -306,10 +326,10 @@ export function DigitalPage({ profile, onChange, dmr, radio, notify, onOpenProfi
         {entityView && issues.length > 0 && <div className="stack" style={{ gap: 6 }}>{issues.slice(0, 8).map((i, n) => <Callout key={n} tone="coral">{i.detail}</Callout>)}{issues.length > 8 && <p className="small muted">…and {issues.length - 8} more.</p>}</div>}
       </div>
       <div className="page-foot">
-        <span className="tabular">{profile.radioIds.length} radio IDs · {profile.contacts.length} contacts · {profile.groupLists.length} RX group lists · {profile.channels.filter(c => c.mode === 'DMR').length} DMR of {profile.channels.length} channels · {profile.zones.length} zones</span>
+        <span className="tabular">{profile.channels.length} channels ({profile.channels.filter(c => c.mode === 'DMR').length} DMR) · {profile.contacts.length} contacts · {profile.groupLists.length} RX groups · {profile.radioIds.length} radio ID{profile.radioIds.length === 1 ? '' : 's'} · {profile.zones.length} zones</span>
         <span className="grow" />
-        <Badge tone={issues.length ? 'coral' : 'green'} dot>{issues.length ? `${issues.length} validation error${issues.length === 1 ? '' : 's'}` : 'Validation passed'}</Badge>
-        <span className="faint" title="Analog settings and transmit frequencies are edited in the channel library.">Validation is not legal or hardware compatibility approval.</span>
+        <Badge tone={issues.length ? 'coral' : 'green'} dot title="Validation is not legal or hardware compatibility approval.">{issues.length ? `${issues.length} validation error${issues.length === 1 ? '' : 's'}` : 'Validation passed'}</Badge>
+        <span className="faint hide-narrow" title="Analog settings and transmit frequencies are edited in the channel library.">Validation is not legal or hardware compatibility approval.</span>
       </div>
     </section>
 
@@ -326,7 +346,9 @@ export function DigitalPage({ profile, onChange, dmr, radio, notify, onOpenProfi
 
 type Edit = (fn: (p: RadioProfile) => RadioProfile) => boolean;
 const Limited = ({ shown, total }: { shown: number; total: number }) => total > shown ? <p className="small muted">Showing {shown} of {total}. Refine the search to see more.</p> : null;
-const Empty = ({ what }: { what: string }) => <p className="small muted">No {what}{' '}match.</p>;
+const Empty = ({ what, query }: { what: string; query?: string }) => query
+  ? <p className="small muted">No {what} match “{query}”.</p>
+  : <p className="entity-empty">No {what} yet. Add the first one below.</p>;
 
 function DeleteButton({ label, refs, onDelete }: { label: string; refs: string[]; onDelete: () => void }) {
   return <IconButton label={refs.length ? `${label} is used by ${refs.slice(0, 3).join(', ')}${refs.length > 3 ? '…' : ''}` : `Remove ${label}`} icon={<Trash2 size={14} />} disabled={refs.length > 0} onClick={onDelete} />;
@@ -339,13 +361,15 @@ function ChannelsTab({ profile, query, edit, contactName }: { profile: RadioProf
     <select className="cell-select" value={c[field] ?? ''} aria-label={`${c.name} ${field}`} onChange={e => edit(p => updateDmrChannel(p, c.id, { [field]: e.target.value || null }))}>
       <option value="">{none}</option>{options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select>;
   return <>
-    <div className="table-wrap"><table className="table"><thead><tr><th>Name</th><th>Receive</th><th>Transmit</th><th>CC</th><th>TS</th><th>Contact</th><th>RX group</th><th>Radio ID</th><th>Admit</th></tr></thead><tbody>
+    <div className="table-wrap dmr-grid"><table className="table" style={{ tableLayout: 'fixed', minWidth: 760 }}>
+      <colgroup><col style={{ width: '17%' }} /><col style={{ width: '13%' }} /><col style={{ width: '12%' }} /><col style={{ width: '7%' }} /><col style={{ width: '8%' }} /><col style={{ width: '12%' }} /><col style={{ width: '11%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /></colgroup>
+      <thead><tr><th>Name</th><th>Receive</th><th>Transmit</th><th title="Colour code">CC</th><th title="Time slot">TS</th><th>Contact</th><th>RX group</th><th>Radio ID</th><th title="When the radio may transmit on this channel">Admit</th></tr></thead><tbody>
       {shown.map(c => <tr key={c.id}>
-        <td><strong>{c.name}</strong></td><td><Freq mhz={c.rxMHz} /></td>
-        <td>{c.txMHz === null ? <Badge tone="green">RX only</Badge> : <div className="tx-cell"><Freq mhz={c.txMHz} /><Button size="sm" variant="link" onClick={() => edit(p => makeReceiveOnly(p, c.id))}>Make RX only</Button></div>}</td>
+        <td className="ellipsis" title={c.name}><strong>{c.name}</strong></td><td><Freq mhz={c.rxMHz} unit={false} hzDigits={2} /></td>
+        <td>{c.txMHz === null ? <Badge tone="green">RX only</Badge> : <span className="tx-cell"><Badge tone="amber" title={`Transmits on ${c.txMHz.toFixed(5)} MHz`}>{offsetLabel(c)}</Badge><IconButton label="Make receive-only" icon={<CircleOff size={14} />} onClick={() => edit(p => makeReceiveOnly(p, c.id))} /></span>}</td>
         {c.mode !== 'DMR' ? <td colSpan={6} className="faint">{c.mode} channel: edit in the channel library</td> : <>
-          <td><EditableText width={56} type="number" value={c.colorCode ?? ''} label={`${c.name} color code`} onCommit={v => edit(p => updateDmrChannel(p, c.id, { colorCode: Number(v) }))} /></td>
-          <td><select className="cell-select" value={c.timeSlot ?? ''} aria-label={`${c.name} time slot`} onChange={e => edit(p => updateDmrChannel(p, c.id, { timeSlot: Number(e.target.value) as 1 | 2 }))}>{c.timeSlot === undefined && <option value="">—</option>}<option value="1">TS1</option><option value="2">TS2</option></select></td>
+          <td><EditableText type="number" value={c.colorCode ?? ''} label={`${c.name} color code`} onCommit={v => edit(p => updateDmrChannel(p, c.id, { colorCode: Number(v) }))} /></td>
+          <td><select className="cell-select" value={c.timeSlot ?? ''} aria-label={`${c.name} time slot`} onChange={e => edit(p => updateDmrChannel(p, c.id, { timeSlot: Number(e.target.value) as 1 | 2 }))}>{c.timeSlot === undefined && <option value="">—</option>}<option value="1">1</option><option value="2">2</option></select></td>
           <td>{dmrSelect(c, 'contactId', profile.contacts, 'none')}</td>
           <td>{dmrSelect(c, 'groupListId', profile.groupLists, 'none')}</td>
           <td>{dmrSelect(c, 'radioId', profile.radioIds, 'default')}</td>
@@ -353,7 +377,7 @@ function ChannelsTab({ profile, query, edit, contactName }: { profile: RadioProf
         </>}
       </tr>)}
     </tbody></table></div>
-    {rows.length === 0 && <Empty what="channels" />}<Limited shown={shown.length} total={rows.length} />
+    {rows.length === 0 && <Empty what="channels" query={query} />}<Limited shown={shown.length} total={rows.length} />
   </>;
 }
 
@@ -362,7 +386,7 @@ function ContactsTab({ profile, query, edit }: { profile: RadioProfile; query: s
   const rows = profile.contacts.filter(c => matches(query, c.name, c.dmrId));
   const shown = rows.slice(0, ROW_LIMIT);
   return <>
-    <div className="table-wrap"><table className="table"><thead><tr><th>Name</th><th>DMR ID</th><th>Type</th><th style={{ width: 44 }} /></tr></thead><tbody>
+    <div className="table-wrap framed"><table className="table"><thead><tr><th>Name</th><th>DMR ID</th><th>Type</th><th style={{ width: 44 }} /></tr></thead><tbody>
       {shown.map(c => <tr key={c.id}>
         <td><EditableText value={c.name} label={`Contact ${c.name} name`} onCommit={v => edit(p => updateContact(p, c.id, { name: v }))} /></td>
         <td>{c.kind === 'all-call' ? <span className="mono">{c.dmrId} (reserved)</span> : <EditableText className="cell-input mono" width={120} type="number" value={c.dmrId} label={`Contact ${c.name} DMR ID`} onCommit={v => edit(p => updateContact(p, c.id, { dmrId: Number(v) }))} />}</td>
@@ -370,7 +394,7 @@ function ContactsTab({ profile, query, edit }: { profile: RadioProfile; query: s
         <td><DeleteButton label={c.name} refs={referencesTo(profile, 'contact', c.id)} onDelete={() => edit(p => removeContact(p, c.id))} /></td>
       </tr>)}
     </tbody></table></div>
-    {rows.length === 0 && <Empty what="contacts" />}<Limited shown={shown.length} total={rows.length} />
+    {rows.length === 0 && <Empty what="contacts" query={query} />}<Limited shown={shown.length} total={rows.length} />
     <form className="add-row" onSubmit={e => { e.preventDefault(); if (edit(p => addContact(p, name, Number(id), kind))) { setName(''); setId(''); } }}>
       <Input size="sm" placeholder="Contact name" aria-label="New contact name" value={name} onChange={e => setName(e.target.value)} />
       <Input size="sm" className="mono" type="number" placeholder={kind === 'all-call' ? '16777215' : 'DMR ID'} aria-label="New contact DMR ID" value={kind === 'all-call' ? '' : id} disabled={kind === 'all-call'} onChange={e => setId(e.target.value)} />
@@ -389,7 +413,7 @@ function GroupsTab({ profile, query, edit, contactName }: { profile: RadioProfil
       <div className="chip-list">{g.contactIds.map(k => <span key={k} className="chip">{contactName(k)}<button aria-label={`Remove ${contactName(k)} from ${g.name}`} onClick={() => edit(p => toggleGroupMember(p, g.id, k))}><X size={12} /></button></span>)}
         <select className="cell-select" value="" aria-label={`Add a contact to ${g.name}`} onChange={e => e.target.value && edit(p => toggleGroupMember(p, g.id, e.target.value))}><option value="">+ add contact</option>{profile.contacts.filter(c => !g.contactIds.includes(c.id)).map(c => <option key={c.id} value={c.id}>{c.name} ({c.dmrId})</option>)}</select></div>
     </div>)}
-    {rows.length === 0 && <Empty what="RX group lists" />}
+    {rows.length === 0 && <Empty what="RX group lists" query={query} />}
     <form className="add-row" onSubmit={e => { e.preventDefault(); if (edit(p => addGroupList(p, name))) setName(''); }}><Input size="sm" placeholder="New RX group list name" aria-label="New RX group list name" value={name} onChange={e => setName(e.target.value)} /><Button size="sm" type="submit" icon={<Plus size={13} />}>Add group list</Button></form>
   </>;
 }
@@ -398,8 +422,7 @@ function RadioIdsTab({ profile, query, edit }: { profile: RadioProfile; query: s
   const [name, setName] = useState(''); const [id, setId] = useState('');
   const rows = profile.radioIds.filter(r => matches(query, r.name, r.dmrId));
   return <>
-    <p className="small muted">Your own DMR IDs. They are personal data: Squawk never logs them or sends them anywhere.</p>
-    <div className="table-wrap"><table className="table"><thead><tr><th style={{ width: 70 }}>Default</th><th>Name</th><th>DMR ID</th><th style={{ width: 44 }} /></tr></thead><tbody>
+    <div className="table-wrap framed"><table className="table"><thead><tr><th style={{ width: 70 }}>Default</th><th>Name</th><th>DMR ID</th><th style={{ width: 44 }} /></tr></thead><tbody>
       {rows.map(r => <tr key={r.id}>
         <td><input type="radio" name="default-radio-id" checked={profile.defaultRadioId === r.id} aria-label={`Use ${r.name} as the default radio ID`} onChange={() => edit(p => setDefaultRadioId(p, r.id))} /></td>
         <td><EditableText value={r.name} label={`Radio ID ${r.name} name`} onCommit={v => edit(p => updateRadioId(p, r.id, { name: v }))} /></td>
@@ -407,7 +430,7 @@ function RadioIdsTab({ profile, query, edit }: { profile: RadioProfile; query: s
         <td><DeleteButton label={r.name} refs={referencesTo(profile, 'radioId', r.id)} onDelete={() => edit(p => removeRadioId(p, r.id))} /></td>
       </tr>)}
     </tbody></table></div>
-    {rows.length === 0 && <Empty what="radio IDs" />}
+    {rows.length === 0 && <Empty what="radio IDs" query={query} />}
     <form className="add-row" onSubmit={e => { e.preventDefault(); if (edit(p => addRadioId(p, name, Number(id)))) { setName(''); setId(''); } }}><Input size="sm" placeholder="Name (e.g. your call sign)" aria-label="New radio ID name" value={name} onChange={e => setName(e.target.value)} /><Input size="sm" className="mono" type="number" placeholder="DMR ID" aria-label="New radio ID number" value={id} onChange={e => setId(e.target.value)} /><Button size="sm" type="submit" icon={<Plus size={13} />}>Add radio ID</Button></form>
   </>;
 }
@@ -425,8 +448,7 @@ function ZonesTab({ profile, query, edit, channelName }: { profile: RadioProfile
       <div className="zone-head"><EditableText value={z.name} label={`Zone ${z.name} name`} onCommit={v => edit(p => renameZone(p, z.id, v))} /><span className="small muted">{z.channelIds.length} + {z.channelIdsB?.length ?? 0} channels</span><DeleteButton label={z.name} refs={[]} onDelete={() => edit(p => removeZone(p, z.id))} /></div>
       {side(z, 'A')}{side(z, 'B')}
     </div>)}
-    {rows.length === 0 && <Empty what="zones" />}
-    <p className="small muted">List B is used by radios with dual-watch zones (for example AnyTone); other radios ignore it.</p>
+    {rows.length === 0 && <Empty what="zones" query={query} />}
     <form className="add-row" onSubmit={e => { e.preventDefault(); if (edit(p => addZone(p, name))) setName(''); }}><Input size="sm" placeholder="New zone name" aria-label="New zone name" value={name} onChange={e => setName(e.target.value)} /><Button size="sm" type="submit" icon={<Plus size={13} />}>Add zone</Button></form>
   </>;
 }
@@ -445,7 +467,7 @@ export function leafDiff(before: unknown, after: unknown, path = '', out: string
 
 function EntityDiff({ rows, label }: { rows: EntityRow[]; label: (key: string) => string }) {
   const tone: Record<EntityRow['change'], Tone> = { added: 'green', removed: 'coral', changed: 'amber' };
-  return <div className="table-wrap"><table className="table"><thead><tr><th>Entity</th><th>Change</th><th>What changes</th><th>Stored data</th></tr></thead><tbody>
+  return <div className="table-wrap framed"><table className="table"><thead><tr><th>Entity</th><th>Change</th><th>What changes</th><th>Stored data</th></tr></thead><tbody>
     {rows.slice(0, ROW_LIMIT).map(r => { const leaves = r.change === 'changed' ? leafDiff(r.before, r.after) : []; return <tr key={r.key}><td><strong>{label(r.key)}</strong><div className="faint mono small">{r.key}</div></td><td><Badge tone={tone[r.change]}>{r.change}</Badge></td>
       <td className="mono leaf-diff">{r.change === 'changed' ? <>{leaves.slice(0, 6).map(l => <div key={l}>{l}</div>)}{leaves.length > 6 && <div className="faint">…and {leaves.length - 6} more</div>}</> : r.change === 'added' ? 'new entity' : 'removed from the codeplug'}</td>
       <td><details><summary className="small muted">Show exact data</summary><div className="entity-json"><pre>{r.before === null || r.before === undefined ? '—' : JSON.stringify(r.before, null, 1)}</pre><pre>{r.after === null || r.after === undefined ? '—' : JSON.stringify(r.after, null, 1)}</pre></div></details></td></tr>; })}

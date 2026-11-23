@@ -2,6 +2,25 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: UI polish pass (branch `ui-redesign`)
+
+A readability and finish pass over the redesign; the design and every safety gate are unchanged. Details: `docs/design/UI-REDESIGN.md` › Polish pass. Screenshots: `docs/evidence/ui-polish/`.
+
+- **Larger type:** 14 px body text and controls, 12 px minimum. Dark-theme secondary text has more contrast, rows and sections use quieter dividers, and controls and table rows are taller.
+- **Shared behaviour:** one tooltip layer for the whole app (hover and keyboard), loading spinners on buttons that wait for the worker, and the same disabled and focus states everywhere.
+- **Overview:** recent activity is grouped by day with repeats merged. A single "Safety limits" list replaces the callouts, and the phase strip moved to Settings.
+- **My radios:** a three-step read sequence that shows its real state, and a Review → Approve → Write → Verify strip in the write review.
+- **Channel library:**
+  - a one-line toolbar from 1280 px;
+  - columns that fit, hiding lower-priority ones when the grid is narrow (still editable in the inspector);
+  - an add row and a sparse-library hint;
+  - a reorganised inspector.
+- **Digital studio:** a description for each entity, framed tables, and a channel grid that fits instead of scrolling sideways. Import and read fold into the rail.
+- **Signal lab:** larger axis labels, a clearer stopped state and brighter meters.
+- **Assistant:** a setup guide when no local model is available, prompt cards, a step list for tool activity, and no horizontal overflow.
+- **Compatibility:** vendor groups with tested devices pinned, colour only where the status matters, and a clearer details panel.
+- **Tests:** 181 pass. The safety assertions are unchanged.
+
 ## Unreleased: workstation redesign (branch `ui-redesign`)
 
 A complete presentation-layer redesign: the same Tauri commands, workers, safety gates and data, in a dense desktop workstation instead of a card-based web page. Plan, audit and results: `docs/design/UI-REDESIGN.md`. Screenshots before and after, light and dark, at 1440 × 920: `docs/evidence/ui-redesign/`.

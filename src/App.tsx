@@ -218,7 +218,7 @@ export default function App() {
   const policy: StatusItem = native
     ? { id: 'policy', label: 'Writes: tested models only', title: WRITE_POLICY_TEXT, onClick: () => setPage('Settings') }
     : { id: 'policy', label: 'Browser preview · Hardware access disabled', title: 'The browser preview cannot reach radios, SDRs or the local model. ' + WRITE_POLICY_TEXT, onClick: () => setPage('Settings') };
-  const context = page === 'Library' || page === 'Digital' || page === 'Overview'
+  const context = page === 'Library' || page === 'Digital'
     ? <>{profile.name} · revision {profile.revision}{radioBound && profile.targetRadioModel ? ` · ${profile.targetRadioModel}` : ''}</> : undefined;
 
   return <Shell page={page} onNavigate={setPage} context={context} theme={theme} onTheme={setTheme} commands={commands} status={status} policy={policy}
@@ -228,7 +228,7 @@ export default function App() {
     {page === 'Radios' && <RadiosPage client={radioClient} onOpenProfile={openProfile} notify={notify} previewRequest={previewRequest} onPreviewHandled={() => setPreviewRequest(null)}
       onStatus={s => setChirpState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version?.slice(0, 7) ?? ''}` : s.missing.join('; ') })} />}
     {page === 'Library' && <LibraryPage profile={profile} onChange={editProfile} canUndo={past.current.length > 0} canRedo={future.current.length > 0} onUndo={undo} onRedo={redo}
-      radioBound={radioBound} onPreviewWrite={previewWrite} onSnapshot={createBackup} onExport={() => exportProfile(profile)} onSetTransmit={setTxChannel} onOpenDigital={() => setPage('Digital')} notify={notify} />}
+      radioBound={radioBound} onPreviewWrite={previewWrite} onSnapshot={createBackup} onExport={() => exportProfile(profile)} onSetTransmit={setTxChannel} onOpenDigital={() => setPage('Digital')} onNavigate={setPage} notify={notify} />}
     {page === 'Digital' && <DigitalPage profile={profile} onChange={p => editProfile(p)} dmr={dmrClient} radio={radioClient} notify={notify} onOpenProfile={id => openProfile(id, 'Digital')}
       onStatus={s => setDmrState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version ?? ''}` : s.missing.join('; ') })} />}
     {page === 'Signal Lab' && (native && sdrClient

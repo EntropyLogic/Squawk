@@ -3,7 +3,7 @@
  * Native elements underneath (button, input, select, dialog semantics) so keyboard and
  * screen-reader behaviour comes from the platform.
  */
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, PointerEvent as ReactPointerEvent, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { AlertTriangle, CheckCircle2, Info, Search, X, XCircle } from 'lucide-react';
 
@@ -12,9 +12,9 @@ const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).jo
 export { cx };
 
 // ---- buttons ----------------------------------------------------------------------------
-export function Button({ variant = 'secondary', size = 'md', icon, children, className, ...rest }:
-  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'link'; size?: 'sm' | 'md' | 'lg'; icon?: ReactNode }) {
-  return <button type="button" {...rest} className={cx('btn', `btn-${variant}`, size !== 'md' && `btn-${size}`, className)}>{icon}{children}</button>;
+export function Button({ variant = 'secondary', size = 'md', icon, loading, children, className, ...rest }:
+  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'link'; size?: 'sm' | 'md' | 'lg'; icon?: ReactNode; loading?: boolean }) {
+  return <button type="button" {...rest} aria-busy={loading || undefined} className={cx('btn', `btn-${variant}`, size !== 'md' && `btn-${size}`, className)}>{loading ? <span className="spinner" aria-hidden="true" /> : icon}{children}</button>;
 }
 export function IconButton({ label, icon, pressed, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; icon: ReactNode; pressed?: boolean }) {
   return <button type="button" {...rest} aria-label={label} title={label} aria-pressed={pressed} className={cx('icon-btn', className)}>{icon}</button>;
@@ -164,7 +164,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     if (entry.kind !== 'error') setTimeout(() => setToasts(t => t.filter(x => x.id !== entry.id)), 5000);
   }, []);
   const value = useMemo(() => ({ push, history }), [push, history]);
-  return <ToastCtx.Provider value={value}>{children}
+  return <ToastCtx.Provider value={value}>{children}<Tooltips />
     <div className="toasts" role="region" aria-label="Notifications" aria-live="polite">
       {toasts.map(t => { const I = t.kind === 'error' ? XCircle : t.kind === 'success' ? CheckCircle2 : Info;
         return <div key={t.id} className={cx('toast', `toast-${t.kind}`)} role={t.kind === 'error' ? 'alert' : 'status'}><I size={16} className="toast-icon" /><div className="toast-body">{t.text}</div><IconButton label="Dismiss" icon={<X size={14} />} onClick={() => setToasts(x => x.filter(y => y.id !== t.id))} /></div>; })}
@@ -270,4 +270,64 @@ export function Resizer({ value, onChange, min, max, pane, label, initial }: { v
   return <div role="separator" aria-orientation="vertical" aria-label={label} aria-valuenow={value} aria-valuemin={min} aria-valuemax={max} tabIndex={0}
     className={cx('resizer', drag && 'is-dragging')} onPointerDown={start} onDoubleClick={() => onChange(initial)}
     onKeyDown={e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); onChange(value + sign * (e.key === 'ArrowRight' ? 16 : -16)); } }} />;
+}
+
+// ---- tooltips -------------------------------------------------------------------------------------
+/**
+ * One tooltip layer for the whole app. Any element with a `title` gets a styled tooltip after a
+ * short hover (or at once on keyboard focus) instead of the slow native one, which WebKit shows
+ * inconsistently. The title is parked in `data-tip` while the tooltip is up and restored after.
+ */
+function Tooltips() {
+  const [tip, setTip] = useState<{ text: string; x: number; y: number; below: boolean } | null>(null);
+  useEffect(() => {
+    let timer = 0;
+    let current: Element | null = null;
+    const find = (t: EventTarget | null) => (t instanceof Element ? t.closest('[title]') : null);
+    const restore = () => {
+      if (current && !current.hasAttribute('title') && current.getAttribute('data-tip')) current.setAttribute('title', current.getAttribute('data-tip')!);
+      current?.removeAttribute('data-tip');
+    };
+    const hide = () => { window.clearTimeout(timer); restore(); current = null; setTip(null); };
+    const show = (el: Element, delay: number) => {
+      const text = el.getAttribute('title');
+      if (!text) return;
+      el.setAttribute('data-tip', text);
+      el.removeAttribute('title');
+      current = el;
+      timer = window.setTimeout(() => {
+        if (current !== el || !el.isConnected) return;
+        const r = el.getBoundingClientRect();
+        const below = r.top < 72;
+        setTip({ text, x: Math.min(window.innerWidth - 16, Math.max(16, r.left + r.width / 2)), y: below ? r.bottom + 8 : r.top - 8, below });
+      }, delay);
+    };
+    const over = (e: PointerEvent) => { const el = find(e.target); if (el && el === current) return; if (!el && current?.contains(e.target as Node)) return; hide(); if (el) show(el, 450); };
+    const focus = (e: FocusEvent) => { const t = e.target as Element; const el = find(t); if (!el || el === current) return; hide(); if (t.matches?.(':focus-visible')) show(el, 120); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') hide(); };
+    window.addEventListener('pointerover', over);
+    window.addEventListener('focusin', focus);
+    window.addEventListener('focusout', hide);
+    window.addEventListener('pointerdown', hide);
+    window.addEventListener('keydown', key);
+    window.addEventListener('scroll', hide, true);
+    return () => {
+      hide();
+      window.removeEventListener('pointerover', over); window.removeEventListener('focusin', focus); window.removeEventListener('focusout', hide);
+      window.removeEventListener('pointerdown', hide); window.removeEventListener('keydown', key); window.removeEventListener('scroll', hide, true);
+    };
+  }, []);
+  return tip ? <TooltipBox {...tip} /> : null;
+}
+/** Centred on the element, then nudged so it never leaves the window. */
+function TooltipBox({ text, x, y, below }: { text: string; x: number; y: number; below: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const w = el.offsetWidth;
+    el.style.left = `${Math.round(Math.min(window.innerWidth - w - 8, Math.max(8, x - w / 2)))}px`;
+    el.style.visibility = 'visible';
+  }, [text, x]);
+  return <div ref={ref} className="tooltip" role="tooltip" style={{ left: 0, top: y, visibility: 'hidden', transform: below ? undefined : 'translateY(-100%)' }}>{text}</div>;
 }

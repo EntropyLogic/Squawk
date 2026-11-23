@@ -54,7 +54,7 @@ export function SettingsPage({ theme, onTheme, native, storage, backupCount, nat
       </Pane>
 
       <Pane title="About" id="set-About">
-        <dl className="kv"><dt>Version</dt><dd>Squawk 0.1.0, developer preview</dd><dt>Licence</dt><dd>GPL-3.0-only. Upstream projects keep their own licences (docs/LICENSING.md).</dd><dt>Fonts</dt><dd>Inter, Space Grotesk, IBM Plex Mono (SIL Open Font License)</dd><dt>Docs</dt><dd>Design decisions, safety rules and test evidence live in <code>docs/</code>.</dd></dl>
+        <dl className="kv"><dt>Version</dt><dd>Squawk 0.1.0, developer preview</dd><dt>Project status</dt><dd>Phases 0–4 (foundation, analog, DMR, local assistant, SDR) are merged; phase 5 (community) is next. Physical radio tests: the BF-F8HP read passed; its supervised write is next.</dd><dt>Licence</dt><dd>GPL-3.0-only. Upstream projects keep their own licences (docs/LICENSING.md).</dd><dt>Fonts</dt><dd>Inter, Space Grotesk, IBM Plex Mono (SIL Open Font License)</dd><dt>Docs</dt><dd>Design decisions, safety rules and test evidence live in <code>docs/</code>.</dd></dl>
       </Pane>
     </div>
   </div>;

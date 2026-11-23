@@ -4,6 +4,7 @@
  * backups, and the write plan). Safety wording sits next to the action it qualifies.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Check, Download, FileUp, HardDriveDownload, LockKeyhole, Radio, RefreshCw, ShieldCheck, Usb, X } from 'lucide-react';
 import { ModelPicker } from './ModelPicker';
 import { describeError, normalizeError } from '../domain/adapterErrors';
@@ -195,28 +196,25 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
 
   return <div className="split">
     <aside className="rail" aria-label="Radio connection" style={{ width: railW }}>
-      <div className="rail-section">
-        <h2><Usb size={14} /> Programming cable</h2>
-        {status && !status.ready && <Callout tone="amber" role="alert">CHIRP is not set up: {status.missing.join('; ') || status.error?.message || 'worker unavailable'}. Run <code>scripts/chirp-dev-setup.sh</code>, then reopen this page.</Callout>}
-        <Button disabled={!ready || !!busy} icon={<RefreshCw size={14} />} onClick={async () => { const p = await run('Find ports', () => client.discover()); if (p) { setPorts(p); setPort(''); } }}>Find serial ports</Button>
-        {ports && (ports.length === 0 ? <p className="small muted">No serial ports found. Connect the programming cable and try again.</p> :
+      {status && !status.ready && <div className="rail-section"><Callout tone="amber" role="alert">CHIRP is not set up: {status.missing.join('; ') || status.error?.message || 'worker unavailable'}. Run <code>scripts/chirp-dev-setup.sh</code>, then reopen this page.</Callout></div>}
+      <Step n={1} title="Connect the cable" state={port ? 'done' : 'current'}>
+        <Button disabled={!ready || !!busy} loading={busy === 'Find ports'} icon={<RefreshCw size={14} />} onClick={async () => { const p = await run('Find ports', () => client.discover()); if (p) { setPorts(p); setPort(p.length === 1 && p[0].permission !== 'denied' ? p[0].port : ''); } }}>{ports ? 'Look again' : 'Find serial ports'}</Button>
+        {!ports && <p className="small faint">Plug the programming cable into the computer and the radio, then look for it. Nothing is sent to the radio.</p>}
+        {ports && (ports.length === 0 ? <p className="small muted">No serial ports found. Check the cable is pushed fully into the radio, then look again.</p> :
           <div className="stack" style={{ gap: 6 }} role="radiogroup" aria-label="Serial port">{ports.map(p => <button key={p.port} type="button" role="radio" aria-checked={port === p.port} className="port" onClick={() => setPort(p.port)}>
-            <Usb size={15} />
+            <Usb size={16} />
             <span className="grow" style={{ minWidth: 0 }}><span className="port-name" style={{ display: 'block' }} data-private>{p.port}</span><span className="port-sub">{p.description}{p.vid !== null ? ` · USB ${p.vid.toString(16).padStart(4, '0')}:${(p.pid ?? 0).toString(16).padStart(4, '0')}` : ''}</span></span>
-            {p.permission === 'denied' ? <Badge tone="coral">No permission</Badge> : port === p.port ? <Check size={15} color="var(--accent)" /> : null}
+            {p.permission === 'denied' ? <Badge tone="coral">No permission</Badge> : port === p.port ? <Check size={16} color="var(--accent)" /> : null}
           </button>)}</div>)}
-      </div>
+      </Step>
 
-      <div className="rail-section">
-        <h2><Radio size={14} /> Radio model</h2>
+      <Step n={2} title="Choose the radio model" state={modelIds.has(readModel) ? 'done' : port ? 'current' : 'todo'}>
         <ModelPicker id="read-model" label="CHIRP driver" example="UV-5R" models={models} value={readModel} onChange={setReadModel} />
-      </div>
+      </Step>
 
-      <div className="rail-section">
-        <h2><HardDriveDownload size={14} /> Read from the radio <Badge tone="amber">Experimental</Badge></h2>
-        <p className="small muted">Downloads the radio's memory and stores the complete original before decoding it. Reading does not change the radio. Reading from radios other than the BF-F8HP is experimental and not verified on hardware.</p>
-        <Button variant="primary" disabled={!canRead} icon={<HardDriveDownload size={14} />} onClick={() => setConfirmRead(true)}>Read radio…</Button>
-        {!busy && ready && (!port || !modelIds.has(readModel)) && <p className="faint small">{!port ? 'Choose a serial port first.' : 'Choose the radio model first.'}</p>}
+      <Step n={3} title="Read and back up" state={readOutcome?.ok ? 'done' : port && modelIds.has(readModel) ? 'current' : 'todo'} badge={<Badge tone="amber">Experimental</Badge>}>
+        <p className="small muted">Reading never changes the radio: the complete original is stored before anything is decoded. Reading radios other than the BF-F8HP is experimental and not verified on hardware.</p>
+        <Button variant="primary" disabled={!canRead} loading={busy === 'Read radio'} icon={<HardDriveDownload size={14} />} onClick={() => setConfirmRead(true)}>{busy === 'Read radio' ? 'Reading…' : 'Read radio…'}</Button>
         {busy === 'Read radio' && <div className="stack" style={{ gap: 6 }}>
           <Progress label="Read progress" value={progress?.done} max={progress?.total ?? 1} indeterminate={!progress} />
           <div className="row"><span className="small muted grow">{progress ? `${progress.done} of ${progress.total} blocks` : 'Starting…'} · keep the cable connected</span><Button size="sm" variant="ghost" icon={<X size={13} />} onClick={() => client.cancel()}>Cancel</Button></div>
@@ -225,45 +223,46 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
           <strong>{readOutcome.ok ? 'Read complete.' : 'Read failed.'}</strong> {readOutcome.text}
           {readOutcome.wrongModel && <div style={{ marginTop: 6 }}><Button size="sm" onClick={() => { setReadOverride(true); setConfirmRead(true); }}>Read it anyway as {readModel}…</Button></div>}
         </Callout>}
-      </div>
+      </Step>
 
-      <div className="rail-section">
-        <h2><FileUp size={14} /> Import an image file</h2>
-        <p className="small muted">Stores a CHIRP .img file unchanged as an immutable backup, then decodes an editable copy. No radio is contacted.</p>
+      <section className="rail-section" aria-label="Import an image file">
+        <h2><FileUp size={15} /> Or import an image file</h2>
+        <p className="small muted">A CHIRP .img file is stored unchanged as a backup, then decoded into an editable copy. No radio is contacted.</p>
         <FileButton label={file ? file.name : 'Choose a .img file…'} accept=".img,application/octet-stream" disabled={!ready || !!busy} onFile={chooseFile} icon={<FileUp size={15} />} />
         {file && <>
           <p className="small muted">{file.identity?.model ? <>CHIRP suggests <strong>{file.identity.model}</strong>{file.identity.hasMetadata ? ' (from file metadata)' : ' (by image matching)'}. Confirm the exact model.</> : 'CHIRP could not identify this file; choose the model.'}</p>
           <ModelPicker id="import-model" label="Radio model (CHIRP driver)" example="UV-5R" models={models} value={importModel} onChange={setImportModel} />
-          <Button variant="primary" disabled={!modelIds.has(importModel) || !!busy} icon={<FileUp size={14} />} onClick={doImport}>Import and back up</Button>
+          <Button variant="primary" disabled={!modelIds.has(importModel) || !!busy} loading={busy === 'Import'} icon={<FileUp size={14} />} onClick={doImport}>Import and back up</Button>
         </>}
-      </div>
+      </section>
 
-      {status?.ready && <div className="rail-section"><p className="faint small">Using {status.upstream?.name} {status.upstream?.version?.slice(0, 7)} ({status.upstream?.license}) through the supervised worker, contract v{status.contract}. {models.length} models known to CHIRP; support in CHIRP is not Squawk verification.</p></div>}
+      {status?.ready && <div className="rail-section rail-foot"><p className="faint small">Using {status.upstream?.name} {status.upstream?.version?.slice(0, 7)} ({status.upstream?.license}) through the supervised worker, contract v{status.contract}. {models.length} models known to CHIRP; support in CHIRP is not Squawk verification.</p></div>}
     </aside>
     <Resizer pane="before" value={railW} onChange={setRailW} min={240} max={480} initial={300} label="Resize the side panel" />
 
     <section className="center" aria-label="Radio results">
       <Tabs label="Radio results" value={tab} onChange={setTab} tabs={[
-          { id: 'profiles', label: 'Radio profiles', count: profiles.length },
-          { id: 'backups', label: 'Original backups', count: backups.length },
-          { id: 'plan', label: 'Write plan', count: preview?.plan ? preview.changedMemories : undefined },
+          { id: 'profiles', label: 'Profiles', count: profiles.length },
+          { id: 'backups', label: 'Backups', count: backups.length },
+          { id: 'plan', label: 'Write review', count: preview?.plan ? preview.changedMemories : undefined },
       ]} />
       <div className="center-pad">
         {tab === 'profiles' && (profiles.length === 0
           ? <EmptyState icon={<Radio size={20} />} title="No radio profiles yet">Read a radio or import an image file. Each one becomes an editable profile bound to its original image.</EmptyState>
-          : <div className="table-wrap"><table className="table">
+          : <div className="table-wrap framed"><table className="table">
             <thead><tr><th>Profile</th><th className="num">Revision</th><th>Updated</th><th /></tr></thead>
             <tbody>{profiles.map(p => <tr key={p.id}>
-              <td><strong>{p.name}</strong></td><td className="num">{p.headRevision}</td><td className="muted">{p.updatedAt.replace('T', ' ').slice(0, 16)}</td>
+              <td className="wrap"><strong>{p.name}</strong></td><td className="num">{p.headRevision}</td><td className="muted tabular">{new Date(p.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
               <td style={{ textAlign: 'right' }}><div className="row" style={{ justifyContent: 'flex-end' }}><Button size="sm" variant="ghost" onClick={() => onOpenProfile(p.id)}>Edit in library</Button><Button size="sm" disabled={!!busy} onClick={() => doPreview(p.id)}>Preview write</Button></div></td>
             </tr>)}</tbody></table></div>)}
+        {tab === 'profiles' && profiles.length > 0 && <p className="next-hint"><strong>Next:</strong> edit a profile in the channel library, then choose <strong>Preview write</strong> to compare every change with the radio's original image. Nothing is written until you approve it here.</p>}
 
         {tab === 'backups' && <>
           {backups.length === 0
             ? <EmptyState icon={<ShieldCheck size={20} />} title="No original images backed up yet">Every read and import stores the radio's complete original image here, checksummed and never modified.</EmptyState>
-            : <div className="table-wrap"><table className="table">
+            : <div className="table-wrap framed"><table className="table">
               <thead><tr><th>Created</th><th>Model</th><th>Source</th><th className="num">Size</th><th>SHA-256</th><th /></tr></thead>
-              <tbody>{backups.map(b => <tr key={b.id}><td className="tabular">{b.createdAt.replace('T', ' ').slice(0, 19)}</td><td>{b.model}</td><td><Badge>{b.source}</Badge></td><td className="num">{fmtBytes(b.sizeBytes)}</td><td className="mono" title={b.sha256}>{short(b.sha256)}</td>
+              <tbody>{backups.map(b => <tr key={b.id}><td className="tabular">{new Date(b.createdAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td>{b.model}</td><td><Badge>{b.source}</Badge></td><td className="num">{fmtBytes(b.sizeBytes)}</td><td className="mono" title={b.sha256}>{short(b.sha256)}</td>
                 <td style={{ textAlign: 'right' }}><Button size="sm" variant="ghost" disabled={!!busy} icon={<Download size={13} />} onClick={() => doExport(b)}>{b.adapterId === 'qdmr' ? 'Export QDMR YAML' : 'Export .img'}</Button></td></tr>)}</tbody></table></div>}
           <p className="faint small">Backups are immutable and mirrored as read-only files. Export one to restore it with upstream CHIRP or QDMR.</p>
           {exported && <Callout tone="teal" icon={<ShieldCheck size={15} />}><strong>Exported {exported.fileName}.</strong><pre className="restore">{exported.restoreInstructions}</pre></Callout>}
@@ -273,9 +272,10 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
           {!preview && busy !== 'Write preview' && <EmptyState icon={<LockKeyhole size={20} />} title="No write plan open">Choose “Preview write” on a radio profile. The preview shows every change before anything can be approved; nothing is written.</EmptyState>}
           {!preview && busy === 'Write preview' && <Progress label="Building the write preview" indeterminate />}
           {preview && <>
+            <WriteFlow preview={preview} receipt={!!receipt} writing={busy === 'Write radio'} outcome={writeOutcome} blocked={errors.length > 0} />
             <div className="row" style={{ alignItems: 'flex-start' }}>
               <div className="grow">
-                <h2 style={{ font: '600 var(--fs-16)/1.3 var(--font-display)' }}>{preview.plan ? `${preview.changedMemories} ${preview.diff.entities ? 'codeplug entities' : 'memories'} would change` : 'No plan created'}{previewName ? <span className="muted" style={{ fontWeight: 400 }}> · {previewName}</span> : null}</h2>
+                <h2 style={{ font: '600 var(--fs-lg)/1.3 var(--font-display)' }}>{preview.plan ? `${preview.changedMemories} ${preview.diff.entities ? 'codeplug entities' : 'memories'} would change` : 'No plan created'}{previewName ? <span className="muted" style={{ fontWeight: 400 }}> · {previewName}</span> : null}</h2>
                 {preview.plan && <p className="mono faint small" style={{ marginTop: 4 }}>plan {preview.plan.id} · original {short(preview.plan.baseSha256)} · candidate {short(preview.plan.candidateSha256)} · revision {preview.plan.profileRevision}</p>}
               </div>
               <Badge tone="teal">Preview · nothing written</Badge>
@@ -285,7 +285,7 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
             {preview.findings.length > 0 && <div className="stack" style={{ gap: 6 }}>{preview.findings.map((f, i) => <Callout key={i} tone={f.level === 'error' ? 'coral' : f.level === 'warning' ? 'amber' : 'neutral'}>
               {f.number !== null ? <strong>Memory {f.number}: </strong> : null}{f.text}</Callout>)}</div>}
 
-            {preview.diff.memories && preview.diff.memories.length > 0 && <div className="table-wrap"><table className="table diff-table">
+            {preview.diff.memories && preview.diff.memories.length > 0 && <div className="table-wrap framed"><table className="table diff-table">
               <thead><tr><th className="num">Memory</th><th>Field</th><th>On the radio now</th><th>After the write</th></tr></thead>
               <tbody>{preview.diff.memories.map((r, i) => <tr key={i}><td className="num">{r.number}</td><td className="mono">{r.field}</td><td className="mono before">{show(r.before, r.field)}</td><td className="mono after">{show(r.after, r.field)}</td></tr>)}</tbody>
             </table></div>}
@@ -341,4 +341,31 @@ export function RadiosPage({ client, onOpenProfile, notify, previewRequest = nul
       <Callout tone="amber"><strong>Before you click:</strong> antenna or dummy load attached, radio on, cable pushed fully in. Don't press PTT or unplug anything until Squawk says it's done. Your original backup stays stored; restore instructions are shown if anything goes wrong.</Callout>
     </ConfirmDialog>}
   </div>;
+}
+
+/** One step of the read sequence in the rail; its state comes from what has actually happened. */
+function Step({ n, title, state, badge, children }: { n: number; title: string; state: 'done' | 'current' | 'todo'; badge?: ReactNode; children: ReactNode }) {
+  return <section className={cx('rail-section step', `step-${state}`)} aria-label={`Step ${n}: ${title}${state === 'done' ? ' (done)' : ''}`}>
+    <h2><span className="step-num" aria-hidden="true">{state === 'done' ? <Check size={13} strokeWidth={3} /> : n}</span>{title}{badge}</h2>
+    {children}
+  </section>;
+}
+
+/** Review → approve → write → verify, drawn from the plan's real state (never from a guess). */
+function WriteFlow({ preview, receipt, writing, outcome, blocked }: { preview: Preview; receipt: boolean; writing: boolean; outcome: WriteOutcome | null; blocked: boolean }) {
+  type S = 'done' | 'active' | 'todo' | 'off' | 'failed';
+  const writable = preview.writesEnabled;
+  const verified = outcome?.result === 'verified';
+  const steps: [string, S][] = [
+    ['Review changes', !preview.plan || blocked ? 'failed' : 'done'],
+    ['Approve (typed)', receipt || outcome ? 'done' : preview.plan && !blocked ? 'active' : 'todo'],
+    ...(writable ? [
+      ['Write once', outcome ? (outcome.readbackSha256 || verified ? 'done' : 'failed') : writing || receipt ? 'active' : 'todo'],
+      ['Read back and verify', outcome ? (verified ? 'done' : 'failed') : 'todo'],
+    ] as [string, S][] : [['Write and verify: not enabled for this model', 'off'] as [string, S]]),
+  ];
+  return <ol className="flow" aria-label="Write steps">{steps.map(([label, st]) => <li key={label} className={`flow-${st}`}>
+    <span className="flow-dot" aria-hidden="true">{st === 'done' ? <Check size={12} strokeWidth={3} /> : st === 'failed' ? <X size={12} strokeWidth={3} /> : null}</span>
+    <span>{label}</span>
+  </li>)}</ol>;
 }

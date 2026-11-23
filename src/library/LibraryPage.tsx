@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
-import { Copy, Database, FileJson, FileSpreadsheet, Filter, PanelRightClose, PanelRightOpen, Plus, Redo2, Save, ShieldCheck, Trash2, Undo2, X } from 'lucide-react';
+import { Check, ChevronDown, Copy, Database, Download, FileJson, FileSpreadsheet, Filter, HardDriveDownload, Layers, PanelRightClose, PanelRightOpen, Plus, Redo2, Save, ShieldCheck, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { Channel, Mode, RadioProfile, Squelch, ValidationIssue } from '../domain/types';
 import { MODES } from '../domain/types';
 import { CTCSS_TONES, describeSquelch } from '../domain/standards';
@@ -14,11 +14,13 @@ import { validateChannel } from '../domain/validation';
 import { Badge, Button, Callout, Checkbox, Dialog, EmptyState, Field, Freq, IconButton, Input, InspectorSection, Menu, SearchInput, Segmented, Select, cx, Resizer, usePaneWidth } from '../ui/kit';
 import type { MenuItem } from '../ui/kit';
 
+const DISCLAIMER = 'Validation is not legal or hardware compatibility approval.';
 const mkId = () => `sq-${Math.random().toString(36).slice(2, 10)}`;
 const toneValue = (s: Squelch | undefined) => s === undefined ? '' : s.type === 'ctcss' ? String(s.hz) : 'dcs';
 const toneFrom = (v: string, current: Squelch | undefined): Squelch | undefined => v === '' ? undefined : v === 'dcs' ? current : { type: 'ctcss', hz: Number(v) };
 type TxFilter = 'all' | 'tx' | 'rx' | 'issues';
 type Group = 'none' | 'band' | 'mode' | 'zone';
+const GROUP_LABEL: Record<Group, string> = { none: 'No grouping', band: 'By band', mode: 'By mode', zone: 'By zone' };
 
 function band(mhz: number) {
   if (mhz >= 144 && mhz < 148) return '2 m amateur';
@@ -49,6 +51,8 @@ export interface LibraryProps {
   onExport: () => void;
   onSetTransmit: (c: Channel) => void;
   onOpenDigital: () => void;
+  /** Opens My radios or the assistant from the sparse-library hint. */
+  onNavigate?: (page: 'Radios' | 'Assistant') => void;
   notify: (m: string) => void;
 }
 
@@ -62,6 +66,8 @@ export function LibraryPage(p: LibraryProps) {
   const [focus, setFocus] = useState<string | null>(profile.channels[0]?.id ?? null);
   const [anchor, setAnchor] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const [toolMenu, setToolMenu] = useState<{ x: number; y: number; kind: 'group' | 'export' } | null>(null);
+  const openToolMenu = (e: ReactMouseEvent<HTMLButtonElement>, kind: 'group' | 'export') => { const r = e.currentTarget.getBoundingClientRect(); setToolMenu({ x: r.left, y: r.bottom + 4, kind }); };
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
   const [inspector, setInspector] = useState(true);
   const [inspectorW, setInspectorW] = usePaneWidth('squawk.inspector.w', 320, 260, 560);
@@ -190,22 +196,20 @@ export function LibraryPage(p: LibraryProps) {
 
   return <div className="work-fill library">
     <div className="page-toolbar library-toolbar">
-      <div className="lib-search"><SearchInput size="sm" placeholder="Filter by name, frequency, slot" value={q} onChange={e => setQ(e.target.value)} aria-label="Filter channels" /></div>
+      <div className="lib-search"><SearchInput size="sm" placeholder="Filter by name, frequency or slot" value={q} onChange={e => setQ(e.target.value)} aria-label="Filter channels" /></div>
       <Segmented label="Transmit filter" value={txFilter} onChange={setTxFilter} options={[{ id: 'all', label: 'All' }, { id: 'tx', label: 'Transmit' }, { id: 'rx', label: 'RX only' }, { id: 'issues', label: `Issues${issueCount ? ` ${issueCount}` : ''}` }]} />
-      <Select size="sm" value={modeFilter} onChange={e => setModeFilter(e.target.value as '' | Mode)} aria-label="Mode filter" style={{ width: 104 }}><option value="">All modes</option>{MODES.map(m => <option key={m}>{m}</option>)}</Select>
-      <Select size="sm" value={group} onChange={e => setGroup(e.target.value as Group)} aria-label="Group channels by" style={{ width: 126 }}>
-        <option value="none">No grouping</option><option value="band">Group by band</option><option value="mode">Group by mode</option><option value="zone">Group by zone</option>
-      </Select>
+      <Select size="sm" value={modeFilter} onChange={e => setModeFilter(e.target.value as '' | Mode)} aria-label="Mode filter" style={{ width: 118 }}><option value="">All modes</option>{MODES.map(m => <option key={m}>{m}</option>)}</Select>
+      <Button size="sm" variant={group === 'none' ? 'ghost' : 'secondary'} icon={<Layers size={14} />} onClick={e => openToolMenu(e, 'group')} aria-haspopup="menu" title="Group rows by band, mode or zone">
+        <span className="hide-narrow">{group === 'none' ? 'Group' : GROUP_LABEL[group]}</span><ChevronDown size={13} /></Button>
       <span className="sep" />
-      <IconButton label="Undo (⌘Z)" icon={<Undo2 size={15} />} disabled={!p.canUndo} onClick={p.onUndo} />
-      <IconButton label="Redo (⇧⌘Z)" icon={<Redo2 size={15} />} disabled={!p.canRedo} onClick={p.onRedo} />
+      <IconButton label="Undo (⌘Z)" icon={<Undo2 size={16} />} disabled={!p.canUndo} onClick={p.onUndo} />
+      <IconButton label="Redo (⇧⌘Z)" icon={<Redo2 size={16} />} disabled={!p.canRedo} onClick={p.onRedo} />
       <span className="spacer" />
-      <IconButton label="Export as CSV" icon={<FileSpreadsheet size={15} />} onClick={exportCsv} />
-      <IconButton label="Export profile as JSON" icon={<FileJson size={15} />} onClick={p.onExport} />
-      <Button size="sm" icon={<Save size={14} />} onClick={p.onSnapshot}>Snapshot</Button>
-      <Button size="sm" icon={<Plus size={14} />} onClick={addChannel} title="Adds a receive-only channel; set a transmit frequency yourself if you need one">Add channel</Button>
-      {p.radioBound && <Button size="sm" variant="primary" icon={<ShieldCheck size={14} />} onClick={p.onPreviewWrite}>Preview write…</Button>}
-      <IconButton label={inspector ? 'Hide inspector (⌘I)' : 'Show inspector (⌘I)'} icon={inspector ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />} pressed={inspector} onClick={() => setInspector(i => !i)} />
+      <IconButton label="Export the channel list" icon={<Download size={16} />} onClick={e => openToolMenu(e, 'export')} aria-haspopup="menu" />
+      <IconButton label="Save a snapshot (a frozen revision you can return to)" icon={<Save size={16} />} onClick={p.onSnapshot} />
+      <Button size="sm" icon={<Plus size={14} />} onClick={addChannel} title="Adds a receive-only channel; set a transmit frequency yourself if you need one"><span className="hide-narrow">Add channel</span></Button>
+      {p.radioBound && <Button size="sm" variant="primary" icon={<ShieldCheck size={14} />} onClick={p.onPreviewWrite} title="Review every change before anything is written to the radio">Preview write…</Button>}
+      <IconButton label={inspector ? 'Hide inspector (⌘I)' : 'Show inspector (⌘I)'} icon={inspector ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />} pressed={inspector} onClick={() => setInspector(i => !i)} />
     </div>
 
     {selCount > 0 && <div className="bulk-bar" role="toolbar" aria-label="Bulk edit">
@@ -228,8 +232,8 @@ export function LibraryPage(p: LibraryProps) {
         <table className="table grid">
           <thead><tr>
             <th className="col-check"><input type="checkbox" aria-label="Select all visible channels" checked={allVisibleSelected} onChange={e => setSelected(e.target.checked ? new Set(visible.map(c => c.id)) : new Set())} /></th>
-            <th className="num" style={{ width: 52 }}>Slot</th><th style={{ width: 200 }}>Name</th><th style={{ width: 140 }}>Receive</th><th style={{ width: 150 }}>Transmit</th>
-            <th style={{ width: 80 }}>Mode</th><th style={{ width: 104 }}>TX tone</th><th style={{ width: 104 }}>RX tone</th><th style={{ width: 44 }} title="Skip when scanning">Skip</th><th>Source</th><th style={{ width: 28 }} aria-label="Issues" />
+            <th className="num" style={{ width: 56 }}>Slot</th><th style={{ width: '26%', minWidth: 140 }}>Name</th><th style={{ minWidth: 112 }}>Receive</th><th>Transmit</th>
+            <th style={{ minWidth: 84 }}>Mode</th><th className="col-txtone" style={{ minWidth: 104 }}>TX tone</th><th style={{ minWidth: 104 }}>RX tone</th><th className="col-skip" style={{ width: 52 }} title="Skip when scanning">Skip</th><th className="col-source" style={{ width: 84 }}>Source</th><th style={{ width: 36 }} aria-label="Issues" />
           </tr></thead>
           <tbody>
             {groups.map(g => [g.key && <tr key={`g-${g.key}`} className="group-row"><td colSpan={11}>{g.key}<span className="faint"> {g.rows.length}</span></td></tr>,
@@ -244,20 +248,29 @@ export function LibraryPage(p: LibraryProps) {
                   <td><FreqCell mhz={c.rxMHz} label={`${c.name} receive MHz`} onCommit={v => patch(c.id, { rxMHz: v })} /></td>
                   <td>{c.txMHz === null ? <Badge tone="green">RX only</Badge> : <span className="tx-cell"><Freq mhz={c.txMHz} unit={false} hzDigits={2} /><Badge tone="amber" title="Transmit settings are reviewed before any write">{offsetText(c)}</Badge></span>}</td>
                   <td><select className="select cell-select" value={c.mode} aria-label={`${c.name} mode`} onChange={e => patch(c.id, { mode: e.target.value as Mode })}>{MODES.map(m => <option key={m}>{m}</option>)}</select></td>
-                  <td><ToneSelect value={c.txSquelch} label={`${c.name} transmit tone`} onChange={s => patch(c.id, { txSquelch: s })} /></td>
+                  <td className="col-txtone"><ToneSelect value={c.txSquelch} label={`${c.name} transmit tone`} onChange={s => patch(c.id, { txSquelch: s })} /></td>
                   <td><ToneSelect value={c.rxSquelch} label={`${c.name} receive tone`} onChange={s => patch(c.id, { rxSquelch: s })} /></td>
-                  <td><input type="checkbox" aria-label={`${c.name} skip when scanning`} checked={!!c.scanSkip} onChange={e => patch(c.id, { scanSkip: e.target.checked || undefined })} /></td>
-                  <td className="faint small">{c.source}</td>
+                  <td className="col-skip"><input type="checkbox" aria-label={`${c.name} skip when scanning`} checked={!!c.scanSkip} onChange={e => patch(c.id, { scanSkip: e.target.checked || undefined })} /></td>
+                  <td className="faint small col-source">{c.source}</td>
                   <td>{iss.length > 0 && <span className={cx('dot', err ? 'dot-coral' : 'dot-amber')} role="img" aria-label={iss.map(i => i.detail).join('; ')} title={iss.map(i => i.detail).join('\n')} />}</td>
                 </tr>;
               })])}
           </tbody>
+          <tfoot><tr className="add-row-line"><td colSpan={11}><button type="button" className="add-line" onClick={addChannel}><Plus size={14} />Add a receive-only channel</button></td></tr></tfoot>
         </table>}
+        {profile.channels.length > 0 && profile.channels.length < 12 && visible.length === profile.channels.length && <div className="sparse-hint">
+          <p><strong>{profile.channels.length} channel{profile.channels.length === 1 ? '' : 's'} so far.</strong> Bring in a radio's memories or plan new ones; everything lands here for review.</p>
+          <div className="row">
+            {p.onNavigate && <Button size="sm" icon={<HardDriveDownload size={14} />} onClick={() => p.onNavigate!('Radios')}>Read or import a radio</Button>}
+            {p.onNavigate && <Button size="sm" icon={<Sparkles size={14} />} onClick={() => p.onNavigate!('Assistant')}>Ask the assistant</Button>}
+            <Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={addChannel}>Add a channel</Button>
+          </div>
+        </div>}
       </div>
 
       {inspector && <Resizer pane="after" value={inspectorW} onChange={setInspectorW} min={260} max={560} initial={320} label="Resize the inspector" />}
       {inspector && <aside className="inspector library-inspector" aria-label="Channel inspector" style={{ width: inspectorW }}>
-        {selCount > 1 ? <MultiInspector count={selCount} onMakeRx={() => patchMany(selected, c => ({ ...c, txMHz: null }), `Made ${selCount} channels receive-only.`)} onClear={() => setSelected(new Set())} /> :
+        {selCount > 1 ? <MultiInspector channels={profile.channels.filter(c => selected.has(c.id))} onMakeRx={() => patchMany(selected, c => ({ ...c, txMHz: null }), `Made ${selCount} channels receive-only.`)} onClear={() => setSelected(new Set())} /> :
          focused ? <ChannelInspector key={focused.id} c={focused} issues={issuesById.get(focused.id) ?? []} zone={zoneOf.get(focused.id)} patch={ch => patch(focused.id, ch)}
            onSetTransmit={() => p.onSetTransmit(focused)} onOpenDigital={p.onOpenDigital} onDuplicate={() => duplicate(focused.id)} onDelete={() => setConfirmDelete([focused.id])} /> :
          <EmptyState icon={<Database size={20} />} title="No channel selected">Select a row to see and edit every field.</EmptyState>}
@@ -268,11 +281,15 @@ export function LibraryPage(p: LibraryProps) {
       <span><strong className="tabular">{profile.channels.length}</strong> channels · <span className="tabular">{rxOnly}</span> receive-only · <span className="tabular">{profile.zones.length}</span> zones</span>
       {visible.length !== profile.channels.length && <span className="faint">{visible.length} shown</span>}
       <span className="spacer" />
-      {errorCount > 0 ? <Badge tone="coral" dot>{errorCount} error{errorCount === 1 ? '' : 's'}: fix before saving</Badge> : issueCount > 0 ? <Badge tone="amber" dot>{issueCount} warning{issueCount === 1 ? '' : 's'}</Badge> : <Badge tone="green" dot>Schema validation passed</Badge>}
-      <span className="faint">Validation is not legal or hardware compatibility approval.</span>
+      {errorCount > 0 ? <Badge tone="coral" dot title={DISCLAIMER}>{errorCount} error{errorCount === 1 ? '' : 's'}: fix before saving</Badge> : issueCount > 0 ? <Badge tone="amber" dot title={DISCLAIMER}>{issueCount} warning{issueCount === 1 ? '' : 's'}</Badge> : <Badge tone="green" dot title={DISCLAIMER}>Schema validation passed</Badge>}
+      <span className="faint hide-narrow">Validation is not legal or hardware compatibility approval.</span>
     </div>
 
     {menu && <Menu label="Channel actions" at={menu} items={rowMenu(menu.id)} onClose={() => setMenu(null)} />}
+    {toolMenu?.kind === 'group' && <Menu label="Group rows" at={toolMenu} onClose={() => setToolMenu(null)}
+      items={(Object.keys(GROUP_LABEL) as Group[]).map(g => ({ label: GROUP_LABEL[g], icon: g === group ? <Check size={14} /> : <span style={{ width: 14 }} />, onSelect: () => setGroup(g) }))} />}
+    {toolMenu?.kind === 'export' && <Menu label="Export" at={toolMenu} onClose={() => setToolMenu(null)}
+      items={[{ label: 'Channel list as CSV', icon: <FileSpreadsheet size={14} />, onSelect: exportCsv }, { label: 'Whole profile as JSON', icon: <FileJson size={14} />, onSelect: p.onExport }]} />}
     {confirmDelete && <Dialog title={`Delete ${confirmDelete.length} channel${confirmDelete.length === 1 ? '' : 's'}?`} onClose={() => setConfirmDelete(null)}
       footer={<><Button onClick={() => setConfirmDelete(null)}>Cancel</Button><Button variant="danger" data-autofocus onClick={() => remove(confirmDelete)}>Delete</Button></>}>
       <p>This removes {confirmDelete.length === 1 ? `“${profile.channels.find(c => c.id === confirmDelete[0])?.name}”` : `${confirmDelete.length} channels`} from this profile. You can undo it with ⌘Z.</p>
@@ -313,11 +330,6 @@ function ChannelInspector({ c, issues, zone, patch, onSetTransmit, onOpenDigital
     {issues.length > 0 && <div className="inspector-body" style={{ paddingTop: 10 }}>{issues.map((i, n) => <Callout key={n} tone={i.level === 'error' ? 'coral' : 'amber'}>{i.detail}</Callout>)}</div>}
     <InspectorSection title="Channel">
       <Field label="Name" htmlFor="insp-name"><Input id="insp-name" value={c.name} onChange={e => patch({ name: e.target.value })} /></Field>
-      <div className="two-up">
-        <Field label="Memory slot"><Input value={c.slot ?? ''} readOnly disabled aria-label="Memory slot" placeholder="none" /></Field>
-        <Field label="Zone"><Input value={zone ?? ''} readOnly disabled aria-label="Zone" placeholder="none" /></Field>
-      </div>
-      <dl className="kv"><dt>Source</dt><dd>{c.source}</dd><dt>ID</dt><dd className="mono faint">{c.id}</dd></dl>
     </InspectorSection>
     <InspectorSection title="Frequencies">
       <Field label="Receive" htmlFor="insp-rx" error={rxBad ? 'Enter a frequency between 0.0001 and 6000 MHz' : undefined}>
@@ -330,7 +342,7 @@ function ChannelInspector({ c, issues, zone, patch, onSetTransmit, onOpenDigital
           ? <div className="row"><Badge tone="green">Receive only</Badge><span className="spacer" /><Button size="sm" onClick={onSetTransmit}>Set transmit frequency…</Button></div>
           : <div className="row" style={{ flexWrap: "wrap" }}><Freq mhz={c.txMHz} /><Badge tone="amber">review</Badge><span className="grow" /><Button size="sm" onClick={() => patch({ txMHz: null })}>Make receive-only</Button></div>}
       </Field>
-      <p className="faint small">Squawk never works out a transmit frequency for you. One you enter is flagged for review and reaches a radio only through a write plan you approve.</p>
+      <p className="faint small" style={{ lineHeight: 1.5 }}>Squawk never works out a transmit frequency for you. One you enter is flagged for review and reaches a radio only through a write plan you approve.</p>
     </InspectorSection>
     <InspectorSection title="Mode and signalling">
       <Field label="Mode"><Select value={c.mode} onChange={e => patch({ mode: e.target.value as Mode })} aria-label="Mode">{MODES.map(m => <option key={m}>{m}</option>)}</Select></Field>
@@ -340,6 +352,9 @@ function ChannelInspector({ c, issues, zone, patch, onSetTransmit, onOpenDigital
       </div>
       <Checkbox label="Skip when scanning" checked={!!c.scanSkip} onChange={e => patch({ scanSkip: e.target.checked || undefined })} />
     </InspectorSection>
+    <InspectorSection title="Details">
+      <dl className="kv"><dt>Memory slot</dt><dd className="mono">{c.slot ?? '—'}</dd><dt>Zone</dt><dd>{zone ?? '—'}</dd><dt>Source</dt><dd>{c.source}</dd><dt>Internal ID</dt><dd className="mono faint">{c.id}</dd></dl>
+    </InspectorSection>
     {digital && <InspectorSection title="Digital (DMR)">
       <dl className="kv"><dt>Colour code</dt><dd>{c.colorCode ?? '—'}</dd><dt>Time slot</dt><dd>{c.timeSlot ? `TS${c.timeSlot}` : '—'}</dd><dt>Contact</dt><dd>{c.contactId ?? '—'}</dd><dt>RX group</dt><dd>{c.groupListId ?? '—'}</dd><dt>Admit</dt><dd>{c.admit ?? '—'}</dd></dl>
       <Button size="sm" onClick={onOpenDigital}>Edit in Digital studio</Button>
@@ -347,13 +362,20 @@ function ChannelInspector({ c, issues, zone, patch, onSetTransmit, onOpenDigital
   </>;
 }
 
-function MultiInspector({ count, onMakeRx, onClear }: { count: number; onMakeRx: () => void; onClear: () => void }) {
+function MultiInspector({ channels, onMakeRx, onClear }: { channels: Channel[]; onMakeRx: () => void; onClear: () => void }) {
+  const tx = channels.filter(c => c.txMHz !== null).length;
+  const modes = [...new Set(channels.map(c => c.mode))];
+  const lo = Math.min(...channels.map(c => c.rxMHz)), hi = Math.max(...channels.map(c => c.rxMHz));
   return <>
-    <div className="inspector-head"><span className="grow">{count} channels selected</span></div>
-    <div className="inspector-body" style={{ paddingTop: 12 }}>
-      <p className="muted small">Use the bulk bar above the grid to set the mode, receive tone or scan skip for all of them at once.</p>
-      <Button onClick={onMakeRx}>Make all receive-only</Button>
-      <Button variant="ghost" onClick={onClear}>Clear selection</Button>
+    <div className="inspector-head"><span className="grow">{channels.length} channels selected</span><IconButton label="Clear selection (Esc)" icon={<X size={15} />} onClick={onClear} /></div>
+    <div className="inspector-body" style={{ paddingTop: 14 }}>
+      <dl className="kv">
+        <dt>Receive range</dt><dd><Freq mhz={lo} unit={false} hzDigits={0} /> – <Freq mhz={hi} hzDigits={0} /></dd>
+        <dt>Modes</dt><dd>{modes.join(', ')}</dd>
+        <dt>Transmit</dt><dd>{tx === 0 ? 'All receive-only' : `${tx} with a transmit frequency`}</dd>
+      </dl>
+      <p className="muted small">The bulk bar above the grid sets the mode, receive tone or scan skip for all of them at once.</p>
+      <Button onClick={onMakeRx} disabled={tx === 0}>Make all receive-only</Button>
     </div>
   </>;
 }
