@@ -17,6 +17,8 @@ import { AddChannelDialog, type RepeaterSearch } from './AddChannelDialog';
 import { ListBar, type ListBarProps } from './ListBar';
 import { isChannelDrag, readChannelDrag, startChannelDrag } from './ListPanel';
 import { removeChannels } from '../domain/listCopy';
+import { isAmateur, simplexTx, withReceive } from '../domain/bands';
+import { amateurTxDefault } from '../services/prefs';
 import type { FitReport } from '../domain/fit';
 
 const DISCLAIMER = 'Validation is not legal or hardware compatibility approval.';
@@ -106,7 +108,9 @@ export function LibraryPage(p: LibraryProps) {
   const fit: FitReport | null = p.list && typeof p.list.fit === 'object' ? p.list.fit : null;
   const wontFit = fit?.problems.size ?? 0;
   useEffect(() => { if (txFilter === 'fit' && !wontFit) setTxFilter('all'); }, [txFilter, wontFit]);
-  const issuesById = useMemo(() => new Map(profile.channels.map(c => [c.id, validateChannel(c)])), [profile.channels]);
+  // "Transmit needs review" is not an issue here: transmit channels are the default for amateur
+  // frequencies (ADR-008) and every one is listed for review in the write preview.
+  const issuesById = useMemo(() => new Map(profile.channels.map(c => [c.id, validateChannel(c).filter(i => i.code !== 'channel.tx-review')])), [profile.channels]);
   const zoneOf = useMemo(() => {
     const m = new Map<string, string>();
     for (const z of profile.zones) for (const id of [...z.channelIds, ...(z.channelIdsB ?? [])]) if (!m.has(id)) m.set(id, z.name);
@@ -150,8 +154,9 @@ export function LibraryPage(p: LibraryProps) {
   }));
   const patchMany = (ids: Set<string>, f: (c: Channel) => Channel, message: string) => commit(profile.channels.map(c => ids.has(c.id) ? f(c) : c), message);
   const addChannel = () => {
-    const c: Channel = { id: mkId(), name: 'New RX', rxMHz: 146.52, txMHz: null, mode: 'FM', source: 'manual' };
-    commit([...profile.channels, c], 'Added a receive-only channel at 146.520 MHz. Edit it in the inspector.');
+    const tx = simplexTx(146.52, amateurTxDefault());
+    const c: Channel = { id: mkId(), name: tx ? 'New channel' : 'New RX', rxMHz: 146.52, txMHz: tx, mode: 'FM', source: 'manual' };
+    commit([...profile.channels, c], tx ? 'Added a channel at 146.520 MHz, transmitting and receiving there (simplex). Edit it in the inspector.' : 'Added a receive-only channel at 146.520 MHz. Edit it in the inspector.');
     setFocus(c.id); setSelected(new Set([c.id])); setInspector(true);
     setTimeout(() => document.getElementById('insp-name')?.focus(), 50);
   };
@@ -249,7 +254,7 @@ export function LibraryPage(p: LibraryProps) {
       <span className="spacer" />
       {!p.embedded && <IconButton label="Export the channel list" icon={<Download size={16} />} onClick={e => openToolMenu(e, 'export')} aria-haspopup="menu" />}
       {!p.embedded && <IconButton label="Save a snapshot (a frozen revision you can return to)" icon={<Save size={16} />} onClick={p.onSnapshot} />}
-      <Button size="sm" icon={<Plus size={14} />} onClick={startAdd} title={p.repeaterSearch ? 'Find a repeater in your lists, or add a blank receive-only channel' : 'Adds a receive-only channel; set a transmit frequency yourself if you need one'}><span className="hide-narrow">Add channel</span></Button>
+      <Button size="sm" icon={<Plus size={14} />} onClick={startAdd} title={p.repeaterSearch ? 'Find a repeater in your lists, or add a blank channel' : 'Adds a channel at 146.520 MHz to edit in the inspector'}><span className="hide-narrow">Add channel</span></Button>
       {p.radioBound && !p.embedded && <Button size="sm" variant="primary" icon={<ShieldCheck size={14} />} onClick={p.onPreviewWrite} title="Review every change before anything is written to the radio">Preview write…</Button>}
       {!p.beside && <IconButton label={inspector ? 'Hide inspector (⌘I)' : 'Show inspector (⌘I)'} icon={inspector ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />} pressed={inspector} onClick={() => setInspector(i => !i)} />}
     </div>
@@ -257,6 +262,8 @@ export function LibraryPage(p: LibraryProps) {
     {selCount > 0 && <div className="bulk-bar" role="toolbar" aria-label="Bulk edit">
       <strong>{selCount} selected</strong>
       <Button size="sm" variant="ghost" onClick={() => patchMany(selected, c => ({ ...c, txMHz: null }), `Made ${selCount} channel${selCount === 1 ? '' : 's'} receive-only.`)}>Make receive-only</Button>
+      {(() => { const ham = profile.channels.filter(c => selected.has(c.id) && isAmateur(c.rxMHz) && c.txMHz === null).length; return ham > 0 && <Button size="sm" variant="ghost" title="Transmit on the receive frequency (simplex). Amateur frequencies only; you are responsible for your licence privileges."
+        onClick={() => patchMany(selected, c => isAmateur(c.rxMHz) && c.txMHz === null ? { ...c, txMHz: c.rxMHz } : c, `${ham} amateur channel${ham === 1 ? '' : 's'} now transmit on the receive frequency (simplex).`)}>Transmit on receive</Button>; })()}
       <Select size="sm" value="" aria-label="Set mode for selected" style={{ width: 120 }} onChange={e => { const m = e.target.value as Mode; if (m) patchMany(selected, c => ({ ...c, mode: m }), `Set mode ${m} on ${selCount} channels.`); }}><option value="">Set mode…</option>{MODES.map(m => <option key={m}>{m}</option>)}</Select>
       <Select size="sm" value="" aria-label="Set receive tone for selected" style={{ width: 140 }} onChange={e => { const v = e.target.value; if (!v) return; patchMany(selected, c => { const n = { ...c }; if (v === 'none') delete n.rxSquelch; else n.rxSquelch = { type: 'ctcss', hz: Number(v) }; return n; }, `Updated the receive tone on ${selCount} channels.`); }}>
         <option value="">Set RX tone…</option><option value="none">No tone</option>{CTCSS_TONES.map(t => <option key={t} value={String(t)}>{t.toFixed(1)} Hz</option>)}</Select>
@@ -275,7 +282,7 @@ export function LibraryPage(p: LibraryProps) {
         onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false); }}
         onDrop={e => { setDropping(false); const d = readChannelDrag(e); if (d && d.from !== profile.id && p.onDropChannels) { e.preventDefault(); p.onDropChannels(d.channels); } }}>
         {profile.channels.length === 0 ? <EmptyState icon={<Database size={20} />} title="No channels yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={startAdd}>{p.repeaterSearch ? 'Add a channel' : 'Add receive-only channel'}</Button>}>
-          Read or import a radio on My radios, ask the assistant, or add a receive-only channel here.</EmptyState> :
+          Read or import a radio on My radios, ask the assistant, or add a channel here.</EmptyState> :
         visible.length === 0 ? <EmptyState icon={<Filter size={20} />} title="No channels match" actions={<Button onClick={() => { setQ(''); setTxFilter('all'); setModeFilter(''); }}>Clear filters</Button>}>Nothing matches the current filters.</EmptyState> :
         <table className="table grid">
           <thead><tr>
@@ -294,7 +301,7 @@ export function LibraryPage(p: LibraryProps) {
                   <td className="col-check"><input type="checkbox" aria-label={`Select ${c.name}`} checked={selected.has(c.id)} onChange={() => toggle(c.id)} /></td>
                   <td className="num faint mono">{c.slot ?? '—'}</td>
                   <td><input className="cell-input" value={c.name} aria-label={`Channel ${c.id} name`} onChange={e => patch(c.id, { name: e.target.value })} /></td>
-                  <td><FreqCell mhz={c.rxMHz} label={`${c.name} receive MHz`} onCommit={v => patch(c.id, { rxMHz: v })} /></td>
+                  <td><FreqCell mhz={c.rxMHz} label={`${c.name} receive MHz`} onCommit={v => patch(c.id, withReceive(c, v))} /></td>
                   <td>{c.txMHz === null ? <Badge tone="green">RX only</Badge> : <span className="tx-cell"><Freq mhz={c.txMHz} unit={false} hzDigits={2} /><Badge tone="amber" title="Transmit settings are reviewed before any write">{offsetText(c)}</Badge></span>}</td>
                   <td><select className="select cell-select" value={c.mode} aria-label={`${c.name} mode`} onChange={e => patch(c.id, { mode: e.target.value as Mode })}>{MODES.map(m => <option key={m}>{m}</option>)}</select></td>
                   <td className="col-txtone"><ToneSelect value={c.txSquelch} label={`${c.name} transmit tone`} onChange={s => patch(c.id, { txSquelch: s })} /></td>
@@ -389,7 +396,7 @@ function ChannelInspector({ c, issues, zone, patch, onSetTransmit, onOpenDigital
     <InspectorSection title="Frequencies">
       <Field label="Receive" htmlFor="insp-rx" error={rxBad ? 'Enter a frequency between 0.0001 and 6000 MHz' : undefined}>
         <div className="input-group"><Input id="insp-rx" className="mono" value={rx} inputMode="decimal" aria-invalid={rxBad}
-          onChange={e => setRx(e.target.value)} onBlur={() => { if (!rxBad && Number(rx) !== c.rxMHz) patch({ rxMHz: Math.round(Number(rx) * 1e6) / 1e6 }); }}
+          onChange={e => setRx(e.target.value)} onBlur={() => { if (!rxBad && Number(rx) !== c.rxMHz) patch(withReceive(c, Math.round(Number(rx) * 1e6) / 1e6)); }}
           onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /><span className="input-suffix">MHz</span></div>
       </Field>
       <Field label="Transmit">
@@ -397,7 +404,7 @@ function ChannelInspector({ c, issues, zone, patch, onSetTransmit, onOpenDigital
           ? <div className="row"><Badge tone="green">Receive only</Badge><span className="spacer" /><Button size="sm" onClick={onSetTransmit}>Set transmit frequency…</Button></div>
           : <div className="row" style={{ flexWrap: "wrap" }}><Freq mhz={c.txMHz} /><Badge tone="amber">review</Badge><span className="grow" /><Button size="sm" onClick={() => patch({ txMHz: null })}>Make receive-only</Button></div>}
       </Field>
-      <p className="faint small" style={{ lineHeight: 1.5 }}>Squawk never works out a transmit frequency for you. One you enter is flagged for review and reaches a radio only through a write plan you approve.</p>
+      <p className="faint small" style={{ lineHeight: 1.5 }}>New channels on amateur frequencies transmit too: on the same frequency (simplex), or on a repeater's listed input. Non-amateur channels stay receive-only. You're responsible for your licence privileges; every transmit channel is listed in the write preview, and reaches a radio only through a write plan you approve.</p>
     </InspectorSection>
     <InspectorSection title="Mode and signalling">
       <Field label="Mode"><Select value={c.mode} onChange={e => patch({ mode: e.target.value as Mode })} aria-label="Mode">{MODES.map(m => <option key={m}>{m}</option>)}</Select></Field>

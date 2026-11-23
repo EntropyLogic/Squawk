@@ -36,6 +36,8 @@ import { ListPanel } from './library/ListPanel';
 import { AddChannelDialog } from './library/AddChannelDialog';
 import { copyIntoList, removeChannels, sameChannel } from './domain/listCopy';
 import { parseProfile } from './domain/profileCodec';
+import { simplexTx } from './domain/bands';
+import { amateurTxDefault, setAmateurTxDefault } from './services/prefs';
 import { OverviewPage } from './pages/OverviewPage';
 // Loaded on demand: it carries the 574-model CHIRP catalogue, which the rest of the app never needs.
 const CompatibilityPage = lazy(() => import('./pages/CompatibilityPage').then(m => ({ default: m.CompatibilityPage })));
@@ -176,16 +178,20 @@ export default function App() {
     } catch (error) { notify(`Could not open that profile: ${describeError(error)}`, 'error'); }
   }
   const hasChannel = (c: Channel) => profile.channels.some(x => Math.round(x.rxMHz * 1e6) === Math.round(c.rxMHz * 1e6) && x.mode === c.mode);
-  /** "Listen" on a repeater from the user's lists: a receive-only channel, as a normal local edit. */
+  /** "Add" on a repeater from the user's lists (transmitting on its listed input if amateur), as a normal local edit. */
   function addListenChannel(c: Channel, from: RepeaterHit) {
     if (hasChannel(c)) { notify(`A ${c.mode} channel at ${c.rxMHz.toFixed(4)} MHz already exists.`); return; }
     editProfile({ ...profile, channels: [...profile.channels, c], revision: profile.revision + 1, updatedAt: new Date().toISOString() },
-      `Added receive-only channel “${c.name}” from ${from.sourceName} (row ${from.row}). Repeater lists can be out of date; transmit settings were not added.`);
+      c.txMHz !== null ? `Added “${c.name}” from ${from.sourceName} (row ${from.row}): receive ${c.rxMHz.toFixed(4)}, transmit ${c.txMHz.toFixed(4)} MHz from the list. Lists can be out of date; check it before you transmit.`
+        : `Added receive-only channel “${c.name}” from ${from.sourceName} (row ${from.row}). Repeater lists can be out of date.`);
   }
-  function addSdrChannel(c: Channel) {
+  function addSdrChannel(heard: Channel) {
+    // The Signal lab only receives; the channel it saves transmits too on an amateur frequency (ADR-008).
+    const tx = simplexTx(heard.rxMHz, amateurTxDefault());
+    const c: Channel = { ...heard, txMHz: tx };
     if (hasChannel(c)) { notify(`A ${c.mode} channel at ${c.rxMHz.toFixed(4)} MHz already exists.`); return; }
     editProfile({ ...profile, channels: [...profile.channels, c], revision: profile.revision + 1, updatedAt: new Date().toISOString() },
-      `Added receive-only channel “${c.name}” (${c.mode}) from the Signal lab. No transmit frequency was set.`);
+      tx !== null ? `Added “${c.name}” (${c.mode}) from the Signal lab, transmitting and receiving on ${c.rxMHz.toFixed(4)} MHz (simplex). If it's a repeater's output, set its input in the inspector.` : `Added receive-only channel “${c.name}” (${c.mode}) from the Signal lab.`);
   }
   /** The core saved an approved assistant change: reload it so local edits continue from that revision. */
   async function adoptStored(p: RadioProfile) {
@@ -248,6 +254,8 @@ export default function App() {
   const directoryReady = useCallback(() => setSourcesRevision(r => r + 1), []);
   const directoryDownloading = useFirstRunDirectory(sourcesClient, sourceCount, notify, directoryReady);
   const [autoDirectory, setAutoDirectory] = useState(() => readAutoDirectory() !== 'off');
+  const [amateurTx, setAmateurTx] = useState(amateurTxDefault);
+  const changeAmateurTx = useCallback((on: boolean) => { setAmateurTx(on); setAmateurTxDefault(on); }, []);
   const changeAutoDirectory = useCallback((on: boolean) => { setAutoDirectory(on); writeAutoDirectory(on ? 'on' : 'off'); }, []);
   const changeHomeArea = useCallback((v: string) => {
     setHomeArea(v);
@@ -272,7 +280,7 @@ export default function App() {
       case 'Library': return one ? [`Explain the settings of “${one.name}”`, `Tune the Signal lab to “${one.name}”`, 'Organise my channels into zones by band']
         : ['Find repeaters near me', 'Add the NOAA weather channels', 'Organise my channels into zones by band', 'What’s the difference between CTCSS and DCS?'];
       case 'Digital': return ['Explain colour codes and time slots', 'Create a zone called Local Repeaters', 'What is an RX group list for?'];
-      case 'Signal Lab': return sdrContext?.listenHz ? ['Save this frequency as a receive-only channel', 'What’s the difference between WFM and NFM?', 'Tune to 162.550 MHz in NFM']
+      case 'Signal Lab': return sdrContext?.listenHz ? ['Save this frequency as a channel', 'What’s the difference between WFM and NFM?', 'Tune to 162.550 MHz in NFM']
         : ['Tune to 162.550 MHz in NFM', 'What’s the difference between WFM and NFM?'];
       case 'Radios': return ['Which of my radios can Squawk write to?', 'What does a write plan check before writing?', 'What is a codeplug backup?'];
       default: return ['Find repeaters near me', 'Build me a channel list for a road trip', 'Add a receive-only channel at 146.520 MHz called National Calling', 'Which of my radios can Squawk write to?'];
@@ -303,7 +311,7 @@ export default function App() {
     if (!radioClient) return;
     await radioClient.saveProfile(p, null);
     setNewList(false); setPage('Library'); setBeside(p); refreshLists();
-    notify(`Created “${p.name}”${p.channels.length ? ` with ${p.channels.length} receive-only channels` : ''}, beside “${profile.name}”. Drag or copy channels across, or choose Make main to work in it.`, 'success');
+    notify(`Created “${p.name}”${p.channels.length ? ` with ${p.channels.length} channels` : ''}, beside “${profile.name}”. Drag or copy channels across, or choose Make main to work in it.`, 'success');
   }
 
   // ---- a second list beside the main one ---------------------------------------------------
@@ -335,7 +343,7 @@ export default function App() {
       catch (e) { notify(`“${cur.name}” was not changed: ${describeError(e)}`, 'error'); void openBeside(cur.id); }
     }).catch(() => undefined);
   }
-  const copiedText = (n: number, already: number, to: string) => `Copied ${n} channel${n === 1 ? '' : 's'} to “${to}”${already ? `; ${already} ${already === 1 ? 'was' : 'were'} already there` : ''}. No transmit settings were added.`;
+  const copiedText = (n: number, already: number, to: string) => `Copied ${n} channel${n === 1 ? '' : 's'} to “${to}”${already ? `; ${already} ${already === 1 ? 'was' : 'were'} already there` : ''}.`;
   function copyToBeside(chs: Channel[]) {
     updateBeside(cur => {
       const r = copyIntoList(cur, chs, newChannelId);
@@ -459,7 +467,7 @@ export default function App() {
       ? <AssistantRoute sources={sourcesClient} onAddChannel={addListenChannel} notify={notify} onTune={onTune} onSourcesChanged={setSourceCount} sourcesRevision={sourcesRevision} />
       : <AssistantDemo profile={profile} plan={plan} onSubmit={submitAssistant} onAccept={acceptPlan} onReject={() => setPlan(null)} />)}
     {page === 'Compatibility' && <Suspense fallback={<div className="work-pad"><Progress label="Loading the compatibility catalogue" indeterminate /></div>}><CompatibilityPage /></Suspense>}
-    {page === 'Settings' && <SettingsPage theme={theme} onTheme={setTheme} homeArea={homeArea} onHomeArea={changeHomeArea} autoDirectory={autoDirectory} onAutoDirectory={changeAutoDirectory} native={native} storage={storageInfo} backupCount={backupCount} nativeMessage={nativeStatus?.message} onSnapshot={createBackup} onReset={reset}
+    {page === 'Settings' && <SettingsPage theme={theme} onTheme={setTheme} homeArea={homeArea} onHomeArea={changeHomeArea} autoDirectory={autoDirectory} onAutoDirectory={changeAutoDirectory} amateurTx={amateurTx} onAmateurTx={changeAmateurTx} native={native} storage={storageInfo} backupCount={backupCount} nativeMessage={nativeStatus?.message} onSnapshot={createBackup} onReset={reset}
       workers={[
         { name: 'CHIRP', purpose: 'Analog radios: read, back up, plan writes (pinned upstream driver)', state: !native ? 'Desktop app only' : chirpState ? (chirpState.ready ? 'Ready' : 'Not set up') : 'Not checked yet', tone: chirpState?.ready ? 'green' : native ? 'amber' : 'neutral' },
         { name: 'QDMR / dmrconf', purpose: 'DMR codeplugs: import, read, edit, preview', state: !native ? 'Desktop app only' : dmrState ? (dmrState.ready ? 'Ready' : 'Not set up') : 'Not checked yet', tone: dmrState?.ready ? 'green' : native ? 'amber' : 'neutral' },
@@ -471,7 +479,7 @@ export default function App() {
     {besideAdding && beside && sourcesClient && <AddChannelDialog search={{ client: sourcesClient, homeArea, downloading: directoryDownloading, onDirectoryReady: directoryReady }}
       existing={beside.channels} notify={notify} onClose={() => setBesideAdding(false)}
       onAdd={(cs, message) => updateBeside(cur => ({ next: { ...cur, channels: [...cur.channels, ...cs.filter(c => !cur.channels.some(x => sameChannel(x, c)))] }, message: message.replace('Added', `Added to “${cur.name}”:`) }))}
-      onBlank={() => { setBesideAdding(false); updateBeside(cur => ({ next: { ...cur, channels: [...cur.channels, { id: newChannelId(), name: 'New RX', rxMHz: 146.52, txMHz: null, mode: 'FM', source: 'manual' }] }, message: `Added a blank receive-only channel to “${cur.name}”. Make it the main list to edit it.` })); }} />}
+      onBlank={() => { setBesideAdding(false); updateBeside(cur => ({ next: { ...cur, channels: [...cur.channels, { id: newChannelId(), name: 'New channel', rxMHz: 146.52, txMHz: simplexTx(146.52, amateurTxDefault()), mode: 'FM', source: 'manual' }] }, message: `Added a channel at 146.520 MHz to “${cur.name}”. Make it the main list to edit it.` })); }} />}
     {choosingModel && models && <ListModelDialog models={models} value={listModel} onSave={setListRadio} onClose={() => setChoosingModel(false)} />}
     {sendChannels && radioClient && <SendToRadioDialog channels={sendChannels} radio={radioClient} currentProfileId={profile.id} notify={notify}
       onClose={() => setSendChannels(null)}

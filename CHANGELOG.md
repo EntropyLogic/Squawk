@@ -2,6 +2,21 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: amateur channels transmit too (branch `ui-redesign`, ADR-008)
+
+- **Transmit by default.** New channels on amateur frequencies (10 m to 23 cm, US band edges) transmit as well as receive:
+  - calling frequencies, blank channels and Signal lab saves transmit simplex;
+  - repeaters from your lists transmit on the input and access tone the list gives (a record with no input stays receive-only).
+
+  Weather, marine, aviation and other non-amateur channels stay receive-only.
+- **Settings › Channels › Transmit on amateur channels** turns the default off. You are responsible for transmitting only where your licence allows.
+- **Existing channels:** they are not changed. Select amateur ones and choose **Transmit on receive** in the bulk bar to make them simplex.
+- **Simplex stays simplex.** Changing a simplex channel's receive frequency moves the transmit frequency with it, or makes the channel receive-only if the new frequency is not amateur.
+- **Transmit dialog:** it has **Same as receive (simplex)**.
+- **Repeater lists:** the panel's **Listen** button is now **Add**.
+- **Warnings:** the Channel library no longer counts "transmit needs review" as an issue. Every transmitting memory is still listed in the write preview.
+- **Unchanged:** the assistant still proposes receive-only channels, and writing still needs the preview, typed approval and the allowlist.
+
 ## Unreleased: channel lists without a radio (branch `ui-redesign`)
 
 - **Lists.** The Channel library now shows one channel list at a time, such as "Home" or "Road trip". A bar above it switches lists, renames the open one, and has **New list** and **Send list to a radio…**. Squawk reopens the list you used last.

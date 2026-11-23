@@ -14,6 +14,7 @@ import { BANDS, type Lookup, type LookupHit, type SourcesClient, type WeatherPic
 import { DirectoryOffer } from '../assistant/RepeaterDirectory';
 import { Badge, Button, Callout, Dialog, Freq, Input, SearchInput, Select } from '../ui/kit';
 import { KM_PER_MI, MILES, UNIT, distance } from '../ui/units';
+import { amateurTxDefault } from '../services/prefs';
 
 /** Search distances, in the unit shown. */
 const RADII = MILES ? [10, 25, 50] : [15, 40, 80];
@@ -60,10 +61,13 @@ export function AddChannelDialog({ search, existing, onAdd, onBlank, onClose, no
   const key = (h: LookupHit) => `${h.sourceId}-${h.row}`;
   const inLibrary = (h: LookupHit) => existing.some(c => Math.round(c.rxMHz * 1e6) === h.outputHz && c.mode === listenMode(h.mode));
   function add(h: LookupHit) {
-    const made = channelFromRepeater(h, mkId());
+    const made = channelFromRepeater(h, mkId(), amateurTxDefault());
     if (!made) return;
     const c = made.channel;
-    onAdd([c], `Added receive-only channel “${c.name}” (${c.rxMHz.toFixed(4)} MHz ${c.mode}) from ${h.sourceName}. Transmit settings were not added${made.notes.length ? `; ${made.notes.join('; ')}` : ''}.`);
+    const notes = made.notes.length ? ` Note: ${made.notes.join('; ')}.` : '';
+    onAdd([c], c.txMHz !== null
+      ? `Added “${c.name}” from ${h.sourceName}: receive ${c.rxMHz.toFixed(4)}, transmit ${c.txMHz.toFixed(4)} MHz${c.txSquelch?.type === 'ctcss' ? `, tone ${c.txSquelch.hz} Hz` : c.txSquelch?.type === 'dcs' ? `, DCS ${c.txSquelch.code}` : ''}. Lists can be out of date; check it before you transmit.${notes}`
+      : `Added receive-only channel “${c.name}” (${c.rxMHz.toFixed(4)} MHz ${c.mode}) from ${h.sourceName}.${notes}`);
     setAdded(s => new Set(s).add(key(h)));
   }
 
@@ -95,7 +99,7 @@ export function AddChannelDialog({ search, existing, onAdd, onBlank, onClose, no
   const noLists = result?.sources === 0;
   const searched = [...new Set(result?.results.map(h => h.sourceName) ?? [])];
   return <Dialog width={680} title="Add a channel" onClose={onClose}
-    footer={<><Button variant="ghost" icon={<Plus size={14} />} onClick={onBlank} title="A receive-only channel at 146.520 MHz to edit in the inspector">Blank channel</Button>
+    footer={<><Button variant="ghost" icon={<Plus size={14} />} onClick={onBlank} title="A channel at 146.520 MHz to edit in the inspector">Blank channel</Button>
       <span className="spacer" /><Button variant="primary" onClick={onClose}>Done</Button></>}>
     <div className="lookup-controls">
       <SearchInput size="sm" aria-label="Find a repeater by callsign, town or frequency" placeholder="Callsign, town or frequency (e.g. 146.94)" maxLength={40}
@@ -161,7 +165,7 @@ export function AddChannelDialog({ search, existing, onAdd, onBlank, onClose, no
             </div>
             <Freq mhz={h.outputHz / 1e6} size="md" hzDigits={0} />
             <Button size="sm" variant={done ? 'ghost' : 'secondary'} disabled={!mode || done || have} icon={done ? <Check size={13} /> : <Plus size={13} />}
-              title={!mode ? `Squawk adds ${h.mode} channels in the Digital studio` : have ? 'A channel on this frequency and mode is already in the library' : 'Adds a receive-only channel on the repeater output'}
+              title={!mode ? `Squawk adds ${h.mode} channels in the Digital studio` : have ? 'A channel on this frequency and mode is already in the library' : 'Adds a channel on the repeater output; amateur repeaters also transmit on their listed input'}
               onClick={() => add(h)}>{done ? 'Added' : have ? 'In library' : !mode ? h.mode.trim() : 'Add'}</Button>
           </li>;
         })}</ul>}
@@ -169,7 +173,7 @@ export function AddChannelDialog({ search, existing, onAdd, onBlank, onClose, no
       {!result && !problem && loading && <p className="small muted">Searching your repeater lists…</p>}
     </div>
 
-    {!noLists && <p className="faint small">Adds receive-only channels on each repeater's output. Lists can be out of date, and transmit settings (input, offset, access tone) are never added for you.{searched.length > 0 && <> Searched: {searched.join(', ')}.</>}</p>}
+    {!noLists && <p className="faint small">Amateur repeaters are added with the input frequency and access tone from the list, so they transmit too (turn this off in Settings › Channels); weather channels are receive-only. Lists can be out of date: check a repeater before you transmit, and transmit only where your licence allows.{searched.length > 0 && <> Searched: {searched.join(', ')}.</>}</p>}
   </Dialog>;
 }
 

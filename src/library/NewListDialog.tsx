@@ -1,8 +1,8 @@
 /**
  * New channel list: a name, optionally the radio it is for, and "essentials for my area"
  * (the area's NOAA weather channel, calling frequencies, the nearest repeaters from the
- * user's own lists). Everything is previewed before the list is made, and every channel is
- * receive-only. No radio is needed; the list goes onto a radio later with Send to radio.
+ * user's own lists). Everything is previewed before the list is made. Amateur channels transmit
+ * too by default (ADR-008); weather is receive-only. No radio is needed; the list goes onto a radio later with Send to radio.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { CloudSun, ListPlus, MapPin, Radio as RadioIcon } from 'lucide-react';
@@ -17,6 +17,7 @@ import { ModelPicker, modelName } from '../radio/ModelPicker';
 import { DirectoryOffer } from '../assistant/RepeaterDirectory';
 import { Badge, Button, Callout, Checkbox, Dialog, Field, Input, Progress } from '../ui/kit';
 import { distance } from '../ui/units';
+import { amateurTxDefault } from '../services/prefs';
 
 const mkId = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 /** A band's calling frequency, to test whether a radio covers the band at all. */
@@ -88,7 +89,7 @@ export function NewListDialog({ radio, sources, models, homeArea, onHomeArea, ex
     if (!essentials) return null;
     const repeaters: Partial<Record<CallingBand, EssentialRepeater[]>> = {};
     if (located) for (const b of bands) repeaters[b] = found?.byBand[b]?.results ?? [];
-    return buildEssentials({ bands, include, perBand, features, newId: () => mkId('sq'), weather: located ? found?.any?.weather ?? [] : [], repeaters });
+    return buildEssentials({ bands, include, perBand, features, transmit: amateurTxDefault(), newId: () => mkId('sq'), weather: located ? found?.any?.weather ?? [] : [], repeaters });
   }, [essentials, found, located, bands, include, perBand, features]);
 
   const trimmed = name.trim();
@@ -167,12 +168,12 @@ export function NewListDialog({ radio, sources, models, homeArea, onHomeArea, ex
                     <span className="mono">{it.channel.name}</span>
                     {it.kind === 'weather' && <Badge tone="weather"><CloudSun size={11} aria-hidden="true" />Weather</Badge>}
                     {it.best && <Badge tone="green">Best here</Badge>}
-                    <span className="faint small">{[it.channel.rxMHz.toFixed(3) + ' MHz', it.where, it.distanceKm != null ? distance(it.distanceKm) : null].filter(Boolean).join(' · ')}</span>
+                    <span className="faint small">{[it.channel.rxMHz.toFixed(3) + ' MHz', it.channel.txMHz === null ? 'receive only' : it.channel.txMHz === it.channel.rxMHz ? 'simplex' : `transmit ${it.channel.txMHz.toFixed(3)}`, it.where, it.distanceKm != null ? distance(it.distanceKm) : null].filter(Boolean).join(' · ')}</span>
                   </li>; })}</ul>
                 </section>))}
             {plan && plan.leftOut.length > 0 && <p className="small muted">Left out because the radio can’t hold them: {plan.leftOut.map(l => `${l.name} (${l.reason})`).join('; ')}.</p>}
           </div>
-          <p className="faint small">Every channel is receive-only; set transmit yourself after checking your licence. Weather comes from NOAA’s transmitter list and repeaters from your own lists, which can be out of date.</p>
+          <p className="faint small">Amateur channels transmit too: calling frequencies on the same frequency, repeaters on the input from your list (Settings › Channels turns this off). Transmit only where your licence allows. Weather is receive-only and comes from NOAA’s transmitter list and repeaters from your own lists, which can be out of date.</p>
         </>}
       </div>
     </div>

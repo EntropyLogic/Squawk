@@ -38,7 +38,7 @@ describe('send to radio', () => {
 
   it('never adds a transmit frequency, keeps one the user set, and drops links into the other profile', () => {
     const rows = planSend([ch('rx', 162.4, { mode: 'NFM' }), ch('rpt', 147.0, { txMHz: 147.6, rxSquelch: { type: 'ctcss', hz: 100 }, contactId: 'c1', groupListId: 'g1' })], radio([]), bf);
-    expect(rows[1].notes.join(' ')).toMatch(/transmit frequency you set/);
+    expect(rows[1].notes.join(' ')).toMatch(/transmits too; the write preview lists it/);
     const next = applySend(radio([]), rows, (() => { let n = 0; return () => `new-${n++}`; })());
     expect(next.revision).toBe(5);
     expect(next.channels.map(c => [c.id, c.slot, c.txMHz])).toEqual([['new-0', 0, null], ['new-1', 1, 147.6]]);

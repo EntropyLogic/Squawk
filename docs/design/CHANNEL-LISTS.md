@@ -1,5 +1,7 @@
 # Channel lists
 
+> **Since ADR-008 (2026-11-23):** where this note says channels are receive-only, that now applies only to non-amateur channels, assistant proposals, and amateur channels when **Settings › Channels › Transmit on amateur channels** is off. Otherwise, amateur channels made here also transmit: calling frequencies simplex, and repeaters on the input and access tone their list gives.
+
 You can build channels before you have, or connect, a radio. The Channel library shows one **list** at a time. A list is a named profile not tied to a radio, such as "Home" or "Road trip", and it can optionally be made for a radio model. Radios keep their own profiles (read from the radio, on My radios). Channels move between the two only when you ask:
 - **Send to radio** copies channels from a list into a radio's profile;
 - **Open in library** shows a radio's channels in the library.

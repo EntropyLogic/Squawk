@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { FileUp, Globe, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import type { Channel } from '../domain/types';
 import { channelFromRepeater, listenMode } from '../domain/repeaterChannel';
+import { amateurTxDefault } from '../services/prefs';
 import { describeError } from '../domain/adapterErrors';
 import { bytesToBase64 } from '../services/radio';
 import { BANDS, mhzText, originText, type RepeaterHit, type SourceMeta, type SourcesClient } from '../services/sources';
@@ -72,7 +73,7 @@ export function SourcesPanel({ client, notify, onAddChannel, onSourcesChanged, r
   }
 
   function add(h: RepeaterHit) {
-    const made = channelFromRepeater(h, `rpt-${h.sourceId}-${h.row}-${Date.now().toString(36)}`);
+    const made = channelFromRepeater(h, `rpt-${h.sourceId}-${h.row}-${Date.now().toString(36)}`, amateurTxDefault());
     if (made) onAddChannel(made.channel, h);
   }
 
@@ -111,9 +112,9 @@ export function SourcesPanel({ client, notify, onAddChannel, onSourcesChanged, r
         <div className="grow" style={{ minWidth: 0 }}><strong>{h.name}</strong>{h.callsign && h.callsign !== h.name ? <span className="mono small"> {h.callsign}</span> : null}
           <div className="small muted">{h.location ?? ''} · listen {mhzText(h.outputHz)} · {h.mode}{h.accessToneHz ? ` · access tone ${h.accessToneHz} Hz` : ''}</div>
           <div className="faint small">From {h.sourceName}, row {h.row}, updated {date(h.importedAt)}</div></div>
-        <Button size="sm" disabled={!listenMode(h.mode)} title={listenMode(h.mode) ? 'Adds a receive-only channel on the repeater output' : 'Add DMR and other digital channels in the Digital studio'} icon={<Plus size={13} />} onClick={() => add(h)}>Listen</Button>
+        <Button size="sm" disabled={!listenMode(h.mode)} title={listenMode(h.mode) ? 'Adds a channel on the repeater output; amateur repeaters also transmit on their listed input' : 'Add DMR and other digital channels in the Digital studio'} icon={<Plus size={13} />} onClick={() => add(h)}>Add</Button>
       </div>)}</div>)}
-      <Callout>“Listen” adds a receive-only channel. Transmit settings (input, offset, access tone) are never added for you; set them in the channel library after checking your licence.</Callout>
+      <Callout>“Add” puts the repeater in your channel list. Amateur repeaters also get the listed input frequency and access tone, so they transmit too (Settings › Channels turns this off). Lists can be out of date: check a repeater before you transmit, and transmit only where your licence allows.</Callout>
     </>}
     {confirmRefresh && <Dialog title={`Download “${confirmRefresh.name}”?`} onClose={() => setConfirmRefresh(null)}
       footer={<><Button onClick={() => setConfirmRefresh(null)}>Cancel</Button><Button variant="primary" icon={<RefreshCw size={14} />} onClick={() => refresh(confirmRefresh)}>Download now</Button></>}>

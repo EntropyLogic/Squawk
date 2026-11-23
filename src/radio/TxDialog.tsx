@@ -4,9 +4,9 @@ import { isHzPrecise } from '../domain/validation';
 import { Button, Callout, Checkbox, Dialog, Field, Freq, Input } from '../ui/kit';
 
 /**
- * Advanced review for entering a transmit frequency. Squawk never infers TX from
- * RX; a person must enter it, confirm authorization, and type the frequency
- * again. Validation still flags every TX channel for review before any write.
+ * Entering a transmit frequency by hand (for example a repeater's input). "Same as receive"
+ * fills in simplex. The person confirms it and that they may use it; every transmit channel
+ * is still listed in the write preview before anything reaches a radio.
  */
 export function TxDialog({ channel, onApply, onCancel }: { channel: Channel; onApply: (txMHz: number) => void; onCancel: () => void }) {
   const [value, setValue] = useState(channel.txMHz === null ? '' : String(channel.txMHz));
@@ -17,8 +17,9 @@ export function TxDialog({ channel, onApply, onCancel }: { channel: Channel; onA
   const ok = valid && authorized && again.trim() === value.trim();
   return <Dialog title={`Transmit frequency for “${channel.name}”`} onClose={onCancel}
     footer={<><Button onClick={onCancel}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => onApply(f)}>Set transmit frequency</Button></>}>
-    <Callout tone="amber">Squawk never derives a transmit frequency from the receive frequency. Only enter one you are licensed and authorized to use with this radio in your region. Squawk does not check regulations.</Callout>
-    <p>Receive: <Freq mhz={channel.rxMHz} /></p>
+    <Callout tone="amber">Only enter a frequency you are licensed and authorized to transmit on with this radio in your region. Squawk does not check regulations.</Callout>
+    <div className="row"><span>Receive: <Freq mhz={channel.rxMHz} /></span><span className="spacer" />
+      <Button size="sm" onClick={() => { const v = String(channel.rxMHz); setValue(v); setAgain(v); }}>Same as receive (simplex)</Button></div>
     <Field label="Transmit frequency (MHz)" htmlFor="tx-freq" error={value && !valid ? 'Enter a frequency between 0 and 6000 MHz with at most 1 Hz precision.' : undefined}>
       <Input id="tx-freq" className="mono" inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} autoComplete="off" aria-invalid={!!value && !valid} />
     </Field>

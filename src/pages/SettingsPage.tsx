@@ -7,17 +7,22 @@ import { shortcut } from '../shell/Shell';
 
 export const WRITE_POLICY_TEXT = 'Radio writes are limited to models that pass a supervised test (Baofeng BF-F8HP so far); AI hardware actions are not implemented; the Signal lab only receives.';
 
-export function SettingsPage({ theme, onTheme, homeArea, onHomeArea, autoDirectory, onAutoDirectory, native, storage, backupCount, nativeMessage, onSnapshot, onReset, workers }: {
-  theme: ThemeChoice; onTheme: (t: ThemeChoice) => void; homeArea: string; onHomeArea: (v: string) => void; autoDirectory: boolean; onAutoDirectory: (on: boolean) => void; native: boolean; storage: StorageInfo | null; backupCount: number; nativeMessage?: string;
+export function SettingsPage({ theme, onTheme, homeArea, onHomeArea, autoDirectory, onAutoDirectory, amateurTx, onAmateurTx, native, storage, backupCount, nativeMessage, onSnapshot, onReset, workers }: {
+  theme: ThemeChoice; onTheme: (t: ThemeChoice) => void; homeArea: string; onHomeArea: (v: string) => void; autoDirectory: boolean; onAutoDirectory: (on: boolean) => void; amateurTx: boolean; onAmateurTx: (on: boolean) => void; native: boolean; storage: StorageInfo | null; backupCount: number; nativeMessage?: string;
   onSnapshot: () => void; onReset: () => void; workers: { name: string; purpose: string; state: string; tone: 'green' | 'amber' | 'neutral' | 'coral' }[];
 }) {
-  const sections = ['Appearance', 'Assistant', 'Write policy', 'Storage', 'Integrations', 'Shortcuts', 'About'];
+  const sections = ['Appearance', 'Channels', 'Assistant', 'Write policy', 'Storage', 'Integrations', 'Shortcuts', 'About'];
   return <div className="settings">
     <nav className="settings-nav" aria-label="Settings sections">{sections.map(s => <a key={s} href={`#set-${s}`}>{s}</a>)}</nav>
     <div className="stack" style={{ gap: 16 }}>
       <Pane title="Appearance" id="set-Appearance">
         <div className="setting"><div className="label"><b>Theme</b><span>Follow the system, or always light or dark.</span></div>
           <Segmented label="Theme" value={theme} onChange={onTheme} options={[{ id: 'system', label: 'System' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} /></div>
+      </Pane>
+
+      <Pane title="Channels" id="set-Channels">
+        <div className="setting"><div className="label"><b>Amateur channels transmit too</b><span>New channels on amateur frequencies (10 m, 6 m, 2 m, 1.25 m, 70 cm, 33 cm, 23 cm; US band edges) transmit as well as receive: on the same frequency (simplex), or on a repeater's input and access tone from your repeater lists. Weather, marine, aviation and other non-amateur channels stay receive-only. You are responsible for transmitting only where your licence allows. Channels you already have are not changed.</span></div>
+          <Checkbox label="Transmit on amateur channels" checked={amateurTx} onChange={e => onAmateurTx(e.target.checked)} /></div>
       </Pane>
 
       <Pane title="Assistant" id="set-Assistant">

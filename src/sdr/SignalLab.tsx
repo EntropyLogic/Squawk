@@ -336,7 +336,7 @@ export function SignalLab({ client, onAddChannel, notify, onBadge, onContext, tu
         <Button size="sm" onClick={toggleRecord} disabled={!active || status.mode === 'off'} icon={status.recording?.state === 'recording' ? <Square size={13} /> : <Mic size={13} />}>
           {status.recording?.state === 'recording' ? `Stop recording (${status.recording.seconds.toFixed(0)} s)` : 'Record audio'}
         </Button>
-        <Button size="sm" onClick={saveChannel} disabled={listenHz === null || mode === 'off'} icon={<Plus size={13} />}>Save as receive-only channel</Button>
+        <Button size="sm" onClick={saveChannel} disabled={listenHz === null || mode === 'off'} icon={<Plus size={13} />}>Save as channel</Button>
         {status.recording && <p className="small muted" data-private>{status.recording.path} · {status.recording.seconds.toFixed(1)} s · {status.recording.state}</p>}
       </InspectorSection>
 

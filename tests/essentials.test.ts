@@ -51,3 +51,15 @@ describe('essentials for my area', () => {
     expect(buildEssentials(base({ repeaters: {}, weather: [] })).items.map(i => i.kind)).toEqual(['calling', 'calling']);
   });
 });
+
+describe('essentials with the amateur transmit default', () => {
+  it('calling channels are simplex, repeaters use their listed input, weather stays receive-only', () => {
+    const withInput = base({ repeaters: { '2m': [{ ...base().repeaters['2m']![0], inputHz: 146_340_000, accessToneHz: 100 }] , '70cm': [] }, transmit: true });
+    const plan = buildEssentials(withInput);
+    const by = (n: string) => plan.items.find(i => i.channel.name === n)!.channel;
+    expect(by('WX2 162.400').txMHz).toBeNull();
+    expect(by('2m Call 146.520').txMHz).toBe(146.52);
+    expect(by('T9AAA')).toMatchObject({ txMHz: 146.34, txSquelch: { type: 'ctcss', hz: 100 } });
+    expect(validateProfile(asProfile(plan)).filter(i => i.level === 'error')).toEqual([]);
+  });
+});

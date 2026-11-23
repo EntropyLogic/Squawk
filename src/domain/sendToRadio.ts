@@ -3,8 +3,7 @@
  * preview. Pure planning only; nothing here touches a radio. Each copy gets the lowest free
  * memory slot inside the radio's range. A channel is skipped, with a reason, when the radio
  * cannot hold it: a mode it lacks, a frequency outside its bands, no free memory, or a channel
- * that is already there. Transmit frequencies are copied only if the user set one; Squawk
- * never adds one.
+ * that is already there. A channel's transmit frequency is copied as it is; nothing is added.
  */
 import type { Channel, RadioProfile } from './types';
 import { fitNotes, fitProblem, type SendFeatures } from './fit';
@@ -33,7 +32,7 @@ export function planSend(channels: Channel[], target: RadioProfile, features: Se
     planned.push(ch);
     const notes: string[] = [];
     if (features) notes.push(...fitNotes(ch, features));
-    if (ch.txMHz !== null) notes.push('has a transmit frequency you set; the write preview flags it for review');
+    if (ch.txMHz !== null) notes.push('transmits too; the write preview lists it for review');
     return { source: ch, slot, notes };
   });
 }

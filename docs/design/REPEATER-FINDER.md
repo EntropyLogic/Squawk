@@ -1,5 +1,7 @@
 # Repeater finder and trip lists
 
+> **Since ADR-008 (2026-11-23):** where this note says channels are receive-only, that now applies only to non-amateur channels, assistant proposals, and amateur channels when **Settings › Channels › Transmit on amateur channels** is off. Otherwise, amateur channels made here also transmit: calling frequencies simplex, and repeaters on the input and access tone their list gives.
+
 The assistant can find repeaters near a town ("repeaters near me") or along a trip, and can propose a channel list for the trip. It works offline from the user's own repeater lists. It never invents a repeater, a callsign or a frequency.
 
 ## Data

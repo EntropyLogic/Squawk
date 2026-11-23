@@ -85,7 +85,9 @@ async function open(native) {
           const all = [
             ['T9SPA', 'Springfield, IL', 146940000, 100.0, 'FM', 0.9], ['T9DMR', 'Springfield, IL', 442500000, null, 'DMR', 1.1], ['T9SPB', 'Springfield, IL', 444100000, 103.5, 'FM', 2.4],
             ['T9CHA', 'Chatham, IL', 147090000, null, 'FM', 14.6], ['T9RCH', 'Rochester, IL', 145290000, 88.5, 'FM', 12.1], ['T9PET', 'Petersburg, IL', 146820000, 100.0, 'FM', 31.8], ['T9TAY', 'Taylorville, IL', 147375000, 79.7, 'FM', 38.2],
-          ].map(([c, loc, hz, tone, mode, km], i) => ({ ...src, row: i + 1, name: c, callsign: c, location: loc, outputHz: hz, outputToneHz: tone, mode, distanceKm: km }));
+          ].map(([c, loc, hz, tone, mode, km], i) => ({ ...src, row: i + 1, name: c, callsign: c, location: loc, outputHz: hz, outputToneHz: tone, mode, distanceKm: km,
+            // Synthetic inputs with the usual offsets (2 m ±600 kHz, 70 cm +5 MHz) and the tone as the access tone.
+            inputHz: hz > 400e6 ? hz + 5e6 : hz >= 147e6 ? hz + 6e5 : hz - 6e5, accessToneHz: tone }));
           const q = (a.query || '').trim().toLowerCase();
           const fq = /^\d{2,4}(\.\d{0,6})?$/.test(q) ? q : null;
           const hit = h => !q || (fq ? (h.outputHz / 1e6).toFixed(6).startsWith(fq) : `${h.callsign} ${h.location}`.toLowerCase().includes(q));
@@ -273,6 +275,14 @@ const scenes = {
     await p.getByRole('button', { name: 'Use this radio' }).click(); await p.waitForTimeout(900); await p.locator('.fit-flag').click(); await p.waitForTimeout(400);
     await p.locator('.library-grid tbody tr').first().click(); await p.waitForTimeout(300);
     console.log('native-list-wontfit', JSON.stringify(await p.evaluate(() => ({ bar: document.querySelector('.list-bar')?.textContent, rows: [...document.querySelectorAll('.library-grid tbody tr')].map(r => r.textContent.slice(0, 40)), flag: document.querySelector('.fit-x')?.getAttribute('aria-label') })))); },
+  // Amateur channels transmit too (ADR-008).
+  'native-tx-add-repeater': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library');
+    await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700);
+    await p.getByRole('list', { name: 'Repeaters' }).getByRole('button', { name: 'Add', exact: true }).first().click(); await p.waitForTimeout(300); await p.getByRole('button', { name: 'Done' }).click(); await p.waitForTimeout(500); },
+  'native-tx-bulk-simplex': async p => { await nav(p, 'Channel library'); await p.getByRole('checkbox', { name: 'Select National Call (RX)' }).click(); await p.getByRole('checkbox', { name: 'Select UHF Calling (RX)' }).click(); await p.getByRole('checkbox', { name: 'Select Weather RX' }).click(); await p.waitForTimeout(200);
+    await p.getByRole('button', { name: 'Transmit on receive' }).click(); await p.waitForTimeout(500);
+    console.log('native-tx-bulk-simplex', JSON.stringify(await p.evaluate(() => [...document.querySelectorAll('.library-grid tbody tr')].map(r => `${r.querySelector('input.cell-input')?.value} | ${r.children[4]?.textContent}`)))); },
+  'native-settings-channels': async p => { await p.keyboard.press('Meta+Comma'); await p.waitForTimeout(500); await p.getByText('Amateur channels transmit too').scrollIntoViewIfNeeded(); await p.waitForTimeout(200); },
   // Side by side: a new list opens beside the main one; channels copy across.
   'native-list-beside': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'New list', exact: true }).click(); await p.waitForTimeout(400);
     await p.locator('#new-list-name').fill('Home'); await p.getByLabel('Your area (town, state)').fill('Springfield, IL'); await p.locator('#new-list-model').click(); await p.waitForTimeout(300);
