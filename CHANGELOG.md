@@ -2,6 +2,17 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: radio team plans (branch `messages`)
+
+- **Team plan** (Channel library) builds one channel list for every radio on an amateur team, for example an emergency response team. Channel N is memory N on every radio, so "go to channel 3" means the same on all of them.
+  - **What it includes:** your tactical simplex channels (starting from the 2 m simplex segment of the ARRL band plan; use your ARES group's assignments if you have them), the calling frequencies, the nearest repeaters from your lists with their listed input and tone, and NOAA weather (listen only).
+  - **It's previewed by number** before it is made.
+- **Share with team…** works for any list:
+  - a **printable channel card** (every channel by number, with frequency, transmit offset, tone and use; two copies per page);
+  - a **CHIRP file for each radio model** the team uses. The file is fitted to that model (memory N, names shortened to what it shows, channels it can't hold left out with the reason), so team members can program radios Squawk can't write yet.
+- Transmit follows ADR-008: amateur simplex and repeater inputs transmit, and weather never does. Every member transmits under their own licence.
+- Evidence: `docs/evidence/radio-team/`.
+
 ## Unreleased: Meshtastic node settings and teams (branch `messages`, ADR-010)
 
 Tested on a LilyGO T-Echo (firmware 2.5.18), where Join the public mesh was run and verified. Everything else was tested against the simulator.

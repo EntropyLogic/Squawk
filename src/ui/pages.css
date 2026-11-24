@@ -380,3 +380,14 @@ pre.restore { white-space: pre-wrap; font: 12px/1.55 var(--font-mono); backgroun
 /* A message the assistant drafted: shown in full before the user opens it. */
 .suggest-draft { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
 .suggest-draft p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Radio team plans */
+.team-tac { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.team-tac-item { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border: 1px solid var(--border); border-radius: var(--r-lg); }
+.team-tac-item .input { width: 96px; font-variant-numeric: tabular-nums; }
+.team-tac-item .input[aria-invalid] { border-color: var(--coral); }
+.team-preview { max-height: 300px; overflow: auto; border: 1px solid var(--border); border-radius: var(--r-lg); }
+.team-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm, 13px); }
+.team-table th { position: sticky; top: 0; background: var(--surface-2); text-align: left; font-weight: 600; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.team-table td { padding: 5px 10px; border-bottom: 1px solid var(--divider); vertical-align: top; }
+.share-block { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-lg); }

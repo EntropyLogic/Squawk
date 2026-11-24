@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
-import { ArrowLeftRight, Check, ChevronDown, Columns2, ListPlus, Pencil, Radio as RadioIcon, Send, X } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronDown, Columns2, ListPlus, Pencil, Radio as RadioIcon, Send, Share2, UsersRound, X } from 'lucide-react';
 import type { ProfileSummary } from '../services/radio';
 import type { FitReport } from '../domain/fit';
 import { Badge, Button, IconButton, Input, Menu, type MenuItem } from '../ui/kit';
@@ -23,6 +23,10 @@ export interface ListBarProps {
   onSwitch: (id: string) => void;
   /** New list (the main list's bar only). */
   onNew?: () => void;
+  /** New radio team plan (the main list's bar only). */
+  onNewTeam?: () => void;
+  /** Share this list with a team: channel card and CHIRP files. */
+  onShare?: () => void;
   onRename: (name: string) => void;
   /** Choose the radio model (lists only). */
   onChooseModel?: () => void;
@@ -47,6 +51,7 @@ export function ListBar(p: ListBarProps) {
   const items: MenuItem[] = [
     ...p.lists.map(l => ({ label: `${l.name} · ${l.channelCount ?? 0} channel${l.channelCount === 1 ? '' : 's'}`, icon: l.id === p.currentId ? <Check size={14} /> : <span style={{ width: 14 }} />, onSelect: () => { if (l.id !== p.currentId) p.onSwitch(l.id); } })),
     ...(p.onNew ? ['separator' as const, { label: 'New list…', icon: <ListPlus size={14} />, onSelect: p.onNew }] : []),
+    ...(p.onNewTeam ? [{ label: 'New radio team plan…', icon: <UsersRound size={14} />, onSelect: p.onNewTeam }] : []),
   ];
   const fit = typeof p.fit === 'object' && p.fit ? p.fit : null;
   const wontFit = fit?.problems.size ?? 0;
@@ -71,6 +76,8 @@ export function ListBar(p: ListBarProps) {
     <span className="spacer" />
     {p.onSideBySide && <Button size="sm" variant="ghost" icon={<Columns2 size={14} />} onClick={p.onSideBySide} title="Show another list beside this one, to copy channels between them">Side by side</Button>}
     {p.onNew && <Button size="sm" variant="ghost" icon={<ListPlus size={14} />} onClick={p.onNew}>New list</Button>}
+    {p.onNewTeam && <Button size="sm" variant="ghost" icon={<UsersRound size={14} />} onClick={p.onNewTeam} title="One channel list, with fixed channel numbers, for every radio on a team">Team plan</Button>}
+    {p.onShare && <Button size="sm" variant="ghost" icon={<Share2 size={14} />} onClick={p.onShare} title="A printable channel card, and a CHIRP file for each radio model on the team">Share with team…</Button>}
     {p.onSendList && !p.radioBound && <Button size="sm" variant="ghost" icon={<Send size={14} />} onClick={p.onSendList} title="Copy this list's channels into one of your radios, ready for the write preview">Send to a radio…</Button>}
     {p.onMakeMain && <Button size="sm" variant="ghost" icon={<ArrowLeftRight size={14} />} onClick={p.onMakeMain} title="Swap the two lists">Make main</Button>}
     {p.onClose && <IconButton label="Close the list beside" icon={<X size={16} />} onClick={p.onClose} />}

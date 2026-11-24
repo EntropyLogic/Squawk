@@ -32,6 +32,8 @@ import { useTheme } from './ui/theme';
 import { LibraryPage } from './library/LibraryPage';
 import { SendToRadioDialog } from './library/SendToRadio';
 import { ListModelDialog, NewListDialog, useModelFeatures } from './library/NewListDialog';
+import { TeamPlanDialog } from './library/TeamPlanDialog';
+import { TeamShareDialog } from './library/TeamShareDialog';
 import { modelName } from './radio/ModelPicker';
 import { fitReport } from './domain/fit';
 import { useSideList } from './library/useSideList';
@@ -94,6 +96,8 @@ export default function App() {
   /** Channel lists (desktop app): every stored profile, the New list dialog, the radio-model dialog. */
   const [lists, setLists] = useState<ProfileSummary[]>([]);
   const [newList, setNewList] = useState(false);
+  const [newTeam, setNewTeam] = useState(false);
+  const [sharing, setSharing] = useState<{ name: string; channels: Channel[] } | null>(null);
   const [choosingModel, setChoosingModel] = useState(false);
   const [models, setModels] = useState<ModelInfo[] | null>(null);
 
@@ -311,7 +315,7 @@ export default function App() {
   const refreshLists = useCallback(() => { radioClient?.profiles().then(setLists, () => undefined); }, [radioClient]);
   useEffect(() => { if (page === 'Library') refreshLists(); }, [page, refreshLists, profile.id]);
   // The radio model list (CHIRP), for choosing the radio a list is for: loaded once, when needed.
-  useEffect(() => { if (native && radioClient && models === null && (page === 'Library' || newList)) radioClient.models().then(setModels, () => setModels([])); }, [native, radioClient, models, page, newList]);
+  useEffect(() => { if (native && radioClient && models === null && (page === 'Library' || newList || sharing)) radioClient.models().then(setModels, () => setModels([])); }, [native, radioClient, models, page, newList, sharing]);
   const listModel = profile.targetRadioModel && models?.some(m => m.id === profile.targetRadioModel) ? profile.targetRadioModel : '';
   const { features: listFeatures, loading: listFeaturesLoading } = useModelFeatures(radioBound ? null : radioClient, listModel);
   const listFit = useMemo(() => listFeatures ? fitReport(profile.channels, listFeatures) : null, [listFeatures, profile.channels]);
@@ -392,6 +396,8 @@ export default function App() {
     lists: lists.filter(l => !l.id.startsWith('radio-') || l.id === profile.id),
     fit: radioBound ? null : listFit ?? (listModel && listFeaturesLoading ? 'loading' as const : modelLabel ? 'unknown' as const : null),
     onSwitch: (id: string) => void openProfile(id, 'Library'), onNew: () => setNewList(true), onRename: renameList,
+    onNewTeam: () => setNewTeam(true),
+    onShare: profile.channels.length ? () => setSharing({ name: profile.name, channels: profile.channels }) : undefined,
     onChooseModel: !radioBound && models?.length ? () => { setModelFor('main'); setChoosingModel(true); } : undefined,
     onSendList: radioClient && profile.channels.length ? () => { void repo?.flush?.(); setSendChannels(profile.channels); } : undefined,
     onSideBySide: beside ? undefined : openSideBySide,
@@ -500,6 +506,9 @@ export default function App() {
       ]} />}
     {newList && <NewListDialog radio={radioClient} sources={sourcesClient} models={models} homeArea={homeArea} onHomeArea={changeHomeArea} existingNames={lists.map(l => l.name)}
       onCreate={createList} onClose={() => setNewList(false)} notify={notify} directoryDownloading={directoryDownloading} onDirectoryReady={directoryReady} />}
+    {newTeam && <TeamPlanDialog sources={sourcesClient} homeArea={homeArea} onHomeArea={changeHomeArea} existingNames={lists.map(l => l.name)}
+      onCreate={async p => { await createList(p); setNewTeam(false); }} onClose={() => setNewTeam(false)} notify={notify} directoryDownloading={directoryDownloading} onDirectoryReady={directoryReady} />}
+    {sharing && <TeamShareDialog name={sharing.name} channels={sharing.channels} radio={radioClient} models={models} notify={notify} onClose={() => setSharing(null)} />}
     {choosingModel && models && <ListModelDialog models={models} value={modelFor === 'beside' ? besideModel : listModel} onClose={() => setChoosingModel(false)}
       onSave={m => { if (modelFor === 'beside' && beside) side.edit({ ...beside, targetRadioModel: m || null, revision: beside.revision + 1, updatedAt: new Date().toISOString() }, m ? `“${beside.name}” is now for the ${labelFor(m)}.` : `“${beside.name}” is no longer for a particular radio.`); else setListRadio(m); }} />}
     {sendChannels && radioClient && <SendToRadioDialog channels={sendChannels} radio={radioClient} currentProfileId={profile.id} notify={notify}

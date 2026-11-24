@@ -494,6 +494,11 @@ const scenes = {
   'native-team-qr': async p => { await nav(p, 'Messages'); await p.waitForTimeout(500); await p.getByRole('button', { name: /^Team setup/ }).click(); await p.waitForTimeout(400);
     await p.locator('#team-name').fill('ERT'); await p.getByRole('button', { name: 'Create team' }).click(); await p.waitForTimeout(500);
     await p.getByRole('button', { name: /QR code for phones/ }).click(); await p.waitForTimeout(600); },
+  'native-radio-team-plan': async p => { await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Team plan', exact: true }).click(); await p.waitForTimeout(400);
+    await p.locator('#team-plan-name').fill('ERT channels'); await p.locator('#team-plan-area').fill('Springfield, IL'); await p.waitForTimeout(1400);
+    await p.locator('.team-preview').scrollIntoViewIfNeeded(); await p.waitForTimeout(200); },
+  'native-radio-team-share': async p => { await nav(p, 'Channel library'); await p.waitForTimeout(300); await p.getByRole('button', { name: /Share with team/ }).click(); await p.waitForTimeout(400);
+    await p.locator('#share-model').click(); await p.waitForTimeout(300); await p.getByRole('combobox', { name: /^Search \d+ models/ }).fill('UV-5R'); await p.waitForTimeout(200); await p.keyboard.press('Enter'); await p.waitForTimeout(1400); },
   'native-messages-offline': async p => { await p.addInitScript(() => { window.__meshOffline = true; }); await p.reload(); await p.waitForTimeout(700); await nav(p, 'Messages'); await p.waitForTimeout(700); },
   // Library: Add channel opens the repeater search (starts near Your area).
   'native-add-channel-near': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700); },
