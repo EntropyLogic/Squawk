@@ -128,3 +128,6 @@
 .node-backups { gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-lg); }
 .change-list { display: flex; flex-direction: column; gap: 6px; }
 .plan-notes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: var(--text-2); }
+.node-h { margin: 4px 0 0; font: 600 var(--fs-sm, 13px)/1.3 var(--font-display); }
+.node-slot { min-width: 72px; }
+.node-dup { color: var(--warn); }

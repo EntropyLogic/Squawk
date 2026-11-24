@@ -36,7 +36,7 @@ export interface PortInfo { port: string; description: string | null; likely: bo
 export interface InviteLink { url: string; name: string; privacy: Privacy }
 export interface InvitePreview { token: string; channels: { name: string; privacy: Privacy }[]; lora: LoraView | null; differences: string[]; freeSlots: number[] }
 /** Node settings (ADR-010): a closed set of changes; keys are never part of a request. */
-export type ConfigRequest = { recipe: 'public_longfast'; keepOldPrimary: boolean };
+export type ConfigRequest = { recipe: 'public_longfast'; keepOldPrimary: boolean } | { recipe: 'remove_channel'; index: number };
 export interface ChannelSide { role: 'PRIMARY' | 'SECONDARY' | 'DISABLED'; name: string; privacy: Privacy | null }
 export interface Freq { slot: number | null; mhz: number }
 /** The exact change, for the user to review. `digest` binds the approval to this plan. */
@@ -146,10 +146,24 @@ export const PRESET_SHORT: Record<string, string> = {
   SHORT_SLOW: 'ShortSlow', SHORT_FAST: 'ShortFast', LONG_MODERATE: 'LongMod', SHORT_TURBO: 'ShortTurbo',
 };
 
-/** A group's display name: an unnamed main channel is called by its preset, like the Meshtastic apps do. */
+/** A group's display name: an unnamed channel is called by its preset ("LongFast"), like the Meshtastic apps do. */
 export function groupTitle(c: Pick<Conversation, 'kind' | 'channelName' | 'channelIndex' | 'title'>, lora: LoraView | null | undefined): string {
-  if (c.kind === 'group' && c.channelName === '' && c.channelIndex === 0) return (lora?.modemPreset && PRESET_SHORT[lora.modemPreset]) || c.title;
+  if (c.kind === 'group' && c.channelName === '') return (lora?.modemPreset && PRESET_SHORT[lora.modemPreset]) || c.title;
   return c.title;
+}
+
+/** A channel's name as the Meshtastic apps show it (unnamed = the preset's name). */
+export const channelTitle = (name: string, lora: LoraView | null | undefined) => name || (lora?.modemPreset && PRESET_SHORT[lora.modemPreset]) || 'Unnamed channel';
+
+/** Extra channels that look like the same public channel as an earlier slot (same shown name, both on a well-known key). */
+export function duplicateOf(channels: MeshChannel[], lora: LoraView | null | undefined): Map<number, number> {
+  const out = new Map<number, number>();
+  const live = channels.filter(c => c.role !== 'DISABLED').sort((a, b) => a.index - b.index);
+  live.forEach((c, i) => {
+    const first = live.slice(0, i).find(e => e.privacy === 'public' && c.privacy === 'public' && channelTitle(e.name, lora) === channelTitle(c.name, lora));
+    if (first) out.set(c.index, first.index);
+  });
+  return out;
 }
 
 /** On the public mesh: the default public main channel on the LongFast preset (frequency follows). */

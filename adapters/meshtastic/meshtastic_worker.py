@@ -845,36 +845,86 @@ class Worker:
         return {"channel": self.channel_view(after)}
 
     # ---- node settings (ADR-010) -------------------------------------------------------------
+    DISABLED_SLOT = {"role": "DISABLED", "name": "", "key": "none", "uplink": False, "downlink": False, "positionPrecision": 0}
+
+    @staticmethod
+    def _kept(c, role="SECONDARY"):
+        """A desired slot that keeps channel `c` (its name, key and options), wherever it lands."""
+        return {"role": role, "name": c["name"], "key": "copy", "from": c["index"], "uplink": bool(c.get("uplink")),
+                "downlink": bool(c.get("downlink")), "positionPrecision": int(c.get("positionPrecision") or 0)}
+
+    def _diff(self, chans, desired):
+        """The eight slots as wanted -> ops for the slots that actually change."""
+        desired = (desired + [dict(self.DISABLED_SLOT) for _ in range(8)])[:8]
+        by = {c["index"]: c for c in chans}
+        ops = []
+        for i, d in enumerate(desired):
+            cur = by.get(i)
+            want = self._psk_for(d, by)
+            same = cur is not None and cur["role"] == d["role"] and (d["role"] == "DISABLED" or (
+                cur["name"] == d["name"] and bytes(cur["psk"]) == want and bool(cur.get("uplink")) == d["uplink"]
+                and bool(cur.get("downlink")) == d["downlink"] and int(cur.get("positionPrecision") or 0) == d["positionPrecision"]))
+            if not same:
+                ops.append(dict(d, index=i))
+        return ops
+
+    @staticmethod
+    def _moves(ops, chans):
+        by = {c["index"]: c for c in chans}
+        return [(f"“{clean(by[o['from']]['name'], 40)}”" if by[o["from"]]["name"] else "The unnamed channel") + f" moves from slot {o['from']} to slot {o['index']} with the same key."
+                for o in ops if o["key"] == "copy" and o["from"] != o["index"]]
+
     def _expand(self, s, req):
-        """A change request -> (ops, lora changes, notes, blockers). Keys in ops are symbolic."""
-        if not isinstance(req, dict) or req.get("recipe") != "public_longfast":
+        """A change request -> (ops, lora changes, notes, blockers). Keys in ops are symbolic.
+        Channels stay in consecutive slots, as the Meshtastic apps expect."""
+        if not isinstance(req, dict) or req.get("recipe") not in ("public_longfast", "remove_channel"):
             raise WorkerError("BAD_REQUEST", "unknown change")
+        chans, lora = s.raw_channels(), s.lora
+        ops, notes, blockers, lora_changes = [], [], [], {}
+        prim = next((c for c in chans if c["index"] == 0), None)
+        extras = sorted((c for c in chans if c["index"] >= 1 and c["role"] != "DISABLED"), key=lambda c: c["index"])
+        if req["recipe"] == "remove_channel":
+            idx = req.get("index")
+            if not isinstance(idx, int) or not 1 <= idx <= 7:
+                raise WorkerError("BAD_REQUEST", "only extra channels (slots 1 to 7) can be removed")
+            gone = next((c for c in extras if c["index"] == idx), None)
+            if gone is None:
+                raise WorkerError("NO_CHANNEL", "that slot is already empty")
+            desired = [self._kept(prim, "PRIMARY")] + [self._kept(c) for c in extras if c["index"] != idx]
+            ops = self._diff(chans, desired)
+            what = f"“{clean(gone['name'], 40)}”" if gone["name"] else "The unnamed channel"
+            notes.append(f"{what} is removed from the node. Its key stays in the backup.")
+            notes += self._moves(ops, chans)
+            return ops, lora_changes, notes, blockers
         keep = req.get("keepOldPrimary", True)
         if not isinstance(keep, bool):
             raise WorkerError("BAD_REQUEST", "keepOldPrimary is true or false")
-        chans, lora = s.raw_channels(), s.lora
-        ops, notes, blockers = [], [], []
         if lora.get("region") in (None, "UNSET"):
             blockers.append("This node has no region set. Set it in the Meshtastic app first; Squawk does not choose a region for you.")
-        prim = next((c for c in chans if c["index"] == 0), None)
-        on_default = prim is not None and prim["role"] == "PRIMARY" and prim["name"] == "" and bytes(prim["psk"]) == DEFAULT_PSK
-        if not on_default:
-            if keep and prim is not None and prim["role"] != "DISABLED":
-                free = [c["index"] for c in chans if c["role"] == "DISABLED" and c["index"] >= 1]
-                if not free:
-                    blockers.append("All seven extra slots are in use, so the current main channel can't be kept. Untick “Keep” or remove a group first.")
-                else:
-                    ops.append({"index": free[0], "role": "SECONDARY", "name": prim["name"], "key": "copy", "from": 0, "uplink": bool(prim.get("uplink")),
-                                "downlink": bool(prim.get("downlink")), "positionPrecision": int(prim.get("positionPrecision") or 0)})
-                    notes.append(f"“{clean(prim['name'], 40) or 'The current main channel'}” moves to slot {free[0]} with the same key, so you can still read and post in it.")
-            elif prim is not None and prim["role"] != "DISABLED":
+        public = PRESET_DISPLAY["LONG_FAST"]
+        def is_public(c):   # the same channel as the public default under LongFast: same name (unnamed = preset) and key
+            return c["role"] != "DISABLED" and bytes(c["psk"]) == DEFAULT_PSK and (c["name"] or public) == public
+        desired = [{"role": "PRIMARY", "name": "", "key": "default", "uplink": False, "downlink": False, "positionPrecision": 0}]
+        for c in extras:
+            if is_public(c):
+                notes.append(f"Slot {c['index']} is already the public LongFast channel, so it is removed rather than kept twice.")
+            else:
+                desired.append(self._kept(c))
+        if prim is not None and prim["role"] != "DISABLED" and not is_public(prim):
+            if keep:
+                desired.append(self._kept(prim))
+            else:
                 notes.append("The current main channel is removed from the node. Its key stays in the backup.")
-            ops.append({"index": 0, "role": "PRIMARY", "name": "", "key": "default", "uplink": False, "downlink": False, "positionPrecision": 0})
+        if len(desired) > 8:
+            blockers.append("All seven extra slots are in use, so the current main channel can't be kept. Untick “Keep” or remove a group first.")
+            desired = desired[:8]
+        ops = self._diff(chans, desired)
+        notes = self._moves(ops, chans) + notes
         want = {"usePreset": True, "modemPreset": "LONG_FAST", "channelNum": 0, "overrideFrequency": 0}
         lora_changes = {k: v for k, v in want.items() if lora.get(k) != v}
-        if ops or lora_changes:
+        if any(o["index"] == 0 for o in ops) or lora_changes:
             notes.append("Anyone with Meshtastic nearby can read the public channel.")
-            if ops:
+            if any(o["index"] == 0 for o in ops):
                 notes.append("Your location is not shared on the public channel. You can change that in the Meshtastic app.")
             notes.append("People on your old frequency who don't make the same change will stop hearing this node.")
         if lora.get("txEnabled") is False:
@@ -964,7 +1014,8 @@ class Worker:
         backup = self._write_backup(s, backup_dir)
         by = {c["index"]: dict(c) for c in s.raw_channels()}
         writes = [(o, self._psk_for(o, by)) for o in ops]        # resolve every key before anything changes
-        writes.sort(key=lambda w: (w[0]["role"] == "PRIMARY", w[0]["index"]))   # copies first: a moving key is never in one place only
+        # Kept channels first, then the main channel, then emptied slots: a moving key is never in one place only.
+        writes.sort(key=lambda w: ({"SECONDARY": 0, "PRIMARY": 1, "DISABLED": 2}[w[0]["role"]], w[0]["index"]))
         try:
             s.begin()
             for o, psk in writes:

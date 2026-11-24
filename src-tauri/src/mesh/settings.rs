@@ -25,6 +25,9 @@ pub enum ConfigRequest {
     /// free slot with its key, unless the user chose to drop it.
     #[serde(rename_all = "camelCase")]
     PublicLongfast { keep_old_primary: bool },
+    /// Remove an extra channel (slots 1–7); later channels move up a slot with their keys.
+    #[serde(rename_all = "camelCase")]
+    RemoveChannel { index: i64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -217,6 +220,8 @@ mod unit {
     fn requests_are_closed_recipes() {
         let ok: ConfigRequest = serde_json::from_value(json!({ "recipe": "public_longfast", "keepOldPrimary": true })).unwrap();
         assert!(matches!(ok, ConfigRequest::PublicLongfast { keep_old_primary: true }));
+        let rm: ConfigRequest = serde_json::from_value(json!({ "recipe": "remove_channel", "index": 1 })).unwrap();
+        assert!(matches!(rm, ConfigRequest::RemoveChannel { index: 1 }));
         for bad in [json!({ "recipe": "factory_reset" }), json!({ "recipe": "public_longfast", "keepOldPrimary": true, "psk": "AQ==" }), json!({ "recipe": "public_longfast" })] {
             assert!(serde_json::from_value::<ConfigRequest>(bad.clone()).is_err(), "{bad}");
         }

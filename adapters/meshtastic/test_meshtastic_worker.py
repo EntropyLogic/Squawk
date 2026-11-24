@@ -345,5 +345,54 @@ class RestartTests(unittest.TestCase):
         self.assertEqual(len(s.opened), 1)
 
 
+class ChannelRecipeTests(unittest.TestCase):
+    """Recipes against an in-process simulated node shaped like the first real one (T-Echo, 2026-11-23)."""
+
+    def worker(self, channels):
+        w = mw.Worker()
+        w.session = mw.SimSession()
+        w.session.speed = 0.0
+        for i, (role, name, psk) in enumerate(channels):
+            w.session.channels[i] = {"index": i, "role": role, "name": name, "psk": psk, "uplink": False, "downlink": False, "positionPrecision": 0}
+        return w
+
+    def rows(self, plan):
+        return [(r["slot"], (r["before"] or {}).get("name"), (r["after"] or {}).get("name")) for r in plan["channels"]]
+
+    def test_joining_drops_an_unnamed_public_extra_instead_of_keeping_it_twice(self):
+        team = bytes(range(32))
+        w = self.worker([("PRIMARY", "Team", team), ("SECONDARY", "", b"\x01")])
+        plan = w.config_plan({"request": {"recipe": "public_longfast", "keepOldPrimary": True}})
+        self.assertEqual(self.rows(plan), [(0, "Team", ""), (1, "", "Team")])
+        self.assertTrue(any("already the public LongFast channel" in n for n in plan["notes"]), plan["notes"])
+        with tempfile.TemporaryDirectory() as d:
+            done = w.config_apply({"request": {"recipe": "public_longfast", "keepOldPrimary": True}, "digest": plan["digest"], "backupDir": d})
+        self.assertTrue(done["verified"], done["problems"])
+        self.assertEqual([(c["index"], c["name"], c["privacy"]) for c in done["snapshot"]["channels"] if c["role"] != "DISABLED"], [(0, "", "public"), (1, "Team", "private")])
+        self.assertEqual(bytes(w.session.channels[1]["psk"]), team, "Team kept its key")
+
+    def test_after_an_earlier_join_the_duplicate_can_be_removed_and_later_channels_move_up(self):
+        team = bytes(range(32))
+        w = self.worker([("PRIMARY", "", b"\x01"), ("SECONDARY", "", b"\x01"), ("SECONDARY", "Team", team)])
+        again = w.config_plan({"request": {"recipe": "public_longfast", "keepOldPrimary": True}})
+        self.assertEqual(self.rows(again), [(1, "", "Team"), (2, "Team", None)], "joining again tidies the duplicate")
+        plan = w.config_plan({"request": {"recipe": "remove_channel", "index": 1}})
+        self.assertEqual(self.rows(plan), [(1, "", "Team"), (2, "Team", None)])
+        self.assertEqual(plan["settings"], [], "removing a channel never touches radio settings")
+        with tempfile.TemporaryDirectory() as d:
+            done = w.config_apply({"request": {"recipe": "remove_channel", "index": 1}, "digest": plan["digest"], "backupDir": d})
+        self.assertTrue(done["verified"], done["problems"])
+        self.assertEqual([(c["index"], c["role"]) for c in done["snapshot"]["channels"][:3]], [(0, "PRIMARY"), (1, "SECONDARY"), (2, "DISABLED")])
+        self.assertEqual(bytes(w.session.channels[1]["psk"]), team)
+
+    def test_only_extra_channels_can_be_removed(self):
+        w = self.worker([("PRIMARY", "", b"\x01")])
+        for req, code in (({"recipe": "remove_channel", "index": 0}, "BAD_REQUEST"), ({"recipe": "remove_channel", "index": 3}, "NO_CHANNEL"),
+                          ({"recipe": "remove_channel", "index": "1"}, "BAD_REQUEST")):
+            with self.assertRaises(mw.WorkerError) as e:
+                w.config_plan({"request": req})
+            self.assertEqual(e.exception.code, code)
+
+
 if __name__ == "__main__":
     unittest.main()
