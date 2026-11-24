@@ -14,7 +14,8 @@
 .device-name { display: block; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .device-sub { display: block; font-size: var(--fs-xs); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-search { padding: 0 12px; }
-.msg-actions { display: flex; gap: 6px; padding: 8px 12px 10px; border-bottom: 1px solid var(--divider); }
+.msg-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 10px; border-bottom: 1px solid var(--divider); }
+.msg-actions .msg-team { flex: 1 0 60%; justify-content: flex-start; }
 .msg-actions .btn-primary { flex: 1; }
 .msg-queued { display: flex; align-items: center; gap: 8px; margin: 8px 12px 0; padding: 8px 10px; border-radius: var(--r-md); background: var(--warn-soft); color: var(--text); font-size: var(--fs-xs); }
 .conv-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
@@ -131,3 +132,14 @@
 .node-h { margin: 4px 0 0; font: 600 var(--fs-sm, 13px)/1.3 var(--font-display); }
 .node-slot { min-width: 72px; }
 .node-dup { color: var(--warn); }
+
+/* Team setup (ADR-010) */
+.team-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.team-row { width: 100%; cursor: pointer; font: inherit; color: inherit; text-align: left; }
+.team-row:hover { background: var(--surface-2); }
+.team-plug { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: start; padding: 16px; border: 1px dashed var(--border-strong); border-radius: var(--r-lg); }
+.team-plug .progress { grid-column: 1 / -1; }
+.team-progress { gap: 8px; padding: 8px 12px; border-radius: var(--r-lg); background: var(--surface-2); }
+.ok-icon { color: var(--green); }
+.warn-icon { color: var(--warn); }
+@media (max-width: 640px) { .team-form { grid-template-columns: 1fr; } }

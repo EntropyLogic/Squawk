@@ -37,6 +37,24 @@ The assistant still cannot change settings. At most it can open a filled-in form
 
 Node positions may be stored in the local database, for the node list and the map. Map tiles come from OpenStreetMap only after the user switches the map on; the tile server then sees which area is viewed. Until then, nothing is fetched. This is the second network use after ADR-007's repeater directory, and it is allowlisted the same way.
 
+### Teams: one setup for many radios (owner request, 2026-11-24)
+
+The owner asked to set up several radios quickly so they can all talk to each other, for example for an emergency response team.
+
+- **The team kit.** A team kit holds:
+  - the team's channels, with fresh 32-byte keys from the worker for the private ones;
+  - the radio settings every member shares: region, preset, an explicit frequency slot (the public mesh's or the team's own), and hop limit;
+  - a naming pattern (PREFIX-01, PREFIX-02, …);
+  - location sharing on the team's channels: exact, approximate or off.
+- **Where its keys live.** The kit is a private file (0600) in `<app data>/meshtastic-teams/`, so radios can be added later; the owner accepted this. It is the only other place keys are kept on disk, besides node backups. The core never reads it: the database keeps the kit's description and the roster of radios set up from it. Deleting a team deletes the file.
+- **Setting up a radio.** This is an ordinary settings change (`apply_team`), with the same plan, approval, backup, transaction, restart and read-back check. It writes:
+  - the team's channels (replacing the radio's own, which stay in its backup);
+  - the radio settings;
+  - the radio's name.
+
+  Squawk connects to each radio as it is plugged in (connecting only reads). Every radio still needs its own click, after showing its exact change.
+- **Phones.** Members with phones can scan the team's QR code, a Meshtastic channel link with the team's channels and radio settings. Like an invite, it carries the keys: it is shown, never stored or logged.
+
 ### Roadmap
 
 1. Node settings foundation, and **Join the public mesh (LongFast)**. Done: `src-tauri/src/mesh/settings.rs`, `src/messages/NodeSettings.tsx`.

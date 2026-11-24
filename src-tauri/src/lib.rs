@@ -32,6 +32,7 @@ pub const COMMANDS: &[&str] = &[
     "mesh_status", "mesh_discover", "mesh_connect", "mesh_disconnect", "mesh_conversations", "mesh_messages", "mesh_send", "mesh_queue", "mesh_resend", "mesh_read",
     "mesh_draft", "mesh_nodes", "mesh_alias", "mesh_open_direct", "mesh_group_add", "mesh_invite", "mesh_invite_parse", "mesh_invite_join",
     "mesh_config_plan", "mesh_config_apply", "mesh_backups", "mesh_restore_plan", "mesh_restore_apply",
+    "mesh_team_create", "mesh_teams", "mesh_team_link", "mesh_team_delete",
 ];
 
 /// Squawk Messages commands (ADR-009) and what each does to the radio. A test requires every
@@ -62,6 +63,10 @@ pub const MESSAGING: &[(&str, &str, &str)] = &[
     ("mesh_backups", "local", "lists node backup files by name"),
     ("mesh_restore_plan", "local", "shows what restoring a backup would change; writes nothing"),
     ("mesh_restore_apply", "configure", "restores a backup the user approved (digest), after a fresh backup; reads it back (ADR-010)"),
+    ("mesh_team_create", "local", "creates a team kit file on this computer (fresh keys); nothing is sent or written to a radio"),
+    ("mesh_teams", "local", "lists teams and the radios set up from them"),
+    ("mesh_team_link", "local", "builds a team's setup link for phones (carries its keys; never stored)"),
+    ("mesh_team_delete", "local", "deletes a team kit file and its roster; radios keep their settings"),
 ];
 
 /// Software-defined-radio commands (Phase 4, ADR-004), with why each is receive-only.
@@ -473,6 +478,19 @@ async fn mesh_restore_apply(app: tauri::AppHandle, state: State<'_, AppState>, d
     Ok(state.mesh.restore_apply(state.store_mutex()?, &device_id, &file, &digest, &mesh_sink(&app)).await?)
 }
 
+#[tauri::command]
+async fn mesh_team_create(state: State<'_, AppState>, spec: mesh::team::TeamSpec) -> Result<mesh::team::TeamInfo, CommandError> { Ok(state.mesh.team_create(state.store_mutex()?, &spec).await?) }
+
+#[tauri::command]
+fn mesh_teams(state: State<'_, AppState>) -> Result<Vec<mesh::team::TeamInfo>, CommandError> { Ok(state.mesh.teams(state.store_mutex()?)?) }
+
+/// The team's setup link for phones. It carries the team's keys: returned, never stored.
+#[tauri::command]
+async fn mesh_team_link(state: State<'_, AppState>, file: String) -> Result<mesh::team::TeamLink, CommandError> { Ok(state.mesh.team_link(state.store_mutex()?, &file).await?) }
+
+#[tauri::command]
+fn mesh_team_delete(state: State<'_, AppState>, file: String) -> Result<(), CommandError> { Ok(state.mesh.team_delete(state.store_mutex()?, &file)?) }
+
 // ---- SDR receiver (Phase 4, ADR-004): receive only ----
 
 #[tauri::command]
@@ -585,7 +603,9 @@ pub fn run() {
             if let Err(reason) = &store { eprintln!("squawk: local store unavailable: {reason}"); }
             let recordings = app.path().app_data_dir().ok().map(|d| d.join("recordings"));
             let sdr = std::sync::Arc::new(sdr::service::SdrService::new(sdr::service::Launcher::current_exe(), recordings));
-            let mesh_cfg = mesh::MeshConfig { backup_dir: app.path().app_data_dir().ok().map(|d| d.join("backups").join("meshtastic")), ..mesh::MeshConfig::resolve() };
+            let data = app.path().app_data_dir().ok();
+            let mesh_cfg = mesh::MeshConfig { backup_dir: data.as_ref().map(|d| d.join("backups").join("meshtastic")), teams_dir: data.as_ref().map(|d| d.join("meshtastic-teams")),
+                ..mesh::MeshConfig::resolve() };
             app.manage(AppState { store: store.map(|s| std::sync::Arc::new(Mutex::new(s))), mesh: std::sync::Arc::new(mesh::MeshService::new(mesh_cfg)), chirp: chirp::ChirpService::new(chirp::ChirpConfig::resolve()), dmr: dmr::DmrService::new(dmr::QdmrConfig::resolve()),
                 agent: agent::AgentService::new(agent::ollama::Ollama::from_env(), agent::AgentConfig::default()), sdr });
             Ok(())
@@ -601,7 +621,8 @@ pub fn run() {
             sdr_status, sdr_discover, sdr_start, sdr_tune, sdr_gain, sdr_demod, sdr_record, sdr_stop, sdr_presets_list, sdr_preset_save, sdr_preset_delete,
             mesh_status, mesh_discover, mesh_connect, mesh_disconnect, mesh_conversations, mesh_messages, mesh_send, mesh_queue, mesh_resend, mesh_read,
             mesh_draft, mesh_nodes, mesh_alias, mesh_open_direct, mesh_group_add, mesh_invite, mesh_invite_parse, mesh_invite_join,
-            mesh_config_plan, mesh_config_apply, mesh_backups, mesh_restore_plan, mesh_restore_apply
+            mesh_config_plan, mesh_config_apply, mesh_backups, mesh_restore_plan, mesh_restore_apply,
+            mesh_team_create, mesh_teams, mesh_team_link, mesh_team_delete
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Squawk desktop application");

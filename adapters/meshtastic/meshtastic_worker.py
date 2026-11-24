@@ -285,7 +285,13 @@ class SimSession:
         self.channels += [{"index": i, "role": "DISABLED", "name": "", "psk": b"", "uplink": False, "downlink": False} for i in range(2, 8)]
         self.lora = {"usePreset": True, "modemPreset": "LONG_FAST", "region": "US", "hopLimit": 3, "txEnabled": True, "channelNum": 0,
                      "overrideFrequency": 0, "bandwidth": 0, "spreadFactor": 0, "codingRate": 0}
-        if os.environ.get("SQUAWK_MESH_SIM_PRIMARY") == "private":   # a node set up for a private team, off the public mesh
+        self.long_name, self.short_name = "Squawk simulator", "SQK"
+        profile = os.environ.get("SQUAWK_MESH_SIM_PRIMARY")
+        if profile == "fresh":   # straight out of the box: no region, default channel, a default name
+            self.lora["region"] = "UNSET"
+            self.channels[1] = {"index": 1, "role": "DISABLED", "name": "", "psk": b"", "uplink": False, "downlink": False}
+            self.long_name, self.short_name = "Meshtastic 0001", "0001"
+        if profile == "private":   # a node set up for a private team, off the public mesh
             self.channels[0] = {"index": 0, "role": "PRIMARY", "name": "Basecamp", "psk": bytes(range(100, 132)), "uplink": False, "downlink": False, "positionPrecision": 13}
         n = self.now
         self.nodes = {
@@ -327,8 +333,15 @@ class SimSession:
                        "decoded": {"portnum": "ROUTING_APP", "requestId": request_id, "routing": {"errorReason": error}}})
 
     def identity(self):
-        return {"num": self.MY, "id": node_id(self.MY), "longName": "Squawk simulator", "shortName": "SQK", "hwModel": "SIMULATED",
+        return {"num": self.MY, "id": node_id(self.MY), "longName": self.long_name, "shortName": self.short_name, "hwModel": "SIMULATED",
                 "firmware": "simulated", "simulated": True}
+
+    def licensed(self):
+        return False
+
+    def set_owner(self, long_name, short_name):
+        self.long_name = long_name or self.long_name
+        self.short_name = short_name or self.short_name
 
     def node_list(self):
         return [v for v in (node_view(n) for n in self.nodes.values()) if v]
@@ -505,6 +518,16 @@ class SerialSession:
         out["lora"] = self.lora
         return out
 
+    def licensed(self):
+        try:
+            return bool(((self.iface.getMyNodeInfo() or {}).get("user") or {}).get("isLicensed"))
+        except Exception:
+            return False
+
+    def set_owner(self, long_name, short_name):
+        # The library also clears "licensed" (ham) mode, which would turn encryption off; the plan says so.
+        self.iface.localNode.setOwner(long_name=long_name, short_name=short_name)
+
     def begin(self):
         self.iface.localNode.beginSettingsTransaction()
 
@@ -666,9 +689,30 @@ LORA_FIELDS = {  # camelCase key -> (label, how to show a value)
 }
 
 BACKUP_NAME = re.compile(r"meshtastic-![0-9a-f]{8}-\d{8}T\d{6}Z\.json")
+TEAM_FILE = re.compile(r"team-[a-z0-9]{1,16}-[0-9a-f]{8}\.json")
+OWNER_FIELDS = {"owner.longName": ("Radio name", "longName"), "owner.shortName": ("Short name", "shortName")}
+LOCATION_PRECISION = {"exact": 32, "approximate": 13, "off": 0}   # bits of position shared on a channel (13 ≈ within 1.5 km)
+
+def split_changes(changes):
+    """Settings changes -> (LoRa part, radio-name part)."""
+    return ({k: v for k, v in changes.items() if k in LORA_FIELDS}, {k: v for k, v in changes.items() if k in OWNER_FIELDS})
+
+def write_private_json(directory, name, doc):
+    """Create `name` in `directory` (0600, never overwriting) and check it reads back. -> sha256."""
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    data = json.dumps(doc, indent=2, ensure_ascii=False).encode("utf-8")
+    fd = os.open(os.path.join(directory, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    with open(os.path.join(directory, name), "rb") as f:
+        if f.read() != data:
+            raise WorkerError("WRITE_FAILED", "the file did not read back correctly")
+    return hashlib.sha256(data).hexdigest()
 
 def key_note(kind):
-    return {"default": "the public default key", "copy": "its own key, unchanged", "backup": "the key from the backup", "none": None}.get(kind)
+    return {"default": "the public default key", "copy": "its own key, unchanged", "backup": "the key from the backup", "kit": "the team's key", "none": None}.get(kind)
 
 def side(c):
     if c is None or c["role"] == "DISABLED":
@@ -874,11 +918,13 @@ class Worker:
         return [(f"“{clean(by[o['from']]['name'], 40)}”" if by[o["from"]]["name"] else "The unnamed channel") + f" moves from slot {o['from']} to slot {o['index']} with the same key."
                 for o in ops if o["key"] == "copy" and o["from"] != o["index"]]
 
-    def _expand(self, s, req):
-        """A change request -> (ops, lora changes, notes, blockers). Keys in ops are symbolic.
+    def _expand(self, s, req, p=None):
+        """A change request -> (ops, settings changes, notes, blockers). Keys in ops are symbolic.
         Channels stay in consecutive slots, as the Meshtastic apps expect."""
-        if not isinstance(req, dict) or req.get("recipe") not in ("public_longfast", "remove_channel"):
+        if not isinstance(req, dict) or req.get("recipe") not in ("public_longfast", "remove_channel", "apply_team"):
             raise WorkerError("BAD_REQUEST", "unknown change")
+        if req["recipe"] == "apply_team":
+            return self._expand_team(s, req, (p or {}).get("teamsDir"))
         chans, lora = s.raw_channels(), s.lora
         ops, notes, blockers, lora_changes = [], [], [], {}
         prim = next((c for c in chans if c["index"] == 0), None)
@@ -934,7 +980,7 @@ class Worker:
     @staticmethod
     def _psk_for(o, by_index):
         return {"default": lambda: DEFAULT_PSK, "copy": lambda: bytes(by_index[o["from"]]["psk"]), "backup": lambda: bytes(o["psk"]),
-                "none": lambda: b""}[o["key"]]()
+                "kit": lambda: bytes(o["psk"]), "none": lambda: b""}[o["key"]]()
 
     def _plan_view(self, s, kind, ops, lora_changes, notes, blockers):
         chans, lora = s.raw_channels(), s.lora
@@ -943,12 +989,15 @@ class Worker:
         for o in sorted(ops, key=lambda o: o["index"]):
             after = None if o["role"] == "DISABLED" else {"role": o["role"], "name": clean(o["name"], 40), "privacy": privacy_of(self._psk_for(o, by))}
             rows.append({"slot": o["index"], "before": side(by.get(o["index"])), "after": after, "key": key_note(o["key"]) if after else None})
-        settings = [{"label": LORA_FIELDS[k][0], "before": LORA_FIELDS[k][1](lora.get(k)), "after": LORA_FIELDS[k][1](v)} for k, v in lora_changes.items()]
+        lora_part, owner_part = split_changes(lora_changes)
+        ident = s.identity() if owner_part else {}
+        settings = [{"label": OWNER_FIELDS[k][0], "before": clean(ident.get(OWNER_FIELDS[k][1]) or "(none)", 40), "after": v} for k, v in owner_part.items()]
+        settings += [{"label": LORA_FIELDS[k][0], "before": LORA_FIELDS[k][1](lora.get(k)), "after": LORA_FIELDS[k][1](v)} for k, v in lora_part.items()]
         primary_before = next((c["name"] for c in chans if c["role"] == "PRIMARY"), "")
         new_primary = next((o for o in ops if o["role"] == "PRIMARY"), None)
         primary_after = new_primary["name"] if new_primary else primary_before
         return {"digest": digest_of(fingerprint(chans, lora), ops, lora_changes), "kind": kind, "channels": rows, "settings": settings,
-                "frequency": {"before": frequency(lora, primary_before), "after": frequency(dict(lora, **lora_changes), primary_after)},
+                "frequency": {"before": frequency(lora, primary_before), "after": frequency(dict(lora, **lora_part), primary_after)},
                 "region": lora.get("region"), "notes": notes, "blockers": blockers, "restart": bool(ops or lora_changes),
                 "nothingToDo": not ops and not lora_changes}
 
@@ -998,10 +1047,14 @@ class Worker:
                     problems.append(f"Slot {o['index']}: the name is not the expected one.")
                 if bytes(c["psk"]) != psk:
                     problems.append(f"Slot {o['index']}: the key is not the expected one.")
-        lora = s.lora
-        for k, v in lora_changes.items():
+        lora, ident = s.lora, s.identity()
+        lora_part, owner_part = split_changes(lora_changes)
+        for k, v in lora_part.items():
             if lora.get(k) != v:
                 problems.append(f"{LORA_FIELDS[k][0]}: expected {LORA_FIELDS[k][1](v)}, found {LORA_FIELDS[k][1](lora.get(k))}.")
+        for k, v in owner_part.items():
+            if ident.get(OWNER_FIELDS[k][1]) != v:
+                problems.append(f"{OWNER_FIELDS[k][0]}: expected {v}, found {clean(ident.get(OWNER_FIELDS[k][1]), 40)}.")
         return problems
 
     def _apply(self, s, view, ops, lora_changes, digest, backup_dir):
@@ -1020,8 +1073,11 @@ class Worker:
             s.begin()
             for o, psk in writes:
                 s.write_channel_full(o["index"], o["role"], o["name"], psk, o.get("uplink", False), o.get("downlink", False), o.get("positionPrecision", 0))
-            if lora_changes:
-                s.set_lora(lora_changes)
+            lora_part, owner_part = split_changes(lora_changes)
+            if owner_part:
+                s.set_owner(owner_part.get("owner.longName"), owner_part.get("owner.shortName"))
+            if lora_part:
+                s.set_lora(lora_part)
             s.commit()
         except WorkerError:
             raise
@@ -1039,14 +1095,135 @@ class Worker:
     def config_plan(self, p):
         s = self.need()
         req = p.get("request")
-        ops, lc, notes, blockers = self._expand(s, req)
+        ops, lc, notes, blockers = self._expand(s, req, p)
         return self._plan_view(s, req["recipe"], ops, lc, notes, blockers)
 
     def config_apply(self, p):
         s = self.need()
         req = p.get("request")
-        ops, lc, notes, blockers = self._expand(s, req)
+        ops, lc, notes, blockers = self._expand(s, req, p)
         return self._apply(s, self._plan_view(s, req["recipe"], ops, lc, notes, blockers), ops, lc, p.get("digest"), p.get("backupDir"))
+
+    # ---- teams: one set of channels and radio settings for many radios --------------------------
+    @staticmethod
+    def _team_dir(d):
+        if not isinstance(d, str) or not os.path.isabs(d):
+            raise WorkerError("BAD_REQUEST", "no folder for team kits")
+        return d
+
+    def _load_team(self, teams_dir, file):
+        d = self._team_dir(teams_dir)
+        if not isinstance(file, str) or not TEAM_FILE.fullmatch(file):
+            raise WorkerError("BAD_REQUEST", "unknown team")
+        try:
+            with open(os.path.join(d, file), "rb") as f:
+                doc = json.loads(f.read(512 * 1024).decode("utf-8"))
+            chans = [{"name": c["name"], "psk": base64.b64decode(c["psk"], validate=True), "positionPrecision": int(c.get("positionPrecision") or 0)} for c in doc["channels"]]
+            lora = {k: doc["lora"][k] for k in ("region", "modemPreset", "channelNum", "hopLimit")}
+            if (doc.get("format") != "squawk-meshtastic-team/1" or not 1 <= len(chans) <= 8 or lora["region"] not in REGIONS or lora["region"] == "UNSET"
+                    or lora["modemPreset"] not in PRESETS or any(utf8_len(c["name"]) > NAME_LIMIT_BYTES or len(c["psk"]) not in (1, 16, 32) for c in chans)):
+                raise ValueError("bad team")
+        except FileNotFoundError:
+            raise WorkerError("NOT_FOUND", "that team's file is gone from this computer")
+        except Exception:
+            raise WorkerError("TEAM_UNREADABLE", "that team's file is damaged")
+        return {"name": doc.get("name") or chans[0]["name"], "channels": chans, "lora": lora}
+
+    @staticmethod
+    def _team_summary(file, doc_channels, lora, extra):
+        main = doc_channels[0]["name"]
+        f = frequency(dict(lora, usePreset=True, overrideFrequency=0), main)
+        return dict({"file": file, "channels": [{"name": c["name"], "privacy": privacy_of(c["psk"])} for c in doc_channels],
+                     "region": lora["region"], "modemPreset": lora["modemPreset"], "channelNum": lora["channelNum"], "hopLimit": lora["hopLimit"],
+                     "frequency": f}, **extra)
+
+    def team_create(self, p):
+        """A new team kit: fresh keys for its private channels and the radio settings every
+        member shares. Written as a private file; the answer carries no keys."""
+        d = self._team_dir(p.get("teamsDir"))
+        name, extra = p.get("name"), p.get("extraChannels") or []
+        names = [name] + list(extra)
+        if (not all(isinstance(n, str) and n.strip() and utf8_len(n) <= NAME_LIMIT_BYTES and not _CTRL.search(n) for n in names)
+                or len({n.strip().lower() for n in names}) != len(names) or len(extra) > 5):
+            raise WorkerError("BAD_REQUEST", f"team channel names are 1 to {NAME_LIMIT_BYTES} bytes, all different, at most 6")
+        region, preset = p.get("region"), p.get("modemPreset", "LONG_FAST")
+        if region not in REGIONS or region == "UNSET":
+            raise WorkerError("BAD_REQUEST", "choose the region where the team operates")
+        if preset not in PRESET_BW_KHZ:
+            raise WorkerError("BAD_REQUEST", "unknown modem preset")
+        hop = p.get("hopLimit", 3)
+        location = p.get("location", "approximate")
+        prefix = p.get("prefix")
+        if not isinstance(hop, int) or not 1 <= hop <= 7 or location not in LOCATION_PRECISION:
+            raise WorkerError("BAD_REQUEST", "hop limit is 1 to 7; location is exact, approximate or off")
+        if not isinstance(prefix, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,11}", prefix):
+            raise WorkerError("BAD_REQUEST", "radio names start with 1 to 12 letters or digits")
+        mode, public_channel = p.get("frequency", "public"), bool(p.get("publicChannel", False))
+        base = {"usePreset": True, "modemPreset": preset, "region": region, "channelNum": 0}
+        notes = []
+        if mode == "public":
+            f = frequency(base, "")
+            if not f:
+                raise WorkerError("BAD_REQUEST", f"Squawk can't work out the public frequency for {region} yet; choose a separate frequency")
+            channel_num = f["slot"]
+        elif mode == "separate":
+            f = frequency(base, name)
+            channel_num = f["slot"] if f else 0
+            if public_channel:
+                public_channel = False
+                notes.append("The public channel was left out: on a separate frequency it would hear nobody.")
+        else:
+            raise WorkerError("BAD_REQUEST", "frequency is public or separate")
+        bits = LOCATION_PRECISION[location]
+        chans = [{"name": n.strip(), "psk": secrets.token_bytes(32), "positionPrecision": bits} for n in names]
+        if public_channel:
+            chans.append({"name": "", "psk": DEFAULT_PSK, "positionPrecision": 0})
+        lora = {"region": region, "modemPreset": preset, "channelNum": channel_num, "hopLimit": hop}
+        file = f"team-{re.sub(r'[^a-z0-9]+', '', name.lower())[:16] or 'team'}-{secrets.token_hex(4)}.json"
+        doc = {"format": "squawk-meshtastic-team/1", "name": name.strip(), "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+               "note": "This file holds the team's channel keys: keep it private. Anyone with it can read and post in the team's channels.",
+               "channels": [{"name": c["name"], "psk": base64.b64encode(c["psk"]).decode("ascii"), "positionPrecision": c["positionPrecision"]} for c in chans],
+               "lora": lora, "naming": {"prefix": prefix}, "location": location, "publicChannel": public_channel}
+        write_private_json(d, file, doc)
+        return self._team_summary(file, chans, lora, {"name": name.strip(), "prefix": prefix, "location": location, "publicChannel": public_channel, "notes": notes})
+
+    def team_qr(self, p):
+        """The link (QR) that sets up a radio with the team's channels and settings in the
+        Meshtastic app. It carries the team's keys: shown, never stored."""
+        kit = self._load_team(p.get("teamsDir"), p.get("file"))
+        lora = dict(kit["lora"], usePreset=True, txEnabled=True)
+        settings = [encode_channel_settings(c["name"], c["psk"], False, False, c["positionPrecision"]) for c in kit["channels"]]
+        url = INVITE_HOST + "#" + base64.urlsafe_b64encode(encode_channel_set(settings, lora)).decode("ascii").rstrip("=")
+        return {"url": url, "name": clean(kit["name"], 40)}
+
+    def _expand_team(self, s, req, teams_dir):
+        kit = self._load_team(teams_dir, req.get("team"))
+        long_name, short_name = req.get("longName"), req.get("shortName")
+        if (not isinstance(long_name, str) or not long_name.strip() or utf8_len(long_name) > 39 or _CTRL.search(long_name)
+                or not isinstance(short_name, str) or not short_name.strip() or utf8_len(short_name) > 4 or _CTRL.search(short_name)):
+            raise WorkerError("BAD_REQUEST", "a radio name is 1 to 39 bytes, and its short name 1 to 4")
+        chans, lora, ident = s.raw_channels(), s.lora, s.identity()
+        desired = [{"role": "PRIMARY" if i == 0 else "SECONDARY", "name": c["name"], "key": "kit", "psk": c["psk"], "uplink": False,
+                    "downlink": False, "positionPrecision": c["positionPrecision"]} for i, c in enumerate(kit["channels"])]
+        ops = self._diff(chans, desired)
+        want = dict(kit["lora"], usePreset=True, overrideFrequency=0)
+        changes = {k: v for k, v in want.items() if lora.get(k) != v}
+        if ident.get("longName") != long_name.strip():
+            changes["owner.longName"] = long_name.strip()
+        if ident.get("shortName") != short_name.strip():
+            changes["owner.shortName"] = short_name.strip()
+        notes, blockers = [], []
+        kept = {(c["name"], c["psk"]) for c in kit["channels"]}
+        dropped = [c for c in chans if c["role"] != "DISABLED" and (c["name"], bytes(c["psk"])) not in kept]
+        if dropped:
+            notes.append(f"The radio's own channels ({', '.join(clean(c['name'], 40) or 'unnamed' for c in dropped)}) are replaced by the team's. They stay in the backup.")
+        if "region" in changes:
+            notes.append(f"The region is set to {want['region']}." + ("" if lora.get("region") in (None, "UNSET") else f" It was {lora.get('region')}."))
+        if s.licensed():
+            notes.append("Licensed (ham) mode turns off, because it disables the encryption the team's channels need.")
+        if lora.get("txEnabled") is False:
+            notes.append("Transmit is turned off on this radio, so it will only listen. Turn it on in the Meshtastic app.")
+        return ops, changes, notes, blockers
 
     def _load_backup(self, s, backup_dir, file):
         if not isinstance(file, str) or not BACKUP_NAME.fullmatch(file) or not isinstance(backup_dir, str) or not os.path.isabs(backup_dir):
@@ -1120,7 +1297,7 @@ class Worker:
 
 
 METHODS = {"hello", "discover", "connect", "disconnect", "refresh", "send_text", "add_group", "invite", "parse_invite", "join_invite",
-           "config_plan", "config_apply", "restore_plan", "restore_apply", "shutdown"}
+           "config_plan", "config_apply", "restore_plan", "restore_apply", "team_create", "team_qr", "shutdown"}
 
 def main():
     w = Worker()

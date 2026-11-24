@@ -394,5 +394,80 @@ class ChannelRecipeTests(unittest.TestCase):
             self.assertEqual(e.exception.code, code)
 
 
+class TeamTests(unittest.TestCase):
+    """A team kit, then factory-fresh simulated radios set up from it one after another."""
+
+    def fresh_radio(self):
+        w = mw.Worker()
+        old = os.environ.get("SQUAWK_MESH_SIM_PRIMARY")
+        os.environ["SQUAWK_MESH_SIM_PRIMARY"] = "fresh"
+        try:
+            w.session = mw.SimSession()
+        finally:
+            if old is None:
+                os.environ.pop("SQUAWK_MESH_SIM_PRIMARY")
+            else:
+                os.environ["SQUAWK_MESH_SIM_PRIMARY"] = old
+        w.session.speed = 0.0
+        return w
+
+    def test_one_kit_sets_up_many_radios_that_share_keys_and_settings(self):
+        with tempfile.TemporaryDirectory() as teams, tempfile.TemporaryDirectory() as backups:
+            kit = mw.Worker().team_create({"teamsDir": teams, "name": "ERT", "extraChannels": ["Command"], "region": "US", "frequency": "public",
+                                           "prefix": "ERT", "location": "exact", "publicChannel": True})
+            self.assertEqual([(c["name"], c["privacy"]) for c in kit["channels"]], [("ERT", "private"), ("Command", "private"), ("", "public")])
+            self.assertEqual((kit["channelNum"], kit["frequency"]), (20, {"slot": 20, "mhz": 906.875}), "on the public frequency, by an explicit slot")
+            self.assertNotIn("psk", json.dumps(kit))
+            path = os.path.join(teams, kit["file"])
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+            with open(path) as f:
+                stored = json.load(f)
+            keys = [base64.b64decode(c["psk"]) for c in stored["channels"]]
+            self.assertEqual([len(k) for k in keys], [32, 32, 1])
+            radios = []
+            for n in (1, 2):
+                w = self.fresh_radio()
+                req = {"recipe": "apply_team", "team": kit["file"], "longName": f"ERT-0{n}", "shortName": f"ER0{n}"}
+                plan = w.config_plan({"request": req, "teamsDir": teams})
+                labels = {x["label"]: (x["before"], x["after"]) for x in plan["settings"]}
+                self.assertEqual(labels["Region"], ("UNSET", "US"))
+                self.assertEqual(labels["Radio name"], ("Meshtastic 0001", f"ERT-0{n}"))
+                self.assertEqual(labels["Frequency slot"][1], "slot 20")
+                self.assertEqual([(r["slot"], r["after"]["name"], r["key"]) for r in plan["channels"]],
+                                 [(0, "ERT", "the team's key"), (1, "Command", "the team's key"), (2, "", "the team's key")])
+                done = w.config_apply({"request": req, "teamsDir": teams, "digest": plan["digest"], "backupDir": backups})
+                self.assertTrue(done["verified"], done["problems"])
+                self.assertEqual((done["snapshot"]["identity"]["longName"], done["snapshot"]["identity"]["shortName"]), (f"ERT-0{n}", f"ER0{n}"))
+                self.assertEqual(done["snapshot"]["lora"]["frequencyMhz"], 906.875)
+                self.assertTrue(w.config_plan({"request": req, "teamsDir": teams})["nothingToDo"], "applying twice changes nothing")
+                radios.append(w.session)
+            self.assertEqual([bytes(c["psk"]) for c in radios[0].channels[:3]], keys, "radio 1 has the team's keys")
+            self.assertEqual([bytes(c["psk"]) for c in radios[1].channels[:3]], keys, "and so does radio 2: they can talk")
+            # The QR link for phones carries the same channels and radio settings.
+            qr = mw.Worker().team_qr({"teamsDir": teams, "file": kit["file"]})
+            raw = base64.urlsafe_b64decode(qr["url"].split("#", 1)[1] + "==")
+            chans, lora = mw.decode_channel_set(raw)
+            self.assertEqual([(c["name"], c["psk"]) for c in chans], [("ERT", keys[0]), ("Command", keys[1]), ("", keys[2])])
+            self.assertEqual((lora["region"], lora["modemPreset"], lora["channelNum"]), ("US", "LONG_FAST", 20))
+
+    def test_kits_are_checked(self):
+        with tempfile.TemporaryDirectory() as teams:
+            w = mw.Worker()
+            for bad in ({"name": "ERT", "region": "UNSET", "prefix": "ERT"}, {"name": "A" * 12, "region": "US", "prefix": "ERT"},
+                        {"name": "ERT", "extraChannels": ["ert"], "region": "US", "prefix": "ERT"}, {"name": "ERT", "region": "US", "prefix": "!"},
+                        {"name": "ERT", "region": "JP", "prefix": "ERT", "frequency": "public"}):
+                with self.assertRaises(mw.WorkerError, msg=bad):
+                    w.team_create(dict(bad, teamsDir=teams))
+            sep = w.team_create({"teamsDir": teams, "name": "ERT", "region": "US", "frequency": "separate", "prefix": "ERT", "publicChannel": True})
+            self.assertEqual([c["name"] for c in sep["channels"]], ["ERT"], "no public channel on a separate frequency")
+            self.assertTrue(sep["notes"])
+            r = self.fresh_radio()
+            with self.assertRaises(mw.WorkerError) as e:
+                r.config_plan({"request": {"recipe": "apply_team", "team": "../x.json", "longName": "A", "shortName": "A"}, "teamsDir": teams})
+            self.assertEqual(e.exception.code, "BAD_REQUEST")
+            with self.assertRaises(mw.WorkerError):
+                r.config_plan({"request": {"recipe": "apply_team", "team": sep["file"], "longName": "A", "shortName": "TOOLONG"}, "teamsDir": teams})
+
+
 if __name__ == "__main__":
     unittest.main()

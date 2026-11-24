@@ -2,6 +2,26 @@
 
 All hardware statements are limited to what is in `docs/TEST-MATRIX.md`. No radio has been verified with Squawk yet.
 
+## Unreleased: Meshtastic node settings and teams (branch `messages`, ADR-010)
+
+Tested on a LilyGO T-Echo (firmware 2.5.18), where Join the public mesh was run and verified. Everything else was tested against the simulator.
+
+- **Node settings** (the sliders button next to your node) shows the region, preset, the actual frequency in MHz, and the channels.
+  - **Every change goes the same way:** a preview of the exact change, then your approval, then a backup file, then one write, the node's restart and a read-back check. **Restore a backup** puts any backup back.
+  - **Join the public mesh** moves a node onto the public LongFast channel and frequency. Your old main channel is kept with its key, and a duplicate public channel is dropped.
+  - **Remove…** deletes an extra channel; later channels move up with their keys.
+- **Team setup** (in the Messages sidebar) gives many radios the same private channels and radio settings, so they can all talk to each other, for example an emergency response team.
+  - **Create the team once.** Give it a name, an optional extra channel, and a frequency (the public mesh's, or one of its own). Choose radio names (ERT-01, ERT-02, …) and location sharing.
+  - **Set up radios.** Plug in radios one after another. Squawk connects to each, shows exactly what changes including its new name, and one click backs it up, writes, waits for the restart and checks it. A roster lists every radio done.
+  - **QR code for phones.** Members can set up their own radios in the Meshtastic app. The code carries the team's keys.
+  - **Where the keys live.** The team's keys are kept in a private file on this computer, so radios can be added later. Deleting the team removes them.
+- **Fixes from the first hardware session:**
+  - your own node is no longer listed as a contact;
+  - group messages nobody relayed no longer mention a recipient;
+  - Reconnect remembers the USB port;
+  - unnamed channels are called LongFast, like the Meshtastic apps;
+  - after a change, Squawk now waits for the node's restart counter before checking.
+
 ## Unreleased: Squawk Messages for Meshtastic (branch `messages`, ADR-009)
 
 **Not verified with a physical Meshtastic node.** Everything below was tested against the simulated mesh.

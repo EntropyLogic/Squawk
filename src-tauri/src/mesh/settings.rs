@@ -28,6 +28,19 @@ pub enum ConfigRequest {
     /// Remove an extra channel (slots 1–7); later channels move up a slot with their keys.
     #[serde(rename_all = "camelCase")]
     RemoveChannel { index: i64 },
+    /// Set up this radio as a team member: the team's channels (keys from its kit file) and
+    /// radio settings, and the radio's name.
+    #[serde(rename_all = "camelCase")]
+    ApplyTeam { team: String, long_name: String, short_name: String },
+}
+
+impl ConfigRequest {
+    fn checked(&self) -> Result<(), ServiceError> {
+        match self {
+            ConfigRequest::ApplyTeam { team, .. } if !super::team::is_team_file(team) => Err(rejected("BAD_REQUEST", "unknown team")),
+            _ => Ok(()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -118,14 +131,23 @@ impl MeshService {
 
     /// The exact change a request would make to the connected node. Reads only.
     pub async fn config_plan(&self, request: &ConfigRequest) -> Result<ConfigPlan, ServiceError> {
+        request.checked()?;
+        let teams = self.cfg.teams_dir.as_ref().map(|d| d.to_string_lossy().to_string());
         let mut guard = self.session.lock().await;
         let s = guard.as_mut().ok_or_else(|| rejected("NOT_CONNECTED", "connect your node first"))?;
-        checked_plan(s.worker.call("config_plan", json!({ "request": request }), Duration::from_secs(20)).await.map_err(worker_err)?)
+        checked_plan(s.worker.call("config_plan", json!({ "request": request, "teamsDir": teams }), Duration::from_secs(20)).await.map_err(worker_err)?)
     }
 
     /// Writes the change the user approved (its digest), after a backup. See the module docs.
     pub async fn config_apply(&self, store: &StdMutex<Store>, device: &str, request: &ConfigRequest, digest: &str, sink: &Sink) -> Result<ApplyOutcome, ServiceError> {
-        self.apply("config_apply", "mesh.config.apply", store, device, digest, json!({ "request": request }), sink).await
+        request.checked()?;
+        let teams = self.cfg.teams_dir.as_ref().map(|d| d.to_string_lossy().to_string());
+        let out = self.apply("config_apply", "mesh.config.apply", store, device, digest, json!({ "request": request, "teamsDir": teams }), sink).await?;
+        if let (ConfigRequest::ApplyTeam { team, .. }, Some(d)) = (request, out.status.device.as_ref()) {
+            // The roster: this radio, with the name it now reports, and whether the check passed.
+            lock(store)?.mesh_team_member_upsert(team, &d.id, d.long_name.as_deref().unwrap_or(&d.id), d.short_name.as_deref().unwrap_or(""), out.verified).map_err(store_err)?;
+        }
+        Ok(out)
     }
 
     /// The node backups on this computer, newest first (names only; contents are never read here).
@@ -222,6 +244,8 @@ mod unit {
         assert!(matches!(ok, ConfigRequest::PublicLongfast { keep_old_primary: true }));
         let rm: ConfigRequest = serde_json::from_value(json!({ "recipe": "remove_channel", "index": 1 })).unwrap();
         assert!(matches!(rm, ConfigRequest::RemoveChannel { index: 1 }));
+        let team: ConfigRequest = serde_json::from_value(json!({ "recipe": "apply_team", "team": "../x.json", "longName": "A", "shortName": "A" })).unwrap();
+        assert!(team.checked().is_err(), "team files are checked before the worker sees them");
         for bad in [json!({ "recipe": "factory_reset" }), json!({ "recipe": "public_longfast", "keepOldPrimary": true, "psk": "AQ==" }), json!({ "recipe": "public_longfast" })] {
             assert!(serde_json::from_value::<ConfigRequest>(bad.clone()).is_err(), "{bad}");
         }

@@ -13,6 +13,7 @@
 //! which is returned to the UI and never stored or audited.
 
 pub mod settings;
+pub mod team;
 pub mod worker;
 
 use crate::service::{lock, rejected, ServiceError};
@@ -45,6 +46,8 @@ pub struct MeshConfig {
     /// Where node backups are written before any settings change (ADR-010). The app sets it to
     /// <app data>/backups/meshtastic; without it, settings changes are refused.
     pub backup_dir: Option<PathBuf>,
+    /// Where team kits (their keys) are kept: <app data>/meshtastic-teams.
+    pub teams_dir: Option<PathBuf>,
 }
 
 impl MeshConfig {
@@ -58,7 +61,7 @@ impl MeshConfig {
             .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../adapters/meshtastic/meshtastic_worker.py")));
         let system = ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"].iter().map(PathBuf::from).find(|p| p.exists());
         let extra_env = std::env::var("SQUAWK_MESH_SIM_SPEED").ok().map(|v| vec![("SQUAWK_MESH_SIM_SPEED".to_string(), v)]).unwrap_or_default();
-        MeshConfig { venv_python: venv.exists().then_some(venv), system_python: system, script, extra_env, backup_dir: None }
+        MeshConfig { venv_python: venv.exists().then_some(venv), system_python: system, script, extra_env, backup_dir: None, teams_dir: None }
     }
 }
 

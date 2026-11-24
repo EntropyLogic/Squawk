@@ -23,6 +23,20 @@ Design and protocol: [`docs/design/MESSAGES.md`](../../design/MESSAGES.md). Deci
 | `native-messages-assistant.png` | Asking the assistant why a message to Cleo was not confirmed. It answers from the open conversation's delivery state and the local glossary, then offers **Open draft to …**, a button. Nothing has been sent. |
 | `native-messages-drafted.png` | After pressing that button (from another conversation): Cleo's conversation opens with the drafted text in the message box, and a notice says to read it and press Send. The previous draft ("Heading down at 4") was replaced. |
 
+### Node settings and teams (ADR-010, 2026-11-24)
+
+| File | Shows |
+| --- | --- |
+| `native-node-settings.png` | Node settings for a simulated node on a private team channel. It shows the region, preset and frequency (916.375 MHz, slot 58, set by the channel's name), says the node is not on the public mesh, and offers **Join the public mesh…**. |
+| `native-public-plan.png` | The exact change. The main channel becomes public LongFast, the team channel moves to slot 2 with its key, and the frequency goes from 916.375 to 906.875 MHz. The notes are listed, and an approval box sits before **Back up and change**. |
+| `native-public-working.png`, `native-public-done.png` | Backing up, writing, restarting and checking, then "Done and checked" with the backup's file name. |
+| `native-node-channels.png`, `native-remove-plan.png` | The channel list marks a duplicate public channel (the first T-Echo's case). **Remove…** moves the later channel up a slot with its key. |
+| `native-team-create.png` | A new team "ERT", with an extra private channel "Command", on the public frequency, sharing exact location, and keeping LongFast. |
+| `native-team-setup.png` | Setting up a factory-fresh simulated radio as ERT-01. The button sits above the exact change: team channels with the team's key, name, region UNSET → US, and frequency slot 20. |
+| `native-team-done.png` | "ERT-01 is set up and checked", with **Next radio**. |
+| `native-team-qr.png` | The team's QR code for phones, with the warning that it carries the team's keys. The code in this image is a mock with no real key. |
+| `native-team-view.png` | The team's summary and its roster of radios. |
+
 ## Checks (2026-11-23)
 
 | Suite | Result |

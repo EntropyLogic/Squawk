@@ -239,6 +239,46 @@ impl Store {
         Ok(id)
     }
 
+    // ---- teams (ADR-010) -----------------------------------------------------------------
+
+    /// Records a team kit's description (no keys: those stay in the kit file).
+    pub fn mesh_team_insert(&mut self, file: &str, name: &str, summary: &serde_json::Value) -> Result<(), StoreError> {
+        self.conn.execute("INSERT INTO mesh_teams (file, name, summary_json, created_at) VALUES (?1, ?2, ?3, ?4)", params![file, name, summary.to_string(), now_rfc3339()])?;
+        Ok(())
+    }
+
+    /// Teams, newest first: (file, name, summary, created_at).
+    pub fn mesh_teams(&self) -> Result<Vec<(String, String, serde_json::Value, String)>, StoreError> {
+        let mut st = self.conn.prepare("SELECT file, name, summary_json, created_at FROM mesh_teams ORDER BY created_at DESC, file")?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)))?;
+        let mut out = vec![];
+        for row in rows {
+            let (file, name, summary, at) = row?;
+            out.push((file, name, serde_json::from_str(&summary).unwrap_or(serde_json::Value::Null), at));
+        }
+        Ok(out)
+    }
+
+    pub fn mesh_team_delete(&mut self, file: &str) -> Result<bool, StoreError> {
+        Ok(self.conn.execute("DELETE FROM mesh_teams WHERE file = ?1", params![file])? > 0)
+    }
+
+    /// A radio set up from a team (again: the latest result counts).
+    pub fn mesh_team_member_upsert(&mut self, file: &str, device: &str, long_name: &str, short_name: &str, verified: bool) -> Result<(), StoreError> {
+        self.conn.execute("INSERT INTO mesh_team_members (team_file, device_id, long_name, short_name, set_up_at, verified) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            ON CONFLICT (team_file, device_id) DO UPDATE SET long_name = excluded.long_name, short_name = excluded.short_name, set_up_at = excluded.set_up_at, verified = excluded.verified",
+            params![file, device, long_name, short_name, now_rfc3339(), verified as i64])?;
+        Ok(())
+    }
+
+    /// The radios set up from a team: (device, long name, short name, set up at, verified), in setup order.
+    #[allow(clippy::type_complexity)]
+    pub fn mesh_team_members(&self, file: &str) -> Result<Vec<(String, String, String, String, bool)>, StoreError> {
+        let mut st = self.conn.prepare("SELECT device_id, long_name, short_name, set_up_at, verified FROM mesh_team_members WHERE team_file = ?1 ORDER BY set_up_at, device_id")?;
+        let rows = st.query_map(params![file], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get::<_, i64>(4)? != 0)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// After a settings change moved a group to another slot (same name), its conversation
     /// follows it, so the history stays with the group. Only when the name is in exactly one
     /// slot now and that slot has no conversation of its own yet.

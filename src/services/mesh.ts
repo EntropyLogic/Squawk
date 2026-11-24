@@ -36,7 +36,23 @@ export interface PortInfo { port: string; description: string | null; likely: bo
 export interface InviteLink { url: string; name: string; privacy: Privacy }
 export interface InvitePreview { token: string; channels: { name: string; privacy: Privacy }[]; lora: LoraView | null; differences: string[]; freeSlots: number[] }
 /** Node settings (ADR-010): a closed set of changes; keys are never part of a request. */
-export type ConfigRequest = { recipe: 'public_longfast'; keepOldPrimary: boolean } | { recipe: 'remove_channel'; index: number };
+export type ConfigRequest =
+  | { recipe: 'public_longfast'; keepOldPrimary: boolean }
+  | { recipe: 'remove_channel'; index: number }
+  | { recipe: 'apply_team'; team: string; longName: string; shortName: string };
+
+/** Teams (ADR-010): one set of channels and radio settings for many radios. Keys stay in the kit file. */
+export interface TeamSpec {
+  name: string; extraChannels: string[]; region: string; modemPreset?: string; frequency: 'public' | 'separate'; hopLimit?: number;
+  prefix: string; location: 'exact' | 'approximate' | 'off'; publicChannel: boolean;
+}
+export interface TeamMember { deviceId: string; longName: string; shortName: string; setUpAt: string; verified: boolean }
+export interface TeamInfo {
+  file: string; name: string; channels: { name: string; privacy: Privacy }[]; region: string; modemPreset: string; channelNum: number; hopLimit: number;
+  frequency: Freq | null; prefix: string; location: 'exact' | 'approximate' | 'off'; publicChannel: boolean; notes: string[];
+  createdAt: string; members: TeamMember[]; nextName: { longName: string; shortName: string };
+}
+export interface TeamLink { url: string; name: string }
 export interface ChannelSide { role: 'PRIMARY' | 'SECONDARY' | 'DISABLED'; name: string; privacy: Privacy | null }
 export interface Freq { slot: number | null; mhz: number }
 /** The exact change, for the user to review. `digest` binds the approval to this plan. */
@@ -96,6 +112,12 @@ export class MeshClient {
   restorePlan(file: string) { return this.invoke<ConfigPlan>('mesh_restore_plan', { file }); }
   /** Restores a backup. Call only after the user approved this plan (its digest). Backs up first. */
   restoreApply(deviceId: string, file: string, digest: string) { return this.invoke<ApplyOutcome>('mesh_restore_apply', { deviceId, file, digest }); }
+  /** Creates a team kit on this computer (fresh keys). Sends nothing and writes no radio. */
+  teamCreate(spec: TeamSpec) { return this.invoke<TeamInfo>('mesh_team_create', { spec }); }
+  teams() { return this.invoke<TeamInfo[]>('mesh_teams'); }
+  /** The team's setup link for phones. It carries the team's keys: show it, never store it. */
+  teamLink(file: string) { return this.invoke<TeamLink>('mesh_team_link', { file }); }
+  teamDelete(file: string) { return this.invoke<void>('mesh_team_delete', { file }); }
   async onEvent(handler: (e: MeshEvent) => void): Promise<() => void> {
     if (!this.listen) return () => undefined;
     return this.listen('mesh-event', e => handler(e.payload as MeshEvent));

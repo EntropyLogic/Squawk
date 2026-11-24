@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { AlertTriangle, Check, CheckCheck, Clock, Globe, Hash, Info, Link2, Lock, MessageSquarePlus, Plug, PlugZap, RefreshCw, Search, Send, ShieldCheck, SlidersHorizontal, Unplug, Users, X } from 'lucide-react';
+import { AlertTriangle, Check, CheckCheck, Clock, Globe, Hash, Info, Link2, Lock, MessageSquarePlus, Plug, PlugZap, RefreshCw, Search, Send, ShieldCheck, SlidersHorizontal, Unplug, Users, UsersRound, X } from 'lucide-react';
 import { describeError } from '../domain/adapterErrors';
 import {
   avatar, freqText, groupTitle, heardText, nodeName, presetName, PRIVACY_TEXT, statusText, TEXT_LIMIT_BYTES, utf8Bytes,
@@ -17,9 +17,10 @@ import {
 import { Badge, Button, Callout, Dialog, EmptyState, IconButton, Input, Progress, SearchInput, cx } from '../ui/kit';
 import { GroupWizard, InviteDialog, JoinDialog, PrivacyBadge } from './GroupDialogs';
 import { NodeSettingsDialog } from './NodeSettings';
+import { TeamDialog } from './TeamSetup';
 
 type Notify = (m: string, kind?: 'info' | 'success' | 'error') => void;
-type Modal = { kind: 'new' } | { kind: 'connect' } | { kind: 'node'; start?: 'overview' | 'public' } | { kind: 'group'; initial?: { name: string; privacy: 'private' | 'public' } } | { kind: 'join' } | { kind: 'invite'; index: number } | null;
+type Modal = { kind: 'new' } | { kind: 'connect' } | { kind: 'team' } | { kind: 'node'; start?: 'overview' | 'public' } | { kind: 'group'; initial?: { name: string; privacy: 'private' | 'public' } } | { kind: 'join' } | { kind: 'invite'; index: number } | null;
 /** From the assistant's buttons: open a conversation with a draft, or the group form filled in. The user still sends or approves. */
 export type MessagesRequest =
   | { kind: 'draft'; conversationId: string | null; nodeNum: number | null; to: string; text: string; nonce: number }
@@ -196,7 +197,9 @@ export function MessagesPage({ client, notify, parrot, request, onRequestHandled
         <div className="msg-actions">
           <Button size="sm" variant="primary" icon={<MessageSquarePlus size={14} />} disabled={!nodes.length} onClick={() => setModal({ kind: 'new' })}>New message</Button>
           <Button size="sm" icon={<Users size={14} />} disabled={!connected} title={connected ? 'Create a group on your node' : 'Connect your node to create a group'} onClick={() => setModal({ kind: 'group' })}>New group</Button>
-          <IconButton label="Join a group from an invite link" icon={<Link2 size={15} />} disabled={!connected} onClick={() => setModal({ kind: 'join' })} />
+          <Button size="sm" variant="ghost" className="msg-team" icon={<UsersRound size={14} />} title="Give several radios the same private channels and settings, so they can talk to each other"
+          onClick={() => setModal({ kind: 'team' })}>Team setup</Button>
+        <IconButton label="Join a group from an invite link" icon={<Link2 size={15} />} disabled={!connected} onClick={() => setModal({ kind: 'join' })} />
         </div>
         {connected && status.queued > 0 && <div className="msg-queued" role="status"><Clock size={14} /><span className="grow">{status.queued} message{status.queued === 1 ? '' : 's'} saved while disconnected, not sent yet.</span></div>}
         <nav className="conv-list">{shown.map(c => <ConversationRow key={c.id} c={c} active={c.id === selected} onOpen={() => setSelected(c.id)} />)}
@@ -206,7 +209,7 @@ export function MessagesPage({ client, notify, parrot, request, onRequestHandled
 
     <section className="msg-main" aria-label="Conversation">
       {neverConnected || (!connected && !current)
-        ? <ConnectPanel client={client} status={status} parrot={parrot} onConnect={connect} />
+        ? <ConnectPanel client={client} status={status} parrot={parrot} onConnect={connect} onTeam={() => setModal({ kind: 'team' })} />
         : current
           ? <Thread key={current.id} c={current} messages={messages} nodes={nodeByNum} myNum={device?.num ?? 0} connected={connected && sameDevice}
               detailsOpen={details} onToggleDetails={() => setDetails(d => !d)} onSend={sendText} onResend={m => void resend(m)} client={client}
@@ -221,6 +224,8 @@ export function MessagesPage({ client, notify, parrot, request, onRequestHandled
     {modal?.kind === 'connect' && <Dialog width={560} title="Connect a node" onClose={() => setModal(null)} footer={<Button onClick={() => setModal(null)}>Close</Button>}>
       <ConnectPanel client={client} status={status} parrot={parrot} onConnect={connect} compact /></Dialog>}
     {modal?.kind === 'node' && connected && <NodeSettingsDialog client={client} status={status} notify={notify} start={modal.start}
+      onChanged={() => void refresh()} onClose={() => setModal(null)} />}
+    {modal?.kind === 'team' && <TeamDialog client={client} status={status} notify={notify} connect={connect} lastPort={lastPort}
       onChanged={() => void refresh()} onClose={() => setModal(null)} />}
     {modal?.kind === 'new' && <NewMessageDialog nodes={nodes} onPick={num => void openDirect(num)} onClose={() => setModal(null)} />}
     {modal?.kind === 'group' && <GroupWizard client={client} status={status} notify={notify} initial={modal.initial} onClose={() => setModal(null)} onCreated={index => void afterGroup(index)} />}
@@ -425,7 +430,7 @@ function DetailsPanel({ c, node, status, client, connected, onClose, onInvite, o
   </aside>;
 }
 
-function ConnectPanel({ client, status, parrot, onConnect, compact }: { client: MeshClient; status: MeshStatus; parrot: string; onConnect: (t: 'serial' | 'simulator', port?: string) => Promise<unknown>; compact?: boolean }) {
+function ConnectPanel({ client, status, parrot, onConnect, compact, onTeam }: { client: MeshClient; status: MeshStatus; parrot: string; onConnect: (t: 'serial' | 'simulator', port?: string) => Promise<unknown>; compact?: boolean; onTeam?: () => void }) {
   const [ports, setPorts] = useState<PortInfo[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const look = useCallback(async () => { setPorts(null); setPorts(await client.discover().catch(() => [])); }, [client]);
@@ -449,6 +454,10 @@ function ConnectPanel({ client, status, parrot, onConnect, compact }: { client: 
       {ports && <Button size="sm" variant="ghost" icon={<RefreshCw size={13} />} onClick={() => void look()}>Look again</Button>}
     </div>
       : <Callout tone="amber">The Meshtastic client isn't set up on this computer yet. Set it up once with <code>scripts/meshtastic-dev-setup.sh</code>, then reopen Messages.</Callout>}
+    {onTeam && <div className="connect-sim">
+      <Button variant="ghost" icon={<UsersRound size={14} />} onClick={onTeam}>Set up a team's radios…</Button>
+      <span className="faint small">Give several radios the same private channels and settings, so they can talk to each other.</span>
+    </div>}
     {status.simulatorAvailable && <div className="connect-sim">
       <Button variant="ghost" loading={busy === 'simulator'} disabled={!!busy} onClick={() => void go('simulator')}>Try a simulated mesh</Button>
       <span className="faint small">No radio: a pretend mesh for trying Messages. It is always labelled Simulated.</span>

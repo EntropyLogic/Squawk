@@ -43,7 +43,7 @@ async function open(native) {
       device: { num: ME, id: '!5a0b0001', longName: 'Squawk simulator', shortName: 'SQK', hwModel: 'SIMULATED', firmware: 'simulated', simulated: true },
       channels: [{ index: 0, role: 'PRIMARY', name: '', privacy: 'public' }, { index: 1, role: 'SECONDARY', name: 'Trailhead', privacy: 'private' }, ...[2, 3, 4, 5, 6, 7].map(i => ({ index: i, role: 'DISABLED', name: '', privacy: null }))],
       lora: { usePreset: true, modemPreset: 'LONG_FAST', region: 'US', hopLimit: 3, txEnabled: true, channelNum: 0, overrideFrequency: 0, slot: 20, frequencyMhz: 906.875 },
-      backups: [],
+      backups: [], teams: [],
       nodes: [
         { num: ANA, id: '!5a0b00a1', longName: 'Ana (base camp)', shortName: 'ANA', hwModel: 'T_ECHO', lastHeard: nowS - 120, snr: 7.5, hopsAway: 0, hasPublicKey: true, alias: null },
         { num: BEN, id: '!5a0b00b2', longName: 'Ben', shortName: 'BEN', hwModel: 'HELTEC_V3', lastHeard: nowS - 2400, snr: 2, hopsAway: 1, hasPublicKey: true, alias: null },
@@ -187,7 +187,15 @@ async function open(native) {
         }
         case 'mesh_resend': { const m = Object.values(mesh.msgs).flat().find(x => x.id === a.messageId); m.status = 'sending'; m.attempts += 1; setTimeout(() => { m.status = 'delivered'; meshEmit({ kind: 'status', message: { ...m } }); }, 700); return { ...m }; }
         case 'mesh_alias': return null;
-        case 'mesh_config_plan': if (a.request.recipe === 'remove_channel') return { digest: 'c'.repeat(64), kind: 'remove_channel', region: 'US', restart: true, nothingToDo: false, blockers: [], settings: [],
+        case 'mesh_config_plan': if (a.request.recipe === 'apply_team') return { digest: 'd'.repeat(64), kind: 'apply_team', region: 'UNSET', restart: true, nothingToDo: false, blockers: [],
+            channels: [{ slot: 0, before: { role: 'PRIMARY', name: '', privacy: 'public' }, after: { role: 'PRIMARY', name: 'ERT', privacy: 'private' }, key: "the team's key" },
+                       { slot: 1, before: null, after: { role: 'SECONDARY', name: 'Command', privacy: 'private' }, key: "the team's key" },
+                       { slot: 2, before: null, after: { role: 'SECONDARY', name: '', privacy: 'public' }, key: "the team's key" }],
+            settings: [{ label: 'Radio name', before: 'Meshtastic 3f2a', after: a.request.longName }, { label: 'Short name', before: '3f2a', after: a.request.shortName },
+                       { label: 'Region', before: 'UNSET', after: 'US' }, { label: 'Frequency slot', before: 'automatic (from the main channel)', after: 'slot 20' }],
+            frequency: { before: null, after: { slot: 20, mhz: 906.875 } },
+            notes: ['The region is set to US.'] };
+          if (a.request.recipe === 'remove_channel') return { digest: 'c'.repeat(64), kind: 'remove_channel', region: 'US', restart: true, nothingToDo: false, blockers: [], settings: [],
             channels: [{ slot: 1, before: { role: 'SECONDARY', name: '', privacy: 'public' }, after: { role: 'SECONDARY', name: 'Basecamp', privacy: 'private' }, key: 'its own key, unchanged' },
                        { slot: 2, before: { role: 'SECONDARY', name: 'Basecamp', privacy: 'private' }, after: null, key: null }],
             frequency: { before: { slot: 20, mhz: 906.875 }, after: { slot: 20, mhz: 906.875 } },
@@ -201,7 +209,13 @@ async function open(native) {
           notes: [...(a.request.keepOldPrimary ? ['“Basecamp” moves to slot 2 with the same key, so you can still read and post in it.'] : ['The current main channel is removed from the node. Its key stays in the backup.']),
             'Anyone with Meshtastic nearby can read the public channel.', 'Your location is not shared on the public channel. You can change that in the Meshtastic app.',
             'People on your old frequency who don\'t make the same change will stop hearing this node.'] };
-        case 'mesh_config_apply': {
+        case 'mesh_config_apply': if (a.request.recipe === 'apply_team') {
+          await new Promise(r => setTimeout(r, 900));
+          const t = mesh.teams.find(x => x.file === a.request.team);
+          if (t) { t.members.push({ deviceId: '!5a0b0001', longName: a.request.longName, shortName: a.request.shortName, setUpAt: new Date().toISOString(), verified: true }); t.nextName = { longName: t.prefix + '-02', shortName: t.prefix.slice(0, 2).toUpperCase() + '02' }; }
+          mesh.device = { ...mesh.device, longName: a.request.longName, shortName: a.request.shortName };
+          return { verified: true, problems: [], backup: { file: 'meshtastic-!5a0b0001-20261124T031500Z.json', sha256: 'e'.repeat(64) }, status: meshStatus() };
+        } else {
           await new Promise(r => setTimeout(r, window.__slowApply ? 6000 : 900));
           mesh.channels[0] = { index: 0, role: 'PRIMARY', name: '', privacy: 'public' }; mesh.channels[2] = { index: 2, role: 'SECONDARY', name: 'Basecamp', privacy: 'private' };
           Object.assign(mesh.lora, { slot: 20, frequencyMhz: 906.875 });
@@ -210,6 +224,12 @@ async function open(native) {
           return { verified: true, problems: [], backup: { file, sha256: 'b'.repeat(64) }, status: meshStatus() };
         }
         case 'mesh_backups': return mesh.backups;
+        case 'mesh_teams': return mesh.teams;
+        case 'mesh_team_create': { const sp = a.spec; const t = { file: 'team-ert-0a1b2c3d.json', name: sp.name, channels: [{ name: sp.name, privacy: 'private' }, ...sp.extraChannels.map(n => ({ name: n, privacy: 'private' })), ...(sp.publicChannel ? [{ name: '', privacy: 'public' }] : [])],
+          region: sp.region, modemPreset: 'LONG_FAST', channelNum: 20, hopLimit: 3, frequency: { slot: 20, mhz: 906.875 }, prefix: sp.prefix, location: sp.location, publicChannel: sp.publicChannel, notes: [],
+          createdAt: new Date().toISOString(), members: [], nextName: { longName: sp.prefix + '-01', shortName: sp.prefix.slice(0, 2).toUpperCase() + '01' } }; mesh.teams.unshift(t); return t; }
+        case 'mesh_team_link': return { url: 'https://meshtastic.org/e/#CjESIDEyMzQ1Njc4OTBhYmNkZWZEZW1vT25seU5vdEFLZXkxMjM0GgNFUlQ6AggNEgsIARgBIAM4A0AUSAE', name: 'ERT' };
+        case 'mesh_team_delete': mesh.teams = mesh.teams.filter(t => t.file !== a.file); return null;
         case 'mesh_group_add': { const ch = mesh.channels[a.index]; Object.assign(ch, { role: 'SECONDARY', name: a.name, privacy: a.privacy }); mesh.convs.unshift({ id: 'cv-g' + a.index, deviceId: '!5a0b0001', kind: 'group', peerNum: null, channelIndex: a.index, channelName: a.name, title: a.name, subtitle: null, privacy: a.privacy, lastText: null, lastDirection: null, lastAt: new Date().toISOString(), unread: 0, draft: null, lastHeard: null }); return { ...ch }; }
         case 'mesh_invite': { const ch = mesh.channels[a.index]; return { url: 'https://meshtastic.org/e/?add=true#CiQSIDEyMzQ1Njc4OTBhYmNkZWZEZW1vT25seU5vdEFLZXkxMjM0GglSaWRnZSBjcmV3EgYIARACOAM', name: ch.name, privacy: ch.privacy ?? 'public' }; }
         case 'mesh_invite_parse': return { token: 'tok', channels: [{ name: 'Valley net', privacy: 'private' }], lora: { usePreset: true, modemPreset: 'MEDIUM_FAST', region: 'US', hopLimit: 3, txEnabled: true, channelNum: 20 },
@@ -461,6 +481,19 @@ const scenes = {
   'native-node-channels': async p => { await p.addInitScript(() => { window.__meshDup = true; }); await p.reload(); await p.waitForTimeout(700); await nav(p, 'Messages'); await p.waitForTimeout(500); await p.getByRole('button', { name: 'Node settings' }).click(); await p.waitForTimeout(400); },
   'native-remove-plan': async p => { await p.addInitScript(() => { window.__meshDup = true; }); await p.reload(); await p.waitForTimeout(700); await nav(p, 'Messages'); await p.waitForTimeout(500); await p.getByRole('button', { name: 'Node settings' }).click(); await p.waitForTimeout(300);
     await p.getByRole('button', { name: /Remove/ }).first().click(); await p.waitForTimeout(500); },
+  'native-team-create': async p => { await nav(p, 'Messages'); await p.waitForTimeout(500); await p.getByRole('button', { name: /^Team setup/ }).click(); await p.waitForTimeout(400);
+    await p.locator('#team-name').fill('ERT'); await p.locator('#team-extra').fill('Command'); await p.waitForTimeout(150); },
+  'native-team-view': async p => { await nav(p, 'Messages'); await p.waitForTimeout(500); await p.getByRole('button', { name: /^Team setup/ }).click(); await p.waitForTimeout(400);
+    await p.locator('#team-name').fill('ERT'); await p.locator('#team-extra').fill('Command'); await p.getByRole('button', { name: 'Create team' }).click(); await p.waitForTimeout(500); },
+  'native-team-setup': async p => { await nav(p, 'Messages'); await p.waitForTimeout(500); await p.getByRole('button', { name: /^Team setup/ }).click(); await p.waitForTimeout(400);
+    await p.locator('#team-name').fill('ERT'); await p.locator('#team-extra').fill('Command'); await p.getByRole('button', { name: 'Create team' }).click(); await p.waitForTimeout(500);
+    await p.getByRole('button', { name: /Set up radios/ }).click(); await p.waitForTimeout(900); },
+  'native-team-done': async p => { await nav(p, 'Messages'); await p.waitForTimeout(500); await p.getByRole('button', { name: /^Team setup/ }).click(); await p.waitForTimeout(400);
+    await p.locator('#team-name').fill('ERT'); await p.locator('#team-extra').fill('Command'); await p.getByRole('button', { name: 'Create team' }).click(); await p.waitForTimeout(500);
+    await p.getByRole('button', { name: /Set up radios/ }).click(); await p.waitForTimeout(900); await p.getByRole('button', { name: /^Back up and set up as/ }).click(); await p.waitForTimeout(1500); },
+  'native-team-qr': async p => { await nav(p, 'Messages'); await p.waitForTimeout(500); await p.getByRole('button', { name: /^Team setup/ }).click(); await p.waitForTimeout(400);
+    await p.locator('#team-name').fill('ERT'); await p.getByRole('button', { name: 'Create team' }).click(); await p.waitForTimeout(500);
+    await p.getByRole('button', { name: /QR code for phones/ }).click(); await p.waitForTimeout(600); },
   'native-messages-offline': async p => { await p.addInitScript(() => { window.__meshOffline = true; }); await p.reload(); await p.waitForTimeout(700); await nav(p, 'Messages'); await p.waitForTimeout(700); },
   // Library: Add channel opens the repeater search (starts near Your area).
   'native-add-channel-near': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700); },

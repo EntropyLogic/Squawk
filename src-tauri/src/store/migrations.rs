@@ -22,6 +22,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration { version: 5, name: "sdr_presets", sql: include_str!("../../migrations/0005_sdr_presets.sql") },
     Migration { version: 6, name: "repeater_coordinates", sql: include_str!("../../migrations/0006_repeater_coordinates.sql") },
     Migration { version: 7, name: "messages", sql: include_str!("../../migrations/0007_messages.sql") },
+    Migration { version: 8, name: "mesh_teams", sql: include_str!("../../migrations/0008_mesh_teams.sql") },
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -90,7 +91,7 @@ pub fn migrate(conn: &mut Connection, migrations: &[Migration]) -> Result<u32, M
 #[cfg(test)]
 mod tests {
     /// The newest schema version this build knows.
-    const LATEST: u32 = 7;
+    const LATEST: u32 = 8;
     use super::*;
 
     #[test]

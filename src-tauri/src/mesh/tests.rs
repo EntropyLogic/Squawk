@@ -23,6 +23,7 @@ fn service() -> Arc<MeshService> {
         script: PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../adapters/meshtastic/meshtastic_worker.py")),
         extra_env: vec![("SQUAWK_MESH_SIM_SPEED".into(), "0.01".into())],
         backup_dir: None,
+        teams_dir: None,
     }))
 }
 
@@ -34,6 +35,7 @@ fn team_service(backups: &std::path::Path) -> Arc<MeshService> {
         script: PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../adapters/meshtastic/meshtastic_worker.py")),
         extra_env: vec![("SQUAWK_MESH_SIM_SPEED".into(), "0.01".into()), ("SQUAWK_MESH_SIM_PRIMARY".into(), "private".into())],
         backup_dir: Some(backups.to_path_buf()),
+        teams_dir: Some(backups.join("teams")),
     }))
 }
 
@@ -246,3 +248,44 @@ async fn joining_the_public_mesh_backs_up_writes_verifies_and_restores() {
     assert_eq!(mesh.restore_plan("../../etc/passwd").await.unwrap_err().code(), "BAD_REQUEST");
 }
 
+
+#[tokio::test]
+async fn a_team_kit_sets_up_radios_one_after_another() {
+    use settings::ConfigRequest;
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(StdMutex::new(Store::open_in_memory().unwrap()));
+    let mesh = Arc::new(MeshService::new(MeshConfig {
+        venv_python: None, system_python: Some(python()),
+        script: PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../adapters/meshtastic/meshtastic_worker.py")),
+        extra_env: vec![("SQUAWK_MESH_SIM_SPEED".into(), "0.01".into()), ("SQUAWK_MESH_SIM_PRIMARY".into(), "fresh".into())],
+        backup_dir: Some(dir.path().join("backups")), teams_dir: Some(dir.path().join("teams")),
+    }));
+    let spec: team::TeamSpec = serde_json::from_value(json!({ "name": "ERT", "extraChannels": ["Command"], "region": "US", "frequency": "public",
+        "prefix": "ERT", "location": "exact", "publicChannel": true })).unwrap();
+    // Creating a team needs no radio.
+    let kit = mesh.team_create(&store, &spec).await.unwrap();
+    assert_eq!(kit.summary.channels.iter().map(|c| c.privacy.as_str()).collect::<Vec<_>>(), ["private", "private", "public"]);
+    assert_eq!((kit.next_name.long_name.as_str(), kit.next_name.short_name.as_str()), ("ERT-01", "ER01"));
+    let file = kit.summary.file.clone();
+    let (sink, _events) = sink();
+    mesh.clone().connect(store.clone(), "simulator", None, sink.clone()).await.unwrap();
+    let req = ConfigRequest::ApplyTeam { team: file.clone(), long_name: "ERT-01".into(), short_name: "ER01".into() };
+    let plan = mesh.config_plan(&req).await.unwrap();
+    assert!(plan.settings.iter().any(|s| s.label == "Region" && s.after == "US"), "{:?}", plan.settings);
+    let done = mesh.config_apply(&store, "!5a0b0001", &req, &plan.digest, &sink).await.unwrap();
+    assert!(done.verified, "{:?}", done.problems);
+    assert_eq!(done.status.device.as_ref().unwrap().long_name.as_deref(), Some("ERT-01"));
+    let teams = mesh.teams(&store).unwrap();
+    assert_eq!(teams[0].members.iter().map(|m| (m.long_name.as_str(), m.verified)).collect::<Vec<_>>(), [("ERT-01", true)]);
+    assert_eq!(teams[0].next_name.long_name, "ERT-02", "the next radio gets the next name");
+    // The phone link carries the team; it is returned, not stored or audited.
+    let link = mesh.team_link(&store, &file).await.unwrap();
+    assert!(link.url.starts_with("https://meshtastic.org/e/#"));
+    let audit = serde_json::to_string(&store.lock().unwrap().recent_audit(50).unwrap()).unwrap();
+    assert!(audit.contains("mesh.team.create") && audit.contains("mesh.team.link") && !audit.contains(&link.url[26..]));
+    assert_eq!(mesh.team_link(&store, "../team-x-00000000.json").await.unwrap_err().code(), "BAD_REQUEST");
+    // Deleting the team removes its keys from this computer; the radio keeps its settings.
+    mesh.team_delete(&store, &file).unwrap();
+    assert!(mesh.teams(&store).unwrap().is_empty());
+    assert!(!dir.path().join("teams").join(&file).exists());
+}
