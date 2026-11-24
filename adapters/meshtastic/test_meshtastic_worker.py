@@ -300,5 +300,50 @@ class NodeSettingsTests(SimulatorProtocolTests.__base__):
         self.assertEqual(self.call("config_plan", request={"recipe": "factory_reset"})[0]["error"]["code"], "BAD_REQUEST")
 
 
+class RestartTests(unittest.TestCase):
+    """SerialSession.restart against a scripted node: it reads settings back only after a real restart."""
+
+    class Iface:
+        def __init__(self, count):
+            self.myInfo = type("MyInfo", (), {"reboot_count": count})()
+            self.closed = False
+        def close(self):
+            self.closed = True
+
+    def session(self, opens, port_seen):
+        s = mw.SerialSession.__new__(mw.SerialSession)
+        s.port, s.closing, s.iface = "/dev/cu.test", False, self.Iface(5)
+        s.opened = []
+        def opener():
+            i = opens.pop(0)
+            s.opened.append(i)
+            return i
+        s._open = opener
+        return s, port_seen
+
+    def run_restart(self, s, port_seen):
+        real_exists, real_sleep = mw.os.path.exists, mw.time.sleep
+        mw.os.path.exists = lambda p: port_seen.pop(0) if port_seen else True
+        mw.time.sleep = lambda x: None
+        try:
+            s.restart(settle=0.0, total=5.0, give_up_waiting=5.0, poll=0.0)
+        finally:
+            mw.os.path.exists, mw.time.sleep = real_exists, real_sleep
+
+    def test_a_node_that_restarts_late_is_read_after_its_restart(self):
+        # The port stays at first; the first reopen still sees the old restart count, so it waits.
+        s, seen = self.session([self.Iface(5), self.Iface(6)], [True, False, False, True])
+        self.run_restart(s, seen)
+        self.assertEqual([i.myInfo.reboot_count for i in s.opened], [5, 6])
+        self.assertTrue(s.opened[0].closed, "the pre-restart connection was closed")
+        self.assertIs(s.iface, s.opened[1])
+        self.assertFalse(s.closing)
+
+    def test_a_node_whose_port_vanishes_is_read_once_it_returns(self):
+        s, seen = self.session([self.Iface(6)], [False, False, True])
+        self.run_restart(s, seen)
+        self.assertEqual(len(s.opened), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

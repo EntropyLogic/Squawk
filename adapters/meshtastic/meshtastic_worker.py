@@ -546,20 +546,31 @@ class SerialSession:
         self.iface.localNode.commitSettingsTransaction()
         time.sleep(2.0)   # let the serial writes reach the node before the port goes away
 
-    def restart(self, settle=12.0, total=100.0):
-        """The node saves and restarts a few seconds after a commit. Close our side, wait for its
-        USB port to go and come back (or for `settle` seconds if it never goes), then reopen and
-        read everything again. Reconnecting only reads."""
+    def _reboot_count(self):
+        try:
+            return int(self.iface.myInfo.reboot_count)
+        except Exception:
+            return None
+
+    def _open(self):
         import meshtastic.serial_interface
+        return meshtastic.serial_interface.SerialInterface(devPath=self.port, timeout=45)
+
+    def restart(self, settle=8.0, total=120.0, give_up_waiting=60.0, poll=0.5):
+        """The node saves and restarts a few seconds after a commit (how long varies by board and
+        firmware). Close our side, then reopen once its USB port has gone and come back, or after
+        `settle` seconds if the port stays (boards with a USB-serial chip). Reading the node's
+        restart counter tells us whether it has really restarted; until it has, close and wait
+        again, so the settings are read back from the saved copy. Reconnecting only reads."""
+        before = self._reboot_count()
         self.closing = True
         old, self.iface = self.iface, None
         try:
             old.close()
         except Exception:
             pass
-        t0, gone = time.monotonic(), False
+        t0, gone, gone_at = time.monotonic(), False, None
         is_path = self.port.startswith("/dev/")
-        gone_at = None
         while time.monotonic() - t0 < total:
             exists = os.path.exists(self.port) if is_path else True
             if not exists and gone_at is None:
@@ -579,14 +590,25 @@ class SerialSession:
             if exists and (gone or time.monotonic() - t0 > settle):
                 time.sleep(2.0 if gone else 0.0)
                 try:
-                    self.iface = meshtastic.serial_interface.SerialInterface(devPath=self.port, timeout=45)
-                    break
+                    self.iface = self._open()
                 except Exception as e:
                     diag(f"reopen after restart failed ({type(e).__name__}); trying again")
                     self.iface = None
                     time.sleep(2.0)
-            else:
-                time.sleep(0.5)
+                    continue
+                after = self._reboot_count()
+                waited = time.monotonic() - t0
+                if before is not None and after is not None and after <= before and waited < give_up_waiting:
+                    diag("the node has not restarted yet; waiting")   # it would restart under us mid-check
+                    try:
+                        self.iface.close()
+                    except Exception:
+                        pass
+                    self.iface, gone, gone_at = None, False, None
+                    time.sleep(3.0)
+                    continue
+                break
+            time.sleep(poll)
         self.closing = False
         if self.iface is None:
             raise WorkerError("RESTART_TIMEOUT", "the node did not come back after restarting. Check the cable, then reconnect; Squawk will show its settings")
