@@ -17,12 +17,17 @@ Safety (docs/decisions/ADR-009-meshtastic-messaging.md):
     pressed Send. There is no retry here: the node's own retransmissions are the protocol's.
   - Channel keys (PSKs) never appear in a response or event, except `invite`, whose link
     carries the key by design. Parsed invites keep their key in this process (a token).
-  - Channel writes only fill an empty (DISABLED) secondary slot, after checking the slot is
-    still empty; the radio-wide LoRa settings are never changed. (The library's own setURL
-    would also overwrite the LoRa config, so it is not used.)
+  - Group writes (add_group, join_invite) only fill an empty (DISABLED) secondary slot.
+  - Node settings (config_apply, restore_apply; ADR-010) change a node only with a digest the
+    user approved in a preview of the exact change. Each one first writes a backup file, then
+    writes in one settings transaction, waits for the node to restart, reads the settings back
+    and reports any difference. Nothing is retried. Keys in a change are symbolic (default,
+    copy of a slot, from the backup), so the core and UI never handle them.
+  - The library's own setURL is not used (in add-only mode it still overwrites the LoRa config).
   - stdout is the protocol; stderr gets short diagnostics without message text or keys.
 """
 import base64
+import hashlib
 import json
 import os
 import re
@@ -278,7 +283,10 @@ class SimSession:
         self.channels = [{"index": 0, "role": "PRIMARY", "name": "", "psk": b"\x01", "uplink": False, "downlink": False},
                          {"index": 1, "role": "SECONDARY", "name": "Trailhead", "psk": bytes(range(32)), "uplink": False, "downlink": False}]
         self.channels += [{"index": i, "role": "DISABLED", "name": "", "psk": b"", "uplink": False, "downlink": False} for i in range(2, 8)]
-        self.lora = {"usePreset": True, "modemPreset": "LONG_FAST", "region": "US", "hopLimit": 3, "txEnabled": True, "channelNum": 0}
+        self.lora = {"usePreset": True, "modemPreset": "LONG_FAST", "region": "US", "hopLimit": 3, "txEnabled": True, "channelNum": 0,
+                     "overrideFrequency": 0, "bandwidth": 0, "spreadFactor": 0, "codingRate": 0}
+        if os.environ.get("SQUAWK_MESH_SIM_PRIMARY") == "private":   # a node set up for a private team, off the public mesh
+            self.channels[0] = {"index": 0, "role": "PRIMARY", "name": "Basecamp", "psk": bytes(range(100, 132)), "uplink": False, "downlink": False, "positionPrecision": 13}
         n = self.now
         self.nodes = {
             self.ANA: {"num": self.ANA, "user": {"longName": "Ana (base camp)", "shortName": "ANA", "hwModel": "T_ECHO", "publicKey": "x"}, "lastHeard": n - 120, "snr": 7.5, "hopsAway": 0},
@@ -352,6 +360,26 @@ class SimSession:
     def write_channel(self, index, settings):
         self.channels[index] = dict(settings, index=index, role="SECONDARY")
 
+    # node settings (ADR-010): the same steps as a real node, in memory
+    def config_for_backup(self):
+        return {"lora": dict(self.lora)}
+
+    def begin(self):
+        pass
+
+    def write_channel_full(self, index, role, name, psk, uplink, downlink, position_precision):
+        self.channels[index] = {"index": index, "role": role, "name": name if role != "DISABLED" else "", "psk": psk if role != "DISABLED" else b"",
+                                "uplink": uplink, "downlink": downlink, "positionPrecision": position_precision}
+
+    def set_lora(self, changes):
+        self.lora.update(changes)
+
+    def commit(self):
+        pass
+
+    def restart(self):
+        time.sleep(0.3 * self.speed)   # a pretend restart; the state stays in this process
+
     def close(self):
         self.closed = True
         for t in self.timers:
@@ -397,12 +425,14 @@ class SerialSession:
             diag(f"dropped a packet that could not be read ({type(e).__name__})")
 
     def _on_lost(self, interface=None, topic=None):
+        if interface is not None and self.iface is not None and interface is not self.iface:
+            return   # the interface closed for a restart, not this one
         if not self.closing:
             event("connection", {"state": "lost", "detail": "the node stopped answering (cable unplugged, or it restarted)"})
 
     def _on_node(self, node=None, interface=None):
         v = node_view(node or {})
-        if v:
+        if v and v["num"] != self._my_num():   # our own node is not a contact
             event("node", v)
 
     def identity(self):
@@ -437,7 +467,8 @@ class SerialSession:
         l = self.iface.localNode.localConfig.lora
         return {"usePreset": l.use_preset, "modemPreset": config_pb2.Config.LoRaConfig.ModemPreset.Name(l.modem_preset),
                 "bandwidth": l.bandwidth, "spreadFactor": l.spread_factor, "codingRate": l.coding_rate,
-                "region": config_pb2.Config.LoRaConfig.RegionCode.Name(l.region), "hopLimit": l.hop_limit, "txEnabled": l.tx_enabled, "channelNum": l.channel_num}
+                "region": config_pb2.Config.LoRaConfig.RegionCode.Name(l.region), "hopLimit": l.hop_limit, "txEnabled": l.tx_enabled, "channelNum": l.channel_num,
+                "overrideFrequency": round(float(l.override_frequency), 4)}
 
     def send_text(self, text, to, channel_index):
         dest = "^all" if to == BROADCAST else to
@@ -454,6 +485,112 @@ class SerialSession:
         ch.settings.downlink_enabled = bool(settings.get("downlink", False))
         self.iface.localNode.writeChannel(index)
 
+    # node settings (ADR-010) -----------------------------------------------------------------
+    SECRET_FIELDS = {"private_key", "admin_key", "wifi_psk", "password"}
+
+    def config_for_backup(self):
+        """Every config and module config section, minus identity keys and passwords."""
+        from google.protobuf.json_format import MessageToDict
+        def strip(d):
+            if isinstance(d, dict):
+                return {k: strip(v) for k, v in d.items() if k not in self.SECRET_FIELDS}
+            return d
+        node = self.iface.localNode
+        out = {}
+        for kind, msg in (("config", node.localConfig), ("moduleConfig", node.moduleConfig)):
+            try:
+                out[kind] = strip(MessageToDict(msg, preserving_proto_field_name=True))
+            except Exception as e:
+                out[kind] = {"unreadable": type(e).__name__}
+        out["lora"] = self.lora
+        return out
+
+    def begin(self):
+        self.iface.localNode.beginSettingsTransaction()
+
+    def write_channel_full(self, index, role, name, psk, uplink, downlink, position_precision):
+        from meshtastic.protobuf import channel_pb2
+        roles = {"PRIMARY": channel_pb2.Channel.Role.PRIMARY, "SECONDARY": channel_pb2.Channel.Role.SECONDARY, "DISABLED": channel_pb2.Channel.Role.DISABLED}
+        ch = self.iface.localNode.channels[index]
+        ch.index = index
+        ch.role = roles[role]
+        ch.settings.Clear()
+        if role != "DISABLED":
+            ch.settings.name = name
+            ch.settings.psk = psk
+            ch.settings.uplink_enabled = bool(uplink)
+            ch.settings.downlink_enabled = bool(downlink)
+            ch.settings.module_settings.position_precision = int(position_precision)
+        self.iface.localNode.writeChannel(index)
+
+    def set_lora(self, changes):
+        from meshtastic.protobuf import config_pb2
+        l = self.iface.localNode.localConfig.lora
+        enums = config_pb2.Config.LoRaConfig
+        for k, v in changes.items():
+            if k == "usePreset": l.use_preset = bool(v)
+            elif k == "modemPreset": l.modem_preset = enums.ModemPreset.Value(v)
+            elif k == "region": l.region = enums.RegionCode.Value(v)
+            elif k == "channelNum": l.channel_num = int(v)
+            elif k == "overrideFrequency": l.override_frequency = float(v)
+            elif k == "hopLimit": l.hop_limit = int(v)
+            elif k == "txEnabled": l.tx_enabled = bool(v)
+            elif k == "bandwidth": l.bandwidth = int(v)
+            elif k == "spreadFactor": l.spread_factor = int(v)
+            elif k == "codingRate": l.coding_rate = int(v)
+            else:
+                raise WorkerError("BAD_REQUEST", f"unknown LoRa setting {k}")
+        self.iface.localNode.writeConfig("lora")
+
+    def commit(self):
+        self.iface.localNode.commitSettingsTransaction()
+        time.sleep(2.0)   # let the serial writes reach the node before the port goes away
+
+    def restart(self, settle=12.0, total=100.0):
+        """The node saves and restarts a few seconds after a commit. Close our side, wait for its
+        USB port to go and come back (or for `settle` seconds if it never goes), then reopen and
+        read everything again. Reconnecting only reads."""
+        import meshtastic.serial_interface
+        self.closing = True
+        old, self.iface = self.iface, None
+        try:
+            old.close()
+        except Exception:
+            pass
+        t0, gone = time.monotonic(), False
+        is_path = self.port.startswith("/dev/")
+        gone_at = None
+        while time.monotonic() - t0 < total:
+            exists = os.path.exists(self.port) if is_path else True
+            if not exists and gone_at is None:
+                gone_at = time.monotonic()
+            gone = gone or not exists
+            if not exists and gone_at and time.monotonic() - gone_at > 20:
+                # Some boards come back under another port name: use it if exactly one Meshtastic port is present.
+                try:
+                    from meshtastic import util
+                    found = util.findPorts()
+                except Exception:
+                    found = []
+                if len(found) == 1:
+                    diag("the node came back on another port")
+                    self.port = found[0]
+                    continue
+            if exists and (gone or time.monotonic() - t0 > settle):
+                time.sleep(2.0 if gone else 0.0)
+                try:
+                    self.iface = meshtastic.serial_interface.SerialInterface(devPath=self.port, timeout=45)
+                    break
+                except Exception as e:
+                    diag(f"reopen after restart failed ({type(e).__name__}); trying again")
+                    self.iface = None
+                    time.sleep(2.0)
+            else:
+                time.sleep(0.5)
+        self.closing = False
+        if self.iface is None:
+            raise WorkerError("RESTART_TIMEOUT", "the node did not come back after restarting. Check the cable, then reconnect; Squawk will show its settings")
+
     def close(self):
         self.closing = True
         try:
@@ -461,6 +598,71 @@ class SerialSession:
                 self.iface.close()
         except Exception:
             pass
+
+
+
+# ---- radio frequency (the firmware's formula, for showing what a change does) --------------
+# Band edges for regions where the frequency has been checked against published LongFast
+# frequencies (US 906.875, EU_868 869.525, ANZ 919.875, EU_433 433.875 MHz). Elsewhere the
+# slot is reported as unknown rather than guessed.
+REGION_BANDS = {"US": (902.0, 928.0, 0.0), "EU_433": (433.0, 434.0, 0.0), "EU_868": (869.4, 869.65, 0.0), "ANZ": (915.0, 928.0, 0.0)}
+PRESET_BW_KHZ = {"LONG_FAST": 250, "LONG_SLOW": 125, "VERY_LONG_SLOW": 62.5, "MEDIUM_SLOW": 250, "MEDIUM_FAST": 250, "SHORT_SLOW": 250,
+                 "SHORT_FAST": 250, "LONG_MODERATE": 125, "SHORT_TURBO": 500}
+PRESET_DISPLAY = {"LONG_FAST": "LongFast", "LONG_SLOW": "LongSlow", "VERY_LONG_SLOW": "VLongSlow", "MEDIUM_SLOW": "MediumSlow",
+                  "MEDIUM_FAST": "MediumFast", "SHORT_SLOW": "ShortSlow", "SHORT_FAST": "ShortFast", "LONG_MODERATE": "LongMod",
+                  "SHORT_TURBO": "ShortTurbo"}
+DEFAULT_PSK = b"\x01"
+
+def djb2(text):
+    h = 5381
+    for c in text.encode("utf-8"):
+        h = ((h << 5) + h + c) & 0xFFFFFFFF
+    return h
+
+def frequency(lora, primary_name):
+    """{"slot": 1-based or None, "mhz": float} the node transmits on, or None when unknown."""
+    if lora.get("overrideFrequency"):
+        return {"slot": None, "mhz": round(float(lora["overrideFrequency"]), 4)}
+    band, bw = REGION_BANDS.get(lora.get("region")), PRESET_BW_KHZ.get(lora.get("modemPreset"))
+    if not band or not bw or lora.get("usePreset") is False:
+        return None
+    start, end, spacing = band
+    n = max(1, round((end - start + spacing) / (spacing + bw / 1000)))
+    name = primary_name or PRESET_DISPLAY.get(lora.get("modemPreset"), "")
+    num = (int(lora["channelNum"]) - 1) % n if lora.get("channelNum") else djb2(name) % n
+    return {"slot": num + 1, "mhz": round(start + bw / 2000 + num * bw / 1000, 4)}
+
+def preset_label(p):
+    return " ".join(w.capitalize() for w in str(p or "?").split("_"))
+
+LORA_FIELDS = {  # camelCase key -> (label, how to show a value)
+    "region": ("Region", str), "usePreset": ("Modem settings", lambda v: "preset" if v else "custom"),
+    "modemPreset": ("Modem preset", preset_label), "channelNum": ("Frequency slot", lambda v: f"slot {v}" if v else "automatic (from the main channel)"),
+    "overrideFrequency": ("Fixed frequency", lambda v: f"{v} MHz" if v else "none"), "hopLimit": ("Hop limit", str),
+    "txEnabled": ("Transmit", lambda v: "on" if v else "off"), "bandwidth": ("Bandwidth", str), "spreadFactor": ("Spread factor", str),
+    "codingRate": ("Coding rate", str),
+}
+
+BACKUP_NAME = re.compile(r"meshtastic-![0-9a-f]{8}-\d{8}T\d{6}Z\.json")
+
+def key_note(kind):
+    return {"default": "the public default key", "copy": "its own key, unchanged", "backup": "the key from the backup", "none": None}.get(kind)
+
+def side(c):
+    if c is None or c["role"] == "DISABLED":
+        return None
+    return {"role": c["role"], "name": clean(c["name"], 40), "privacy": privacy_of(c["psk"])}
+
+def fingerprint(chans, lora):
+    """A digest input for the node's current state: names, roles, key hashes (never keys)."""
+    return {"channels": [[c["index"], c["role"], c["name"], hashlib.sha256(bytes(c["psk"])).hexdigest()] for c in chans],
+            "lora": {k: lora.get(k) for k in sorted(LORA_FIELDS)}}
+
+def digest_of(state, ops, lora_changes):
+    def scrub(o):
+        return {k: (hashlib.sha256(bytes(v)).hexdigest() if k == "psk" else v) for k, v in o.items()}
+    blob = json.dumps({"state": state, "ops": [scrub(o) for o in ops], "lora": lora_changes}, sort_keys=True, default=str)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
 # ---- the worker ---------------------------------------------------------------------------------
@@ -479,9 +681,12 @@ class Worker:
 
     def snapshot(self):
         s = self.need()
-        lora = s.lora
-        return {"identity": s.identity(), "channels": [self.channel_view(c) for c in s.raw_channels()], "nodes": s.node_list(),
-                "lora": {k: lora.get(k) for k in ("usePreset", "modemPreset", "region", "hopLimit", "txEnabled", "channelNum")}}
+        lora, chans = s.lora, s.raw_channels()
+        primary = next((c["name"] for c in chans if c["role"] == "PRIMARY"), "")
+        f = frequency(lora, primary)
+        view = {k: lora.get(k) for k in ("usePreset", "modemPreset", "region", "hopLimit", "txEnabled", "channelNum", "overrideFrequency")}
+        view.update(slot=f["slot"] if f else None, frequencyMhz=f["mhz"] if f else None)
+        return {"identity": s.identity(), "channels": [self.channel_view(c) for c in chans], "nodes": s.node_list(), "lora": view}
 
     # methods -----------------------------------------------------------------------------------
     def hello(self, p):
@@ -617,12 +822,232 @@ class Worker:
         after = {x["index"]: x for x in s.raw_channels()}[index]
         return {"channel": self.channel_view(after)}
 
+    # ---- node settings (ADR-010) -------------------------------------------------------------
+    def _expand(self, s, req):
+        """A change request -> (ops, lora changes, notes, blockers). Keys in ops are symbolic."""
+        if not isinstance(req, dict) or req.get("recipe") != "public_longfast":
+            raise WorkerError("BAD_REQUEST", "unknown change")
+        keep = req.get("keepOldPrimary", True)
+        if not isinstance(keep, bool):
+            raise WorkerError("BAD_REQUEST", "keepOldPrimary is true or false")
+        chans, lora = s.raw_channels(), s.lora
+        ops, notes, blockers = [], [], []
+        if lora.get("region") in (None, "UNSET"):
+            blockers.append("This node has no region set. Set it in the Meshtastic app first; Squawk does not choose a region for you.")
+        prim = next((c for c in chans if c["index"] == 0), None)
+        on_default = prim is not None and prim["role"] == "PRIMARY" and prim["name"] == "" and bytes(prim["psk"]) == DEFAULT_PSK
+        if not on_default:
+            if keep and prim is not None and prim["role"] != "DISABLED":
+                free = [c["index"] for c in chans if c["role"] == "DISABLED" and c["index"] >= 1]
+                if not free:
+                    blockers.append("All seven extra slots are in use, so the current main channel can't be kept. Untick “Keep” or remove a group first.")
+                else:
+                    ops.append({"index": free[0], "role": "SECONDARY", "name": prim["name"], "key": "copy", "from": 0, "uplink": bool(prim.get("uplink")),
+                                "downlink": bool(prim.get("downlink")), "positionPrecision": int(prim.get("positionPrecision") or 0)})
+                    notes.append(f"“{clean(prim['name'], 40) or 'The current main channel'}” moves to slot {free[0]} with the same key, so you can still read and post in it.")
+            elif prim is not None and prim["role"] != "DISABLED":
+                notes.append("The current main channel is removed from the node. Its key stays in the backup.")
+            ops.append({"index": 0, "role": "PRIMARY", "name": "", "key": "default", "uplink": False, "downlink": False, "positionPrecision": 0})
+        want = {"usePreset": True, "modemPreset": "LONG_FAST", "channelNum": 0, "overrideFrequency": 0}
+        lora_changes = {k: v for k, v in want.items() if lora.get(k) != v}
+        if ops or lora_changes:
+            notes.append("Anyone with Meshtastic nearby can read the public channel.")
+            if ops:
+                notes.append("Your location is not shared on the public channel. You can change that in the Meshtastic app.")
+            notes.append("People on your old frequency who don't make the same change will stop hearing this node.")
+        if lora.get("txEnabled") is False:
+            notes.append("Transmit is turned off on this node, so it will only listen.")
+        return ops, lora_changes, notes, blockers
+
+    @staticmethod
+    def _psk_for(o, by_index):
+        return {"default": lambda: DEFAULT_PSK, "copy": lambda: bytes(by_index[o["from"]]["psk"]), "backup": lambda: bytes(o["psk"]),
+                "none": lambda: b""}[o["key"]]()
+
+    def _plan_view(self, s, kind, ops, lora_changes, notes, blockers):
+        chans, lora = s.raw_channels(), s.lora
+        by = {c["index"]: c for c in chans}
+        rows = []
+        for o in sorted(ops, key=lambda o: o["index"]):
+            after = None if o["role"] == "DISABLED" else {"role": o["role"], "name": clean(o["name"], 40), "privacy": privacy_of(self._psk_for(o, by))}
+            rows.append({"slot": o["index"], "before": side(by.get(o["index"])), "after": after, "key": key_note(o["key"]) if after else None})
+        settings = [{"label": LORA_FIELDS[k][0], "before": LORA_FIELDS[k][1](lora.get(k)), "after": LORA_FIELDS[k][1](v)} for k, v in lora_changes.items()]
+        primary_before = next((c["name"] for c in chans if c["role"] == "PRIMARY"), "")
+        new_primary = next((o for o in ops if o["role"] == "PRIMARY"), None)
+        primary_after = new_primary["name"] if new_primary else primary_before
+        return {"digest": digest_of(fingerprint(chans, lora), ops, lora_changes), "kind": kind, "channels": rows, "settings": settings,
+                "frequency": {"before": frequency(lora, primary_before), "after": frequency(dict(lora, **lora_changes), primary_after)},
+                "region": lora.get("region"), "notes": notes, "blockers": blockers, "restart": bool(ops or lora_changes),
+                "nothingToDo": not ops and not lora_changes}
+
+    def _write_backup(self, s, backup_dir):
+        if not isinstance(backup_dir, str) or not os.path.isabs(backup_dir):
+            raise WorkerError("BAD_REQUEST", "no backup folder")
+        os.makedirs(backup_dir, mode=0o700, exist_ok=True)
+        ident, chans, lora = s.identity(), s.raw_channels(), s.lora
+        enabled = sorted((c for c in chans if c["role"] != "DISABLED"), key=lambda c: c["index"])
+        link = INVITE_HOST + "#" + base64.urlsafe_b64encode(encode_channel_set(
+            [encode_channel_settings(c["name"], bytes(c["psk"]), bool(c.get("uplink")), bool(c.get("downlink")), int(c.get("positionPrecision") or 0)) for c in enabled],
+            lora)).decode("ascii").rstrip("=")
+        doc = {"format": "squawk-meshtastic-backup/1", "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+               "note": "This file holds the node's channel keys: keep it private. Squawk can restore it (Node settings, Restore), and the officialAppLink restores the channels and LoRa settings in the Meshtastic app.",
+               "node": {k: ident.get(k) for k in ("id", "longName", "shortName", "hwModel", "firmware")},
+               "channels": [{"index": c["index"], "role": c["role"], "name": c["name"], "psk": base64.b64encode(bytes(c["psk"])).decode("ascii"),
+                             "uplink": bool(c.get("uplink")), "downlink": bool(c.get("downlink")), "positionPrecision": int(c.get("positionPrecision") or 0)} for c in chans],
+               "lora": lora, "settings": s.config_for_backup(), "officialAppLink": link}
+        data = json.dumps(doc, indent=2, ensure_ascii=False).encode("utf-8")
+        for attempt in range(3):
+            name = f"meshtastic-{ident['id']}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.json"
+            path = os.path.join(backup_dir, name)
+            try:
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            except FileExistsError:
+                time.sleep(1.1)
+                continue
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+            with open(path, "rb") as f:
+                if f.read() != data:
+                    raise WorkerError("BACKUP_FAILED", "the backup did not read back correctly; nothing was changed")
+            return {"file": name, "sha256": hashlib.sha256(data).hexdigest()}
+        raise WorkerError("BACKUP_FAILED", "could not create a backup file; nothing was changed")
+
+    def _verify(self, s, writes, lora_changes):
+        problems = []
+        by = {c["index"]: c for c in s.raw_channels()}
+        for o, psk in writes:
+            c = by.get(o["index"])
+            if c is None or c["role"] != o["role"]:
+                problems.append(f"Slot {o['index']}: expected {o['role'].lower()}, found {(c or {}).get('role', 'nothing').lower()}.")
+            elif o["role"] != "DISABLED":
+                if c["name"] != o["name"]:
+                    problems.append(f"Slot {o['index']}: the name is not the expected one.")
+                if bytes(c["psk"]) != psk:
+                    problems.append(f"Slot {o['index']}: the key is not the expected one.")
+        lora = s.lora
+        for k, v in lora_changes.items():
+            if lora.get(k) != v:
+                problems.append(f"{LORA_FIELDS[k][0]}: expected {LORA_FIELDS[k][1](v)}, found {LORA_FIELDS[k][1](lora.get(k))}.")
+        return problems
+
+    def _apply(self, s, view, ops, lora_changes, digest, backup_dir):
+        if view["blockers"]:
+            raise WorkerError("BLOCKED", view["blockers"][0])
+        if view["digest"] != digest:
+            raise WorkerError("STALE", "the node's settings changed since you reviewed this, so nothing was changed. Review it again")
+        if view["nothingToDo"]:
+            return {"verified": True, "problems": [], "backup": None, "snapshot": self.snapshot()}
+        backup = self._write_backup(s, backup_dir)
+        by = {c["index"]: dict(c) for c in s.raw_channels()}
+        writes = [(o, self._psk_for(o, by)) for o in ops]        # resolve every key before anything changes
+        writes.sort(key=lambda w: (w[0]["role"] == "PRIMARY", w[0]["index"]))   # copies first: a moving key is never in one place only
+        try:
+            s.begin()
+            for o, psk in writes:
+                s.write_channel_full(o["index"], o["role"], o["name"], psk, o.get("uplink", False), o.get("downlink", False), o.get("positionPrecision", 0))
+            if lora_changes:
+                s.set_lora(lora_changes)
+            s.commit()
+        except WorkerError:
+            raise
+        except Exception as e:
+            diag(f"settings write failed ({type(e).__name__})")
+            raise WorkerError("WRITE_FAILED", f"writing to the node failed ({type(e).__name__}). It has not saved the change: unplug and replug it to return to its saved settings. Backup: {backup['file']}")
+        try:
+            s.restart()
+        except WorkerError as e:
+            self.session = None
+            raise WorkerError(e.code, f"{e.message}. Backup: {backup['file']}")
+        problems = self._verify(s, writes, lora_changes)
+        return {"verified": not problems, "problems": problems, "backup": backup, "snapshot": self.snapshot()}
+
+    def config_plan(self, p):
+        s = self.need()
+        req = p.get("request")
+        ops, lc, notes, blockers = self._expand(s, req)
+        return self._plan_view(s, req["recipe"], ops, lc, notes, blockers)
+
+    def config_apply(self, p):
+        s = self.need()
+        req = p.get("request")
+        ops, lc, notes, blockers = self._expand(s, req)
+        return self._apply(s, self._plan_view(s, req["recipe"], ops, lc, notes, blockers), ops, lc, p.get("digest"), p.get("backupDir"))
+
+    def _load_backup(self, s, backup_dir, file):
+        if not isinstance(file, str) or not BACKUP_NAME.fullmatch(file) or not isinstance(backup_dir, str) or not os.path.isabs(backup_dir):
+            raise WorkerError("BAD_REQUEST", "unknown backup")
+        path = os.path.join(backup_dir, file)
+        try:
+            if os.path.getsize(path) > 2 * 1024 * 1024:
+                raise ValueError("too big")
+            with open(path, "rb") as f:
+                doc = json.loads(f.read().decode("utf-8"))
+        except Exception:
+            raise WorkerError("BACKUP_UNREADABLE", "that backup could not be read")
+        if not isinstance(doc, dict) or doc.get("format") != "squawk-meshtastic-backup/1":
+            raise WorkerError("BACKUP_UNREADABLE", "that file is not a Squawk Meshtastic backup")
+        if (doc.get("node") or {}).get("id") != s.identity()["id"]:
+            raise WorkerError("WRONG_NODE", "that backup belongs to another node; nothing was changed")
+        chans = []
+        try:
+            for c in doc["channels"]:
+                psk = base64.b64decode(c["psk"], validate=True)
+                if not (isinstance(c["index"], int) and 0 <= c["index"] <= 7 and c["role"] in ("PRIMARY", "SECONDARY", "DISABLED")
+                        and isinstance(c["name"], str) and utf8_len(c["name"]) <= NAME_LIMIT_BYTES and len(psk) in (0, 1, 16, 32)):
+                    raise ValueError("bad channel")
+                chans.append({"index": c["index"], "role": c["role"], "name": c["name"], "psk": psk, "uplink": bool(c.get("uplink")),
+                              "downlink": bool(c.get("downlink")), "positionPrecision": int(c.get("positionPrecision") or 0)})
+            lora = {k: v for k, v in (doc.get("lora") or {}).items() if k in LORA_FIELDS}
+            if lora.get("modemPreset") not in PRESETS or lora.get("region") not in REGIONS:
+                raise ValueError("bad lora")
+        except WorkerError:
+            raise
+        except Exception:
+            raise WorkerError("BACKUP_UNREADABLE", "that backup is damaged; nothing was changed")
+        if sorted(c["index"] for c in chans) != list(range(8)) or next(c for c in chans if c["index"] == 0)["role"] != "PRIMARY":
+            raise WorkerError("BACKUP_UNREADABLE", "that backup does not hold all eight channel slots")
+        return chans, lora
+
+    def _restore_ops(self, s, bchans, blora):
+        cur = {c["index"]: c for c in s.raw_channels()}
+        ops = []
+        for c in sorted(bchans, key=lambda c: c["index"]):
+            k = cur.get(c["index"])
+            same = k is not None and k["role"] == c["role"] and (c["role"] == "DISABLED" or (
+                k["name"] == c["name"] and bytes(k["psk"]) == c["psk"] and bool(k.get("uplink")) == c["uplink"] and bool(k.get("downlink")) == c["downlink"]
+                and int(k.get("positionPrecision") or 0) == c["positionPrecision"]))
+            if not same:
+                ops.append(dict(c, key="backup" if c["role"] != "DISABLED" else "none"))
+        lora = s.lora
+        lora_changes = {k: v for k, v in blora.items() if lora.get(k) != v}
+        notes = []
+        if "region" in lora_changes:
+            notes.append(f"This also sets the node's region back to {blora['region']}.")
+        if ops or lora_changes:
+            notes.append("The node returns to exactly what the backup holds for these settings.")
+        return ops, lora_changes, notes
+
+    def restore_plan(self, p):
+        s = self.need()
+        bchans, blora = self._load_backup(s, p.get("backupDir"), p.get("file"))
+        ops, lc, notes = self._restore_ops(s, bchans, blora)
+        return self._plan_view(s, "restore", ops, lc, notes, [])
+
+    def restore_apply(self, p):
+        s = self.need()
+        bchans, blora = self._load_backup(s, p.get("backupDir"), p.get("file"))
+        ops, lc, notes = self._restore_ops(s, bchans, blora)
+        return self._apply(s, self._plan_view(s, "restore", ops, lc, notes, []), ops, lc, p.get("digest"), p.get("backupDir"))
+
     def shutdown(self, p):
         self.disconnect({})
         return {}
 
 
-METHODS = {"hello", "discover", "connect", "disconnect", "refresh", "send_text", "add_group", "invite", "parse_invite", "join_invite", "shutdown"}
+METHODS = {"hello", "discover", "connect", "disconnect", "refresh", "send_text", "add_group", "invite", "parse_invite", "join_invite",
+           "config_plan", "config_apply", "restore_plan", "restore_apply", "shutdown"}
 
 def main():
     w = Worker()

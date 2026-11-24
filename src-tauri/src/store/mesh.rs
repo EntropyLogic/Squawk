@@ -136,7 +136,7 @@ pub fn advance(status: &str, to: i64, report: &Report) -> Option<(&'static str, 
     let done = status == "delivered";
     match report {
         Report::Disconnected => (status == "sending").then_some(("unconfirmed", Some("No answer from the mesh before the node disconnected.".into()), None)),
-        Report::Ack { error, .. } if error != "NONE" => (!done && status != "failed").then(|| ("failed", Some(failure_text(error)), None)),
+        Report::Ack { error, .. } if error != "NONE" => (!done && status != "failed").then(|| ("failed", Some(failure_text(error, to == BROADCAST)), None)),
         Report::Ack { implicit: true, .. } => match (status, to == BROADCAST) {
             ("sending" | "unconfirmed", true) => Some(("mesh", None, None)),
             ("sending" | "unconfirmed", false) => Some(("relayed", None, None)),
@@ -149,9 +149,11 @@ pub fn advance(status: &str, to: i64, report: &Report) -> Option<(&'static str, 
 /// The name to show for a node: the user's alias, else its long or short name, else its id.
 pub fn display_name(n: &MeshNode) -> String { n.alias.clone().or_else(|| n.long_name.clone()).or_else(|| n.short_name.clone()).unwrap_or_else(|| n.id.clone()) }
 
-/// Routing errors in plain words (what happened, not what to feel).
-pub fn failure_text(error: &str) -> String {
+/// Routing errors in plain words (what happened, not what to feel). A group message (broadcast)
+/// has no single recipient: "no acknowledgement" means no other node was heard passing it on.
+pub fn failure_text(error: &str, broadcast: bool) -> String {
     match error {
+        "MAX_RETRANSMIT" | "TIMEOUT" | "NO_RESPONSE" if broadcast => "Sent several times; no other node was heard passing it on.".into(),
         "NO_ROUTE" => "No route to that node.".into(),
         "GOT_NAK" => "A node on the way refused it.".into(),
         "TIMEOUT" | "NO_RESPONSE" => "No answer from the mesh in time.".into(),
@@ -210,7 +212,9 @@ impl Store {
     }
 
     pub fn mesh_nodes(&self, device: &str) -> Result<Vec<MeshNode>, StoreError> {
-        let mut st = self.conn.prepare("SELECT node_num, long_name, short_name, hw_model, last_heard, snr, hops_away, has_public_key, alias FROM mesh_nodes WHERE device_id = ?1 ORDER BY COALESCE(last_heard, 0) DESC")?;
+        // The device's own node is never listed as a contact.
+        let mut st = self.conn.prepare("SELECT node_num, long_name, short_name, hw_model, last_heard, snr, hops_away, has_public_key, alias FROM mesh_nodes
+            WHERE device_id = ?1 AND node_num <> (SELECT node_num FROM mesh_devices WHERE id = ?1) ORDER BY COALESCE(last_heard, 0) DESC")?;
         let rows = st.query_map(params![device], |r| {
             let num: i64 = r.get(0)?;
             Ok(MeshNode { num, id: format!("!{:08x}", num & 0xFFFF_FFFF), long_name: r.get(1)?, short_name: r.get(2)?, hw_model: r.get(3)?, last_heard: r.get(4)?,
@@ -233,6 +237,27 @@ impl Store {
         let id = new_id("cv");
         self.conn.execute("INSERT INTO mesh_conversations (id, device_id, kind, peer_num) VALUES (?1, ?2, 'direct', ?3)", params![id, device, peer])?;
         Ok(id)
+    }
+
+    /// After a settings change moved a group to another slot (same name), its conversation
+    /// follows it, so the history stays with the group. Only when the name is in exactly one
+    /// slot now and that slot has no conversation of its own yet.
+    pub fn mesh_follow_moved_groups(&mut self, device: &str, channels: &[MeshChannel]) -> Result<usize, StoreError> {
+        let convs: Vec<(String, i64, String)> = {
+            let mut st = self.conn.prepare("SELECT id, channel_index, channel_name FROM mesh_conversations WHERE device_id = ?1 AND kind = 'group'")?;
+            let rows = st.query_map(params![device], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            rows.collect::<Result<_, _>>()?
+        };
+        let live = |i: i64, n: &str| channels.iter().any(|c| c.role != "DISABLED" && c.index == i && c.name == n);
+        let mut moved = 0;
+        for (id, index, name) in &convs {
+            if live(*index, name) { continue; }
+            let slots: Vec<i64> = channels.iter().filter(|c| c.role != "DISABLED" && &c.name == name).map(|c| c.index).collect();
+            let [to] = slots[..] else { continue };
+            if convs.iter().any(|(_, i, n)| *i == to && n == name) { continue; }
+            moved += self.conn.execute("UPDATE mesh_conversations SET channel_index = ?2 WHERE id = ?1", params![id, to])?;
+        }
+        Ok(moved)
     }
 
     pub fn mesh_group_conversation(&mut self, device: &str, index: i64, name: &str) -> Result<String, StoreError> {
@@ -426,7 +451,9 @@ mod tests {
         assert_eq!(advance("delivered", ana, &ack(1, true, "NONE", false)), None);
         assert_eq!(advance("sending", ana, &Report::Disconnected).map(|x| x.0), Some("unconfirmed"));
         assert_eq!(advance("relayed", ana, &Report::Disconnected), None);
-        assert!(failure_text("DUTY_CYCLE_LIMIT").contains("airtime"));
+        assert!(failure_text("DUTY_CYCLE_LIMIT", false).contains("airtime"));
+        assert!(failure_text("MAX_RETRANSMIT", false).contains("recipient"));
+        assert!(failure_text("MAX_RETRANSMIT", true).contains("no other node"), "a group message has no single recipient");
     }
 
     #[test]
@@ -437,6 +464,10 @@ mod tests {
             last_heard: Some(100), snr: None, hops_away: Some(0), has_public_key: true, alias: None }]).unwrap();
         st.mesh_replace_channels("!5a0b0001", &[MeshChannel { index: 0, role: "PRIMARY".into(), name: "".into(), privacy: Some("public".into()) },
             MeshChannel { index: 1, role: "SECONDARY".into(), name: "Hike".into(), privacy: Some("private".into()) }]).unwrap();
+        // Our own node, if the radio reports it as a node, is not a contact.
+        st.mesh_upsert_nodes("!5a0b0001", &[MeshNode { num: 0x5A0B0001, id: "!5a0b0001".into(), long_name: Some("Base".into()), short_name: None, hw_model: None,
+            last_heard: Some(200), snr: None, hops_away: None, has_public_key: true, alias: None }]).unwrap();
+        assert_eq!(st.mesh_nodes("!5a0b0001").unwrap().iter().map(|n| n.num).collect::<Vec<_>>(), [0xA1]);
         let dm = st.mesh_direct_conversation("!5a0b0001", 0xA1).unwrap();
         assert_eq!(st.mesh_direct_conversation("!5a0b0001", 0xA1).unwrap(), dm, "one conversation per person");
         let inc = Incoming { packet_id: Some(77), from: 0xA1, to: 0x5A0B0001, channel: 0, text: "hello", rx_time: Some(5), hops: Some(1), snr: None, via_mqtt: false };

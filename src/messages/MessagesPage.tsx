@@ -8,17 +8,18 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { AlertTriangle, Check, CheckCheck, Clock, Globe, Hash, Info, Link2, Lock, MessageSquarePlus, Plug, PlugZap, RefreshCw, Search, Send, ShieldCheck, Unplug, Users, X } from 'lucide-react';
+import { AlertTriangle, Check, CheckCheck, Clock, Globe, Hash, Info, Link2, Lock, MessageSquarePlus, Plug, PlugZap, RefreshCw, Search, Send, ShieldCheck, SlidersHorizontal, Unplug, Users, X } from 'lucide-react';
 import { describeError } from '../domain/adapterErrors';
 import {
-  avatar, heardText, nodeName, presetName, PRIVACY_TEXT, statusText, TEXT_LIMIT_BYTES, utf8Bytes,
+  avatar, freqText, groupTitle, heardText, nodeName, presetName, PRIVACY_TEXT, statusText, TEXT_LIMIT_BYTES, utf8Bytes,
   type Conversation, type MeshClient, type MeshEvent, type MeshNode, type MeshStatus, type Message, type PortInfo,
 } from '../services/mesh';
 import { Badge, Button, Callout, Dialog, EmptyState, IconButton, Input, Progress, SearchInput, cx } from '../ui/kit';
 import { GroupWizard, InviteDialog, JoinDialog, PrivacyBadge } from './GroupDialogs';
+import { NodeSettingsDialog } from './NodeSettings';
 
 type Notify = (m: string, kind?: 'info' | 'success' | 'error') => void;
-type Modal = { kind: 'new' } | { kind: 'group'; initial?: { name: string; privacy: 'private' | 'public' } } | { kind: 'join' } | { kind: 'invite'; index: number } | null;
+type Modal = { kind: 'new' } | { kind: 'connect' } | { kind: 'node'; start?: 'overview' | 'public' } | { kind: 'group'; initial?: { name: string; privacy: 'private' | 'public' } } | { kind: 'join' } | { kind: 'invite'; index: number } | null;
 /** From the assistant's buttons: open a conversation with a draft, or the group form filled in. The user still sends or approves. */
 export type MessagesRequest =
   | { kind: 'draft'; conversationId: string | null; nodeNum: number | null; to: string; text: string; nonce: number }
@@ -60,6 +61,8 @@ export function MessagesPage({ client, notify, parrot, request, onRequestHandled
   const [details, setDetails] = useState(true);
   const [lost, setLost] = useState<string | null>(null);
   const [seed, setSeed] = useState<{ id: string; text: string; nonce: number } | null>(null);
+  // The USB port last connected in this session, for one-click Reconnect after an unplug.
+  const [lastPort, setLastPort] = useState<string | null>(null);
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
 
@@ -128,17 +131,30 @@ export function MessagesPage({ client, notify, parrot, request, onRequestHandled
   }, [request, status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nodeByNum = useMemo(() => new Map(nodes.map(n => [n.num, n])), [nodes]);
-  const current = conversations.find(c => c.id === selected) ?? null;
+  // An unnamed main channel goes by its preset ("LongFast"), as in the Meshtastic apps.
+  const named = useMemo(() => conversations.map(c => ({ ...c, title: groupTitle(c, status?.lora) })), [conversations, status?.lora]);
+  const current = named.find(c => c.id === selected) ?? null;
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? conversations.filter(c => `${c.title} ${c.subtitle ?? ''} ${c.lastText ?? ''}`.toLowerCase().includes(q)) : conversations;
-  }, [conversations, query]);
+    return q ? named.filter(c => `${c.title} ${c.subtitle ?? ''} ${c.lastText ?? ''}`.toLowerCase().includes(q)) : named;
+  }, [named, query]);
   const connected = !!status?.connected;
   const sameDevice = connected && !!current && current.deviceId === status?.device?.id;
 
   async function connect(transport: 'serial' | 'simulator', port?: string) {
-    try { await client.connect(transport, port); setLost(null); await refresh(); }
-    catch (e) { notify(`Could not connect: ${describeError(e)}`, 'error'); }
+    try {
+      await client.connect(transport, port);
+      if (port) setLastPort(port);
+      setLost(null); setModal(m => m?.kind === 'connect' ? null : m); await refresh();
+      return true;
+    } catch (e) { notify(`Could not connect: ${describeError(e)}`, 'error'); return false; }
+  }
+  /** Reconnect the same node: the simulator, or the USB port used last. Otherwise choose a port. */
+  async function reconnect() {
+    const simulated = status?.transport === 'simulator' || (!status?.transport && !!(status?.device ?? status?.lastDevice)?.simulated);
+    if (simulated) { await connect('simulator'); return; }
+    if (lastPort && await connect('serial', lastPort)) return;
+    setModal({ kind: 'connect' });
   }
   async function disconnect() { try { await client.disconnect(); await refresh(); } catch (e) { notify(describeError(e), 'error'); } }
 
@@ -173,7 +189,8 @@ export function MessagesPage({ client, notify, parrot, request, onRequestHandled
 
   return <div className={cx('messages', details && current && 'has-details')}>
     <aside className="msg-sidebar" aria-label="Conversations">
-      <DevicePill status={status} lost={lost} onConnect={() => setModal(null)} onDisconnect={() => void disconnect()} onReconnect={() => void connect(status.transport ?? (device?.simulated ? 'simulator' : 'serial'))} />
+      <DevicePill status={status} lost={lost} onConnect={() => setModal({ kind: 'connect' })} onDisconnect={() => void disconnect()} onReconnect={() => void reconnect()}
+        onSettings={() => setModal({ kind: 'node' })} />
       {!neverConnected && <>
         <div className="msg-search"><SearchInput size="sm" placeholder="Search messages" aria-label="Search conversations" value={query} onChange={e => setQuery(e.target.value)} /></div>
         <div className="msg-actions">
@@ -198,8 +215,13 @@ export function MessagesPage({ client, notify, parrot, request, onRequestHandled
     </section>
 
     {details && current && <DetailsPanel c={current} node={current.peerNum != null ? nodeByNum.get(current.peerNum) ?? null : null} status={status} client={client} connected={connected && sameDevice}
-      onClose={() => setDetails(false)} onInvite={index => setModal({ kind: 'invite', index })} onRenamed={() => void refresh()} notify={notify} />}
+      onClose={() => setDetails(false)} onInvite={index => setModal({ kind: 'invite', index })} onRenamed={() => void refresh()} notify={notify}
+      onNodeSettings={() => setModal({ kind: 'node' })} />}
 
+    {modal?.kind === 'connect' && <Dialog width={560} title="Connect a node" onClose={() => setModal(null)} footer={<Button onClick={() => setModal(null)}>Close</Button>}>
+      <ConnectPanel client={client} status={status} parrot={parrot} onConnect={connect} compact /></Dialog>}
+    {modal?.kind === 'node' && connected && <NodeSettingsDialog client={client} status={status} notify={notify} start={modal.start}
+      onChanged={() => void refresh()} onClose={() => setModal(null)} />}
     {modal?.kind === 'new' && <NewMessageDialog nodes={nodes} onPick={num => void openDirect(num)} onClose={() => setModal(null)} />}
     {modal?.kind === 'group' && <GroupWizard client={client} status={status} notify={notify} initial={modal.initial} onClose={() => setModal(null)} onCreated={index => void afterGroup(index)} />}
     {modal?.kind === 'join' && <JoinDialog client={client} status={status} notify={notify} onClose={() => setModal(null)} onJoined={index => void afterGroup(index)} />}
@@ -207,7 +229,7 @@ export function MessagesPage({ client, notify, parrot, request, onRequestHandled
   </div>;
 }
 
-function DevicePill({ status, lost, onDisconnect, onReconnect }: { status: MeshStatus; lost: string | null; onConnect: () => void; onDisconnect: () => void; onReconnect: () => void }) {
+function DevicePill({ status, lost, onConnect, onDisconnect, onReconnect, onSettings }: { status: MeshStatus; lost: string | null; onConnect: () => void; onDisconnect: () => void; onReconnect: () => void; onSettings: () => void }) {
   const d = status.device ?? status.lastDevice;
   if (!d) return <div className="device-pill is-off"><Unplug size={15} /><span className="grow"><strong>No node connected</strong></span></div>;
   const name = d.longName ?? d.shortName ?? d.id;
@@ -215,12 +237,14 @@ function DevicePill({ status, lost, onDisconnect, onReconnect }: { status: MeshS
     <span className="device-dot" aria-hidden="true" />
     <span className="grow" style={{ minWidth: 0 }}>
       <strong className="device-name" title={name}>{name}</strong>
-      <span className="device-sub">{status.connected ? (d.simulated ? 'Pretend mesh · no radio' : `Connected · USB${d.firmware ? ` · firmware ${d.firmware}` : ''}`) : lost ? 'Connection lost' : 'Not connected · history only'}</span>
+      <span className="device-sub" title={d.firmware ? `Firmware ${d.firmware}` : undefined}>{status.connected ? (d.simulated ? 'Pretend mesh · no radio' : `Connected · USB${d.firmware ? ` · ${d.firmware.split('.').slice(0, 3).join('.')}` : ''}`) : lost ? 'Connection lost' : 'Not connected · history only'}</span>
     </span>
     {d.simulated && status.connected && <Badge tone="amber">Simulated</Badge>}
     {status.connected
-      ? <IconButton label="Disconnect the node" icon={<Unplug size={15} />} onClick={onDisconnect} />
-      : <Button size="sm" icon={<RefreshCw size={13} />} onClick={onReconnect}>Reconnect</Button>}
+      ? <><IconButton label="Node settings" icon={<SlidersHorizontal size={15} />} onClick={onSettings} />
+        <IconButton label="Disconnect the node" icon={<Unplug size={15} />} onClick={onDisconnect} /></>
+      : <><Button size="sm" icon={<RefreshCw size={13} />} onClick={onReconnect}>Reconnect</Button>
+        <IconButton label="Connect a different node" icon={<Plug size={15} />} onClick={onConnect} /></>}
   </div>;
 }
 
@@ -336,9 +360,9 @@ function Composer({ c, initial, connected, onSend, client }: { c: Conversation; 
   </div>;
 }
 
-function DetailsPanel({ c, node, status, client, connected, onClose, onInvite, onRenamed, notify }: {
+function DetailsPanel({ c, node, status, client, connected, onClose, onInvite, onRenamed, notify, onNodeSettings }: {
   c: Conversation; node: MeshNode | null; status: MeshStatus; client: MeshClient; connected: boolean;
-  onClose: () => void; onInvite: (index: number) => void; onRenamed: () => void; notify: Notify;
+  onClose: () => void; onInvite: (index: number) => void; onRenamed: () => void; notify: Notify; onNodeSettings: () => void;
 }) {
   const [alias, setAlias] = useState(node?.alias ?? '');
   useEffect(() => setAlias(node?.alias ?? ''), [node?.alias, c.id]);
@@ -378,9 +402,11 @@ function DetailsPanel({ c, node, status, client, connected, onClose, onInvite, o
           <dl className="kv details-kv">
             <dt>Slot</dt><dd>{c.channelIndex} of 0–7 · {c.channelIndex === 0 ? 'primary' : 'secondary'}</dd>
             {lora && <><dt>Region</dt><dd>{lora.region}</dd><dt>Modem preset</dt><dd>{lora.usePreset === false ? 'Custom' : presetName(lora.modemPreset)}</dd>
-              <dt>Frequency slot</dt><dd>{lora.channelNum ?? 0}{(lora.channelNum ?? 0) === 0 ? ' (from the primary channel name)' : ''}</dd><dt>Hop limit</dt><dd>{lora.hopLimit}</dd></>}
+              <dt>Frequency</dt><dd>{freqText(lora.frequencyMhz != null ? { slot: lora.slot ?? null, mhz: lora.frequencyMhz } : null)}{lora.channelNum ? '' : ' (from the main channel name)'}</dd>
+              <dt>Hop limit</dt><dd>{lora.hopLimit}</dd></>}
           </dl>
           <p className="faint small">These are radio-wide: every group on your node shares them, and everyone in a group needs the same ones.</p>
+          <Button size="sm" icon={<SlidersHorizontal size={14} />} disabled={!connected} onClick={onNodeSettings}>Node settings…</Button>
         </details>
       </>}
 
@@ -399,7 +425,7 @@ function DetailsPanel({ c, node, status, client, connected, onClose, onInvite, o
   </aside>;
 }
 
-function ConnectPanel({ client, status, parrot, onConnect }: { client: MeshClient; status: MeshStatus; parrot: string; onConnect: (t: 'serial' | 'simulator', port?: string) => Promise<void> }) {
+function ConnectPanel({ client, status, parrot, onConnect, compact }: { client: MeshClient; status: MeshStatus; parrot: string; onConnect: (t: 'serial' | 'simulator', port?: string) => Promise<unknown>; compact?: boolean }) {
   const [ports, setPorts] = useState<PortInfo[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const look = useCallback(async () => { setPorts(null); setPorts(await client.discover().catch(() => [])); }, [client]);
@@ -407,10 +433,11 @@ function ConnectPanel({ client, status, parrot, onConnect }: { client: MeshClien
   const go = async (t: 'serial' | 'simulator', port?: string) => { setBusy(port ?? t); await onConnect(t, port); setBusy(null); };
   const likely = (ports ?? []).filter(p => p.likely);
   const others = (ports ?? []).filter(p => !p.likely);
-  return <div className="connect-panel">
-    <img src={parrot} alt="" className="connect-parrot" />
+  return <div className={cx('connect-panel', compact && 'is-compact')}>
+    {!compact && <><img src={parrot} alt="" className="connect-parrot" />
     <h2>Message over the mesh</h2>
-    <p className="muted">Connect a Meshtastic node by USB to see who's nearby and send messages. No account or internet needed: everything stays on this computer and your radio.</p>
+    <p className="muted">Connect a Meshtastic node by USB to see who's nearby and send messages. No account or internet needed: everything stays on this computer and your radio.</p></>}
+    {compact && <p className="small muted">Connecting reads the node's settings and the nodes it has heard. Nothing is sent or changed.</p>}
     {status.installed ? <div className="connect-ports">
       {ports === null && <Progress label="Looking for nodes" indeterminate />}
       {ports && ports.length === 0 && <p className="small muted">No USB serial devices found. Plug in your node (a data cable, not charge-only) and look again.</p>}

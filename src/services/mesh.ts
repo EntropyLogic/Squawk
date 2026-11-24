@@ -10,7 +10,13 @@ export type Privacy = 'public' | 'private' | 'unencrypted';
 export interface MeshIdentity { num: number; id: string; longName: string | null; shortName: string | null; hwModel: string | null; firmware: string | null; simulated: boolean }
 export interface MeshNode { num: number; id: string; longName: string | null; shortName: string | null; hwModel: string | null; lastHeard: number | null; snr: number | null; hopsAway: number | null; hasPublicKey: boolean; alias: string | null }
 export interface MeshChannel { index: number; role: 'PRIMARY' | 'SECONDARY' | 'DISABLED'; name: string; privacy: Privacy | null }
-export interface LoraView { usePreset: boolean | null; modemPreset: string | null; region: string | null; hopLimit: number | null; txEnabled: boolean | null; channelNum: number | null }
+export interface LoraView {
+  usePreset: boolean | null; modemPreset: string | null; region: string | null; hopLimit: number | null; txEnabled: boolean | null; channelNum: number | null;
+  /** A fixed frequency in MHz (0 = none). */
+  overrideFrequency?: number | null;
+  /** What the node transmits on, by the firmware's formula; null where Squawk can't tell. */
+  slot?: number | null; frequencyMhz?: number | null;
+}
 export interface MeshStatus {
   installed: boolean; simulatorAvailable: boolean; connected: boolean; transport: 'serial' | 'simulator' | null; device: MeshIdentity | null;
   channels: MeshChannel[]; lora: LoraView | null; nodes: number; queued: number; lastDevice: MeshIdentity | null; textLimitBytes: number;
@@ -29,6 +35,20 @@ export interface Message {
 export interface PortInfo { port: string; description: string | null; likely: boolean }
 export interface InviteLink { url: string; name: string; privacy: Privacy }
 export interface InvitePreview { token: string; channels: { name: string; privacy: Privacy }[]; lora: LoraView | null; differences: string[]; freeSlots: number[] }
+/** Node settings (ADR-010): a closed set of changes; keys are never part of a request. */
+export type ConfigRequest = { recipe: 'public_longfast'; keepOldPrimary: boolean };
+export interface ChannelSide { role: 'PRIMARY' | 'SECONDARY' | 'DISABLED'; name: string; privacy: Privacy | null }
+export interface Freq { slot: number | null; mhz: number }
+/** The exact change, for the user to review. `digest` binds the approval to this plan. */
+export interface ConfigPlan {
+  digest: string; kind: string; region: string | null; restart: boolean; nothingToDo: boolean;
+  channels: { slot: number; before: ChannelSide | null; after: ChannelSide | null; key: string | null }[];
+  settings: { label: string; before: string; after: string }[];
+  frequency: { before: Freq | null; after: Freq | null };
+  notes: string[]; blockers: string[];
+}
+export interface ApplyOutcome { verified: boolean; problems: string[]; backup: { file: string; sha256: string } | null; status: MeshStatus }
+export interface BackupInfo { file: string; deviceId: string; createdAt: string }
 export type MeshEvent =
   | { kind: 'connection'; state: 'connected' | 'lost' | 'closed'; detail: string | null; deviceId: string | null }
   | { kind: 'message'; message: Message }
@@ -68,6 +88,14 @@ export class MeshClient {
   parseInvite(url: string) { return this.invoke<InvitePreview>('mesh_invite_parse', { url }); }
   /** Writes the node's channels. Call only after the user approved joining. */
   joinInvite(deviceId: string, token: string, channel: number, index: number) { return this.invoke<MeshChannel>('mesh_invite_join', { deviceId, token, channel, index }); }
+  /** The exact change a settings request would make. Writes nothing. */
+  configPlan(request: ConfigRequest) { return this.invoke<ConfigPlan>('mesh_config_plan', { request }); }
+  /** Changes the node's settings. Call only after the user approved this plan (its digest). Backs up first. */
+  configApply(deviceId: string, request: ConfigRequest, digest: string) { return this.invoke<ApplyOutcome>('mesh_config_apply', { deviceId, request, digest }); }
+  backups() { return this.invoke<BackupInfo[]>('mesh_backups'); }
+  restorePlan(file: string) { return this.invoke<ConfigPlan>('mesh_restore_plan', { file }); }
+  /** Restores a backup. Call only after the user approved this plan (its digest). Backs up first. */
+  restoreApply(deviceId: string, file: string, digest: string) { return this.invoke<ApplyOutcome>('mesh_restore_apply', { deviceId, file, digest }); }
   async onEvent(handler: (e: MeshEvent) => void): Promise<() => void> {
     if (!this.listen) return () => undefined;
     return this.listen('mesh-event', e => handler(e.payload as MeshEvent));
@@ -105,6 +133,31 @@ export const PRIVACY_TEXT: Record<Privacy, { label: string; detail: string }> = 
   private: { label: 'Private', detail: 'Uses a key only people with the invite have. Anyone who has the key can read and post, and a key cannot be taken back.' },
   unencrypted: { label: 'Not encrypted', detail: 'No key at all: anyone can read it.' },
 };
+
+/** "906.875 MHz · slot 20"; "unknown" where Squawk can't tell. */
+export function freqText(f: Freq | null | undefined): string {
+  if (!f) return 'unknown';
+  return `${f.mhz.toFixed(3)} MHz${f.slot != null ? ` · slot ${f.slot}` : ''}`;
+}
+
+/** The name Meshtastic apps show for a preset ("LongFast"); the default main channel goes by it. */
+export const PRESET_SHORT: Record<string, string> = {
+  LONG_FAST: 'LongFast', LONG_SLOW: 'LongSlow', VERY_LONG_SLOW: 'VLongSlow', MEDIUM_SLOW: 'MediumSlow', MEDIUM_FAST: 'MediumFast',
+  SHORT_SLOW: 'ShortSlow', SHORT_FAST: 'ShortFast', LONG_MODERATE: 'LongMod', SHORT_TURBO: 'ShortTurbo',
+};
+
+/** A group's display name: an unnamed main channel is called by its preset, like the Meshtastic apps do. */
+export function groupTitle(c: Pick<Conversation, 'kind' | 'channelName' | 'channelIndex' | 'title'>, lora: LoraView | null | undefined): string {
+  if (c.kind === 'group' && c.channelName === '' && c.channelIndex === 0) return (lora?.modemPreset && PRESET_SHORT[lora.modemPreset]) || c.title;
+  return c.title;
+}
+
+/** On the public mesh: the default public main channel on the LongFast preset (frequency follows). */
+export function onPublicMesh(s: Pick<MeshStatus, 'channels' | 'lora'>): boolean {
+  const main = s.channels.find(c => c.index === 0);
+  return !!main && main.role === 'PRIMARY' && main.name === '' && main.privacy === 'public' && s.lora?.modemPreset === 'LONG_FAST'
+    && s.lora.usePreset !== false && !s.lora.channelNum && !s.lora.overrideFrequency;
+}
 
 export const nodeName = (n: Pick<MeshNode, 'alias' | 'longName' | 'shortName' | 'id'>) => n.alias ?? n.longName ?? n.shortName ?? n.id;
 export const presetName = (p: string | null | undefined) => (p ?? '').split('_').map(w => w.charAt(0) + w.slice(1).toLowerCase()).join(' ');

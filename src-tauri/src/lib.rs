@@ -31,6 +31,7 @@ pub const COMMANDS: &[&str] = &[
     "sdr_status", "sdr_discover", "sdr_start", "sdr_tune", "sdr_gain", "sdr_demod", "sdr_record", "sdr_stop", "sdr_presets_list", "sdr_preset_save", "sdr_preset_delete",
     "mesh_status", "mesh_discover", "mesh_connect", "mesh_disconnect", "mesh_conversations", "mesh_messages", "mesh_send", "mesh_queue", "mesh_resend", "mesh_read",
     "mesh_draft", "mesh_nodes", "mesh_alias", "mesh_open_direct", "mesh_group_add", "mesh_invite", "mesh_invite_parse", "mesh_invite_join",
+    "mesh_config_plan", "mesh_config_apply", "mesh_backups", "mesh_restore_plan", "mesh_restore_apply",
 ];
 
 /// Squawk Messages commands (ADR-009) and what each does to the radio. A test requires every
@@ -56,6 +57,11 @@ pub const MESSAGING: &[(&str, &str, &str)] = &[
     ("mesh_invite", "local", "builds the invite link for a group (carries its key; never stored)"),
     ("mesh_invite_parse", "local", "reads an invite link; the key stays in the worker"),
     ("mesh_invite_join", "configure", "writes a group from an invite into an empty slot, after the user approved it"),
+    ("mesh_config_plan", "local", "shows the exact change a node-settings request would make; writes nothing"),
+    ("mesh_config_apply", "configure", "changes node settings the user approved (digest), after a backup; reads them back (ADR-010)"),
+    ("mesh_backups", "local", "lists node backup files by name"),
+    ("mesh_restore_plan", "local", "shows what restoring a backup would change; writes nothing"),
+    ("mesh_restore_apply", "configure", "restores a backup the user approved (digest), after a fresh backup; reads it back (ADR-010)"),
 ];
 
 /// Software-defined-radio commands (Phase 4, ADR-004), with why each is receive-only.
@@ -446,6 +452,27 @@ async fn mesh_invite_join(app: tauri::AppHandle, state: State<'_, AppState>, dev
     Ok(state.mesh.join_invite(state.store_mutex()?, &device_id, &token, channel, index, &mesh_sink(&app)).await?)
 }
 
+#[tauri::command]
+async fn mesh_config_plan(state: State<'_, AppState>, request: mesh::settings::ConfigRequest) -> Result<mesh::settings::ConfigPlan, CommandError> { Ok(state.mesh.config_plan(&request).await?) }
+
+/// Changes the node's settings (see MESSAGING): only the plan the user approved (its digest), after a backup.
+#[tauri::command]
+async fn mesh_config_apply(app: tauri::AppHandle, state: State<'_, AppState>, device_id: String, request: mesh::settings::ConfigRequest, digest: String) -> Result<mesh::settings::ApplyOutcome, CommandError> {
+    Ok(state.mesh.config_apply(state.store_mutex()?, &device_id, &request, &digest, &mesh_sink(&app)).await?)
+}
+
+#[tauri::command]
+fn mesh_backups(state: State<'_, AppState>) -> Result<Vec<mesh::settings::BackupInfo>, CommandError> { Ok(state.mesh.backups()?) }
+
+#[tauri::command]
+async fn mesh_restore_plan(state: State<'_, AppState>, file: String) -> Result<mesh::settings::ConfigPlan, CommandError> { Ok(state.mesh.restore_plan(&file).await?) }
+
+/// Restores a node backup (see MESSAGING): only the plan the user approved (its digest), after a fresh backup.
+#[tauri::command]
+async fn mesh_restore_apply(app: tauri::AppHandle, state: State<'_, AppState>, device_id: String, file: String, digest: String) -> Result<mesh::settings::ApplyOutcome, CommandError> {
+    Ok(state.mesh.restore_apply(state.store_mutex()?, &device_id, &file, &digest, &mesh_sink(&app)).await?)
+}
+
 // ---- SDR receiver (Phase 4, ADR-004): receive only ----
 
 #[tauri::command]
@@ -558,7 +585,8 @@ pub fn run() {
             if let Err(reason) = &store { eprintln!("squawk: local store unavailable: {reason}"); }
             let recordings = app.path().app_data_dir().ok().map(|d| d.join("recordings"));
             let sdr = std::sync::Arc::new(sdr::service::SdrService::new(sdr::service::Launcher::current_exe(), recordings));
-            app.manage(AppState { store: store.map(|s| std::sync::Arc::new(Mutex::new(s))), mesh: std::sync::Arc::new(mesh::MeshService::new(mesh::MeshConfig::resolve())), chirp: chirp::ChirpService::new(chirp::ChirpConfig::resolve()), dmr: dmr::DmrService::new(dmr::QdmrConfig::resolve()),
+            let mesh_cfg = mesh::MeshConfig { backup_dir: app.path().app_data_dir().ok().map(|d| d.join("backups").join("meshtastic")), ..mesh::MeshConfig::resolve() };
+            app.manage(AppState { store: store.map(|s| std::sync::Arc::new(Mutex::new(s))), mesh: std::sync::Arc::new(mesh::MeshService::new(mesh_cfg)), chirp: chirp::ChirpService::new(chirp::ChirpConfig::resolve()), dmr: dmr::DmrService::new(dmr::QdmrConfig::resolve()),
                 agent: agent::AgentService::new(agent::ollama::Ollama::from_env(), agent::AgentConfig::default()), sdr });
             Ok(())
         })
@@ -572,7 +600,8 @@ pub fn run() {
             sources_list, sources_import_file, sources_add_web, sources_add_preset, sources_refresh, sources_remove, repeaters_search, repeaters_lookup,
             sdr_status, sdr_discover, sdr_start, sdr_tune, sdr_gain, sdr_demod, sdr_record, sdr_stop, sdr_presets_list, sdr_preset_save, sdr_preset_delete,
             mesh_status, mesh_discover, mesh_connect, mesh_disconnect, mesh_conversations, mesh_messages, mesh_send, mesh_queue, mesh_resend, mesh_read,
-            mesh_draft, mesh_nodes, mesh_alias, mesh_open_direct, mesh_group_add, mesh_invite, mesh_invite_parse, mesh_invite_join
+            mesh_draft, mesh_nodes, mesh_alias, mesh_open_direct, mesh_group_add, mesh_invite, mesh_invite_parse, mesh_invite_join,
+            mesh_config_plan, mesh_config_apply, mesh_backups, mesh_restore_plan, mesh_restore_apply
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Squawk desktop application");
@@ -648,7 +677,7 @@ mod tests {
         assert_eq!(mesh, super::MESSAGING.iter().map(|(c, _, _)| *c).collect::<Vec<_>>(), "every mesh_* command is listed in MESSAGING, in order");
         let of = |kind: &str| super::MESSAGING.iter().filter(|(_, k, _)| *k == kind).map(|(c, _, _)| *c).collect::<Vec<_>>();
         assert_eq!(of("transmit"), ["mesh_send", "mesh_resend"], "only Send and Retry transmit");
-        assert_eq!(of("configure"), ["mesh_group_add", "mesh_invite_join"], "only approved group changes write the node");
+        assert_eq!(of("configure"), ["mesh_group_add", "mesh_invite_join", "mesh_config_apply", "mesh_restore_apply"], "only approved changes write the node");
         assert!(super::MESSAGING.iter().all(|(_, k, _)| ["local", "connect", "transmit", "configure"].contains(k)));
     }
 }

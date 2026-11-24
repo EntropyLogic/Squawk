@@ -12,6 +12,7 @@
 //! fill an empty secondary slot. Keys never reach this module except inside an invite link,
 //! which is returned to the UI and never stored or audited.
 
+pub mod settings;
 pub mod worker;
 
 use crate::service::{lock, rejected, ServiceError};
@@ -41,6 +42,9 @@ pub struct MeshConfig {
     pub system_python: Option<PathBuf>,
     pub script: PathBuf,
     pub extra_env: Vec<(String, String)>,
+    /// Where node backups are written before any settings change (ADR-010). The app sets it to
+    /// <app data>/backups/meshtastic; without it, settings changes are refused.
+    pub backup_dir: Option<PathBuf>,
 }
 
 impl MeshConfig {
@@ -54,7 +58,7 @@ impl MeshConfig {
             .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../adapters/meshtastic/meshtastic_worker.py")));
         let system = ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"].iter().map(PathBuf::from).find(|p| p.exists());
         let extra_env = std::env::var("SQUAWK_MESH_SIM_SPEED").ok().map(|v| vec![("SQUAWK_MESH_SIM_SPEED".to_string(), v)]).unwrap_or_default();
-        MeshConfig { venv_python: venv.exists().then_some(venv), system_python: system, script, extra_env }
+        MeshConfig { venv_python: venv.exists().then_some(venv), system_python: system, script, extra_env, backup_dir: None }
     }
 }
 
@@ -131,6 +135,8 @@ fn worker_err(e: WorkerError) -> ServiceError {
         "NOT_CONNECTED" => "NOT_CONNECTED", "ALREADY_CONNECTED" => "ALREADY_CONNECTED", "NOT_INSTALLED" => "NOT_INSTALLED", "CONNECT_FAILED" => "CONNECT_FAILED",
         "TOO_LONG" => "TOO_LONG", "NO_CHANNEL" => "NO_CHANNEL", "SLOT_IN_USE" => "SLOT_IN_USE", "NAME_IN_USE" => "NAME_IN_USE", "INVITE_INVALID" => "INVITE_INVALID",
         "INVITE_EXPIRED" => "INVITE_EXPIRED", "BAD_REQUEST" => "BAD_REQUEST", "TIMEOUT" => "TIMEOUT", "WORKER_GONE" => "WORKER_GONE", "WORKER_POISONED" => "WORKER_POISONED",
+        "STALE" => "STALE", "BLOCKED" => "BLOCKED", "WRITE_FAILED" => "WRITE_FAILED", "RESTART_TIMEOUT" => "RESTART_TIMEOUT", "BACKUP_FAILED" => "BACKUP_FAILED",
+        "BACKUP_UNREADABLE" => "BACKUP_UNREADABLE", "WRONG_NODE" => "WRONG_NODE",
         _ => "MESH_ERROR",
     };
     rejected(code, e.to_string())
@@ -248,6 +254,7 @@ impl MeshService {
                     let report = Report::Ack { from: a.from, implicit: a.implicit, error: a.error, pki: a.pki };
                     self.on_report(&store, &device, a.request_id, report, &sink);
                 }
+                WorkerEvent::Node(n) if n.num == my_num => {} // our own node is not a contact
                 WorkerEvent::Node(n) => {
                     if lock(&store).and_then(|mut st| st.mesh_upsert_nodes(&device, &[n]).map_err(store_err)).is_ok() { sink(MeshUiEvent::Nodes { device_id: device.clone() }); }
                 }

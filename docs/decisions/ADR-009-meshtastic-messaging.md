@@ -1,6 +1,6 @@
 # ADR-009: Squawk Messages (Meshtastic)
 
-Status: accepted, 2026-11-23. Physical tests: **blocked** (no Meshtastic node yet).
+Status: accepted, 2026-11-23; amended by [ADR-010](ADR-010-meshtastic-node-settings.md) (node settings may change, through a backed-up, approved, verified path).
 
 ## Context
 

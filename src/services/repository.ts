@@ -112,6 +112,7 @@ export const NATIVE_COMMANDS = [
   'sdr_status', 'sdr_discover', 'sdr_start', 'sdr_tune', 'sdr_gain', 'sdr_demod', 'sdr_record', 'sdr_stop', 'sdr_presets_list', 'sdr_preset_save', 'sdr_preset_delete',
   'mesh_status', 'mesh_discover', 'mesh_connect', 'mesh_disconnect', 'mesh_conversations', 'mesh_messages', 'mesh_send', 'mesh_queue', 'mesh_resend', 'mesh_read',
   'mesh_draft', 'mesh_nodes', 'mesh_alias', 'mesh_open_direct', 'mesh_group_add', 'mesh_invite', 'mesh_invite_parse', 'mesh_invite_join',
+  'mesh_config_plan', 'mesh_config_apply', 'mesh_backups', 'mesh_restore_plan', 'mesh_restore_apply',
 ] as const;
 export type NativeCommand = typeof NATIVE_COMMANDS[number];
 

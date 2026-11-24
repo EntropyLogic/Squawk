@@ -22,6 +22,18 @@ fn service() -> Arc<MeshService> {
         system_python: Some(python()),
         script: PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../adapters/meshtastic/meshtastic_worker.py")),
         extra_env: vec![("SQUAWK_MESH_SIM_SPEED".into(), "0.01".into())],
+        backup_dir: None,
+    }))
+}
+
+/// A simulated node set up for a private team (off the public mesh), with a backup folder.
+fn team_service(backups: &std::path::Path) -> Arc<MeshService> {
+    Arc::new(MeshService::new(MeshConfig {
+        venv_python: None,
+        system_python: Some(python()),
+        script: PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../adapters/meshtastic/meshtastic_worker.py")),
+        extra_env: vec![("SQUAWK_MESH_SIM_SPEED".into(), "0.01".into()), ("SQUAWK_MESH_SIM_PRIMARY".into(), "private".into())],
+        backup_dir: Some(backups.to_path_buf()),
     }))
 }
 
@@ -181,10 +193,56 @@ async fn airtime_is_shared_so_bursts_are_limited() {
 
 #[test]
 fn radio_wide_differences_are_explained() {
-    let mine = LoraView { use_preset: Some(true), modem_preset: Some("LONG_FAST".into()), region: Some("US".into()), hop_limit: Some(3), tx_enabled: Some(true), channel_num: Some(0) };
+    let mine = LoraView { use_preset: Some(true), modem_preset: Some("LONG_FAST".into()), region: Some("US".into()), hop_limit: Some(3), tx_enabled: Some(true), channel_num: Some(0),
+        override_frequency: None, slot: None, frequency_mhz: None };
     assert!(lora_differences(&mine, &mine.clone()).is_empty());
     let theirs = LoraView { modem_preset: Some("MEDIUM_FAST".into()), channel_num: Some(20), ..mine.clone() };
     assert_eq!(lora_differences(&mine, &theirs), ["Modem preset: this node uses Long Fast, the group uses Medium Fast.", "Frequency slot: this node uses slot 0, the group uses slot 20."]);
     assert_eq!(checked_text("  hi  ").unwrap(), "  hi");
     assert!(checked_text("   ").is_err());
 }
+
+#[tokio::test]
+async fn joining_the_public_mesh_backs_up_writes_verifies_and_restores() {
+    use settings::ConfigRequest;
+    let dir = tempfile::tempdir().unwrap();
+    let mesh = team_service(dir.path());
+    let store = Arc::new(StdMutex::new(Store::open_in_memory().unwrap()));
+    let (sink, _events) = sink();
+    let st = mesh.clone().connect(store.clone(), "simulator", None, sink.clone()).await.unwrap();
+    let device = st.device.unwrap().id;
+    let team = mesh.conversations(&store).await.unwrap().into_iter().find(|c| c.title == "Basecamp").expect("the team's group");
+    assert_ne!(st.lora.as_ref().unwrap().frequency_mhz, Some(906.875), "a named main channel is off the public frequency");
+    let req = ConfigRequest::PublicLongfast { keep_old_primary: true };
+    let plan = mesh.config_plan(&req).await.unwrap();
+    assert_eq!(plan.channels.iter().map(|c| (c.slot, c.after.as_ref().map(|a| a.name.as_str()))).collect::<Vec<_>>(), [(0, Some("")), (2, Some("Basecamp"))]);
+    assert_eq!(plan.frequency.after, Some(settings::Freq { slot: Some(20), mhz: 906.875 }));
+    // Refused without the reviewed digest, or for another node; nothing written, no backup.
+    assert_eq!(mesh.config_apply(&store, &device, &req, &"0".repeat(64), &sink).await.unwrap_err().code(), "STALE");
+    assert_eq!(mesh.config_apply(&store, "!5a0bffff", &req, &plan.digest, &sink).await.unwrap_err().code(), "NOT_CONNECTED");
+    assert!(mesh.backups().unwrap().is_empty());
+    let done = mesh.config_apply(&store, &device, &req, &plan.digest, &sink).await.unwrap();
+    assert!(done.verified, "{:?}", done.problems);
+    assert_eq!(done.status.lora.as_ref().unwrap().frequency_mhz, Some(906.875));
+    assert_eq!(done.status.channels.iter().take(3).map(|c| (c.name.as_str(), c.privacy.as_deref())).collect::<Vec<_>>(),
+        [("", Some("public")), ("Trailhead", Some("private")), ("Basecamp", Some("private"))]);
+    let backups = mesh.backups().unwrap();
+    assert_eq!(backups.len(), 1);
+    assert_eq!(Some(backups[0].file.clone()), done.backup.as_ref().map(|b| b.file.clone()));
+    // The team's conversation followed its group to the new slot.
+    let convs = mesh.conversations(&store).await.unwrap();
+    let moved = convs.iter().find(|c| c.id == team.id).unwrap();
+    assert_eq!((moved.channel_index, moved.privacy.as_deref()), (Some(2), Some("private")));
+    assert!(convs.iter().any(|c| c.channel_index == Some(0) && c.privacy.as_deref() == Some("public")));
+    let audit = serde_json::to_string(&store.lock().unwrap().recent_audit(50).unwrap()).unwrap();
+    assert!(audit.contains("mesh.config.apply") && !audit.contains("ZGVm"), "audited without keys");
+    // Restore the backup: back where it started, after its own backup.
+    let rplan = mesh.restore_plan(&backups[0].file).await.unwrap();
+    let back = mesh.restore_apply(&store, &device, &backups[0].file, &rplan.digest, &sink).await.unwrap();
+    assert!(back.verified, "{:?}", back.problems);
+    assert_eq!(back.status.channels, st.channels);
+    assert_eq!(mesh.backups().unwrap().len(), 2);
+    assert_eq!(mesh.conversations(&store).await.unwrap().into_iter().find(|c| c.id == team.id).unwrap().channel_index, Some(0));
+    assert_eq!(mesh.restore_plan("../../etc/passwd").await.unwrap_err().code(), "BAD_REQUEST");
+}
+

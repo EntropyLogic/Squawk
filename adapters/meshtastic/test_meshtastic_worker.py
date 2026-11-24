@@ -6,9 +6,12 @@ installed (scripts/meshtastic-dev-setup.sh); everything else needs only the stan
 """
 import base64
 import json
+import os
 import pathlib
+import stat
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 
@@ -211,6 +214,90 @@ class SimulatorProtocolTests(unittest.TestCase):
 
     def _texts(self):
         return [l for l in self.lines if '"event":"text"' in l]
+
+
+class FrequencyTests(unittest.TestCase):
+    def test_longfast_matches_the_published_frequencies(self):
+        lf = {"usePreset": True, "modemPreset": "LONG_FAST", "channelNum": 0}
+        got = {r: mw.frequency(dict(lf, region=r), "") for r in ("US", "EU_868", "ANZ", "EU_433")}
+        self.assertEqual(got, {"US": {"slot": 20, "mhz": 906.875}, "EU_868": {"slot": 1, "mhz": 869.525},
+                               "ANZ": {"slot": 20, "mhz": 919.875}, "EU_433": {"slot": 4, "mhz": 433.875}})
+
+    def test_a_named_main_channel_moves_the_frequency_unless_a_slot_is_set(self):
+        base = {"usePreset": True, "modemPreset": "LONG_FAST", "region": "US", "channelNum": 0}
+        self.assertNotEqual(mw.frequency(base, "Basecamp"), mw.frequency(base, ""))
+        self.assertEqual(mw.frequency(dict(base, channelNum=20), "Basecamp"), {"slot": 20, "mhz": 906.875})
+        self.assertEqual(mw.frequency(dict(base, overrideFrequency=915.5), ""), {"slot": None, "mhz": 915.5})
+        self.assertIsNone(mw.frequency(dict(base, region="JP"), ""), "unchecked regions are not guessed")
+
+
+class NodeSettingsTests(SimulatorProtocolTests.__base__):
+    """Joining the public mesh and restoring, against a simulated node set up for a private team."""
+
+    def setUp(self):
+        self.proc = subprocess.Popen([sys.executable, "-I", str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                     env={"SQUAWK_MESH_SIM_SPEED": "0.01", "SQUAWK_MESH_SIM_PRIMARY": "private", "PATH": "/usr/bin:/bin"})
+        self.next = 0
+        self.lines = []
+        self.dir = tempfile.mkdtemp()
+
+    tearDown = SimulatorProtocolTests.tearDown
+    read = SimulatorProtocolTests.read
+    call = SimulatorProtocolTests.call
+
+    def test_join_the_public_mesh_with_a_backup_then_restore(self):
+        snap, _ = self.call("connect", transport="simulator")
+        before = snap["result"]
+        self.assertEqual(before["channels"][0]["privacy"], "private")
+        self.assertNotEqual(before["lora"]["frequencyMhz"], 906.875, "a named main channel is off the public frequency")
+        req = {"recipe": "public_longfast", "keepOldPrimary": True}
+        plan = self.call("config_plan", request=req)[0]["result"]
+        self.assertEqual([(r["slot"], (r["before"] or {}).get("name"), r["after"]["name"], r["after"]["privacy"]) for r in plan["channels"]],
+                         [(0, "Basecamp", "", "public"), (2, None, "Basecamp", "private")])
+        self.assertEqual(plan["channels"][1]["key"], "its own key, unchanged")
+        self.assertEqual(plan["frequency"]["after"], {"slot": 20, "mhz": 906.875})
+        self.assertTrue(plan["restart"] and not plan["blockers"] and len(plan["digest"]) == 64)
+        # A digest from another state is refused, and nothing is written.
+        stale = self.call("config_apply", request=req, digest="0" * 64, backupDir=self.dir)[0]
+        self.assertEqual(stale["error"]["code"], "STALE")
+        self.assertEqual(os.listdir(self.dir), [], "no backup, no write")
+        done = self.call("config_apply", request=req, digest=plan["digest"], backupDir=self.dir)[0]["result"]
+        self.assertTrue(done["verified"], done["problems"])
+        self.assertEqual([(c["index"], c["role"], c["name"], c["privacy"]) for c in done["snapshot"]["channels"][:3]],
+                         [(0, "PRIMARY", "", "public"), (1, "SECONDARY", "Trailhead", "private"), (2, "SECONDARY", "Basecamp", "private")])
+        self.assertEqual(done["snapshot"]["lora"]["frequencyMhz"], 906.875)
+        # The backup: private to the user, holds the keys, and its name is the only thing the core sees.
+        path = os.path.join(self.dir, done["backup"]["file"])
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+        with open(path) as f:
+            backup = json.load(f)
+        basecamp_key = base64.b64encode(bytes(range(100, 132))).decode()
+        self.assertEqual(backup["channels"][0]["psk"], basecamp_key)
+        self.assertTrue(backup["officialAppLink"].startswith("https://meshtastic.org/e/#"))
+        self.assertNotIn(basecamp_key, "".join(self.lines), "no key on the protocol")
+        self.assertTrue(self.call("config_plan", request=req)[0]["result"]["nothingToDo"])
+        # Restore puts it back exactly.
+        rplan = self.call("restore_plan", file=done["backup"]["file"], backupDir=self.dir)[0]["result"]
+        self.assertEqual([(r["slot"], (r["after"] or {}).get("name")) for r in rplan["channels"]], [(0, "Basecamp"), (2, None)])
+        restored = self.call("restore_apply", file=done["backup"]["file"], digest=rplan["digest"], backupDir=self.dir)[0]["result"]
+        self.assertTrue(restored["verified"], restored["problems"])
+        self.assertEqual(restored["snapshot"]["channels"], before["channels"])
+        self.assertEqual(restored["snapshot"]["lora"], before["lora"])
+        self.assertEqual(len(os.listdir(self.dir)), 2, "the restore made its own backup first")
+
+    def test_backups_are_checked_before_use(self):
+        self.call("connect", transport="simulator")
+        bad = self.call("restore_plan", file="../etc/passwd", backupDir=self.dir)[0]
+        self.assertEqual(bad["error"]["code"], "BAD_REQUEST")
+        other = "meshtastic-!deadbeef-20261123T000000Z.json"
+        with open(os.path.join(self.dir, other), "w") as f:
+            json.dump({"format": "squawk-meshtastic-backup/1", "node": {"id": "!deadbeef"}, "channels": [], "lora": {}}, f)
+        self.assertEqual(self.call("restore_plan", file=other, backupDir=self.dir)[0]["error"]["code"], "WRONG_NODE")
+        # Keeping the old main channel needs a free slot.
+        plan = self.call("config_plan", request={"recipe": "public_longfast", "keepOldPrimary": False})[0]["result"]
+        self.assertEqual([r["slot"] for r in plan["channels"]], [0])
+        self.assertTrue(any("removed" in n for n in plan["notes"]))
+        self.assertEqual(self.call("config_plan", request={"recipe": "factory_reset"})[0]["error"]["code"], "BAD_REQUEST")
 
 
 if __name__ == "__main__":

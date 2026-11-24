@@ -42,7 +42,8 @@ async function open(native) {
       connected: null,
       device: { num: ME, id: '!5a0b0001', longName: 'Squawk simulator', shortName: 'SQK', hwModel: 'SIMULATED', firmware: 'simulated', simulated: true },
       channels: [{ index: 0, role: 'PRIMARY', name: '', privacy: 'public' }, { index: 1, role: 'SECONDARY', name: 'Trailhead', privacy: 'private' }, ...[2, 3, 4, 5, 6, 7].map(i => ({ index: i, role: 'DISABLED', name: '', privacy: null }))],
-      lora: { usePreset: true, modemPreset: 'LONG_FAST', region: 'US', hopLimit: 3, txEnabled: true, channelNum: 0 },
+      lora: { usePreset: true, modemPreset: 'LONG_FAST', region: 'US', hopLimit: 3, txEnabled: true, channelNum: 0, overrideFrequency: 0, slot: 20, frequencyMhz: 906.875 },
+      backups: [],
       nodes: [
         { num: ANA, id: '!5a0b00a1', longName: 'Ana (base camp)', shortName: 'ANA', hwModel: 'T_ECHO', lastHeard: nowS - 120, snr: 7.5, hopsAway: 0, hasPublicKey: true, alias: null },
         { num: BEN, id: '!5a0b00b2', longName: 'Ben', shortName: 'BEN', hwModel: 'HELTEC_V3', lastHeard: nowS - 2400, snr: 2, hopsAway: 1, hasPublicKey: true, alias: null },
@@ -76,7 +77,9 @@ async function open(native) {
     mesh.msgs['cv-ben'] = [mk('b1', 'cv-ben', 'in', BEN, ME, 0, 'Are you on the trail net tonight?', 900, 'received', { hops: 1 })];
     mesh.msgs['cv-cleo'] = [mk('c1', 'cv-cleo', 'out', ME, CLEO, 0, 'Cleo, are you there?', 5400, 'unconfirmed', { statusDetail: 'No answer from the mesh before the node disconnected.' })];
     mesh.msgs['cv-primary'] = [mk('p1', 'cv-primary', 'in', HILL, B, 0, 'Anyone copy on the north ridge?', 26 * 3600, 'received', { hops: 0 })];
-    const meshInit = () => { if (mesh.connected !== null) return; mesh.connected = !window.__meshNone && !window.__meshOffline; if (window.__meshOffline) mesh.msgs['cv-ana'].push(mk('a7', 'cv-ana', 'out', ME, ANA, 0, 'Back at the car by 6.', 20, 'queued', { attempts: 0 })); };
+    const meshInit = () => { if (mesh.connected !== null) return; mesh.connected = !window.__meshNone && !window.__meshOffline;
+      if (window.__meshTeam) { mesh.channels[0] = { index: 0, role: 'PRIMARY', name: 'Basecamp', privacy: 'private' }; Object.assign(mesh.lora, { slot: 58, frequencyMhz: 916.375 });
+        const c0 = mesh.convs.find(c => c.channelIndex === 0); if (c0) Object.assign(c0, { channelName: 'Basecamp', title: 'Basecamp', privacy: 'private' }); } if (window.__meshOffline) mesh.msgs['cv-ana'].push(mk('a7', 'cv-ana', 'out', ME, ANA, 0, 'Back at the car by 6.', 20, 'queued', { attempts: 0 })); };
     const meshStatus = () => (meshInit(), window.__meshNone)
       ? { installed: true, simulatorAvailable: true, connected: false, transport: null, device: null, channels: [], lora: null, nodes: 0, queued: 0, lastDevice: null, textLimitBytes: 200 }
       : { installed: true, simulatorAvailable: true, connected: mesh.connected, transport: mesh.connected ? 'simulator' : null, device: mesh.connected ? mesh.device : null, channels: mesh.channels, lora: mesh.lora,
@@ -183,6 +186,24 @@ async function open(native) {
         }
         case 'mesh_resend': { const m = Object.values(mesh.msgs).flat().find(x => x.id === a.messageId); m.status = 'sending'; m.attempts += 1; setTimeout(() => { m.status = 'delivered'; meshEmit({ kind: 'status', message: { ...m } }); }, 700); return { ...m }; }
         case 'mesh_alias': return null;
+        case 'mesh_config_plan': return { digest: 'a'.repeat(64), kind: 'public_longfast', region: 'US', restart: true, nothingToDo: false, blockers: [],
+          channels: a.request.keepOldPrimary
+            ? [{ slot: 0, before: { role: 'PRIMARY', name: 'Basecamp', privacy: 'private' }, after: { role: 'PRIMARY', name: '', privacy: 'public' }, key: 'the public default key' },
+               { slot: 2, before: null, after: { role: 'SECONDARY', name: 'Basecamp', privacy: 'private' }, key: 'its own key, unchanged' }]
+            : [{ slot: 0, before: { role: 'PRIMARY', name: 'Basecamp', privacy: 'private' }, after: { role: 'PRIMARY', name: '', privacy: 'public' }, key: 'the public default key' }],
+          settings: [], frequency: { before: { slot: 58, mhz: 916.375 }, after: { slot: 20, mhz: 906.875 } },
+          notes: [...(a.request.keepOldPrimary ? ['“Basecamp” moves to slot 2 with the same key, so you can still read and post in it.'] : ['The current main channel is removed from the node. Its key stays in the backup.']),
+            'Anyone with Meshtastic nearby can read the public channel.', 'Your location is not shared on the public channel. You can change that in the Meshtastic app.',
+            'People on your old frequency who don\'t make the same change will stop hearing this node.'] };
+        case 'mesh_config_apply': {
+          await new Promise(r => setTimeout(r, window.__slowApply ? 6000 : 900));
+          mesh.channels[0] = { index: 0, role: 'PRIMARY', name: '', privacy: 'public' }; mesh.channels[2] = { index: 2, role: 'SECONDARY', name: 'Basecamp', privacy: 'private' };
+          Object.assign(mesh.lora, { slot: 20, frequencyMhz: 906.875 });
+          const file = 'meshtastic-!5a0b0001-20261123T214500Z.json'; mesh.backups.unshift({ file, deviceId: '!5a0b0001', createdAt: '2026-11-23T21:45:00Z' });
+          const c0 = mesh.convs.find(c => c.channelIndex === 0); if (c0) c0.privacy = 'public';
+          return { verified: true, problems: [], backup: { file, sha256: 'b'.repeat(64) }, status: meshStatus() };
+        }
+        case 'mesh_backups': return mesh.backups;
         case 'mesh_group_add': { const ch = mesh.channels[a.index]; Object.assign(ch, { role: 'SECONDARY', name: a.name, privacy: a.privacy }); mesh.convs.unshift({ id: 'cv-g' + a.index, deviceId: '!5a0b0001', kind: 'group', peerNum: null, channelIndex: a.index, channelName: a.name, title: a.name, subtitle: null, privacy: a.privacy, lastText: null, lastDirection: null, lastAt: new Date().toISOString(), unread: 0, draft: null, lastHeard: null }); return { ...ch }; }
         case 'mesh_invite': { const ch = mesh.channels[a.index]; return { url: 'https://meshtastic.org/e/?add=true#CiQSIDEyMzQ1Njc4OTBhYmNkZWZEZW1vT25seU5vdEFLZXkxMjM0GglSaWRnZSBjcmV3EgYIARACOAM', name: ch.name, privacy: ch.privacy ?? 'public' }; }
         case 'mesh_invite_parse': return { token: 'tok', channels: [{ name: 'Valley net', privacy: 'private' }], lora: { usePreset: true, modemPreset: 'MEDIUM_FAST', region: 'US', hopLimit: 3, txEnabled: true, channelNum: 20 },
@@ -424,6 +445,13 @@ const scenes = {
   'native-messages-drafted': async p => { await p.evaluate(() => { window.__draftTurn = true; }); await nav(p, 'Messages'); await p.waitForTimeout(400); await p.locator('.conv', { hasText: 'Ana' }).click(); await p.waitForTimeout(300);
     await p.keyboard.press('Meta+j'); await p.waitForTimeout(300); await p.getByLabel('Message to Squawk').fill('Why did my message to Cleo not go through? Help me follow up.'); await p.keyboard.press('Enter'); await p.waitForTimeout(1200);
     await p.locator('#copilot-panel').getByRole('button', { name: /Open draft to/ }).click(); await p.waitForTimeout(900); },
+  'native-node-settings': async p => { await p.addInitScript(() => { window.__meshTeam = true; }); await p.reload(); await p.waitForTimeout(700); await nav(p, 'Messages'); await p.waitForTimeout(500); await p.getByRole('button', { name: 'Node settings' }).click(); await p.waitForTimeout(400); },
+  'native-public-plan': async p => { await p.addInitScript(() => { window.__meshTeam = true; }); await p.reload(); await p.waitForTimeout(700); await nav(p, 'Messages'); await p.waitForTimeout(500); await p.getByRole('button', { name: 'Node settings' }).click(); await p.waitForTimeout(300);
+    await p.getByRole('button', { name: /Join the public mesh/ }).click(); await p.waitForTimeout(500); await p.getByRole('checkbox', { name: /I approve/ }).click(); await p.waitForTimeout(150); },
+  'native-public-working': async p => { await p.addInitScript(() => { window.__meshTeam = true; window.__slowApply = true; }); await p.reload(); await p.waitForTimeout(700); await nav(p, 'Messages'); await p.waitForTimeout(500); await p.getByRole('button', { name: 'Node settings' }).click(); await p.waitForTimeout(300);
+    await p.getByRole('button', { name: /Join the public mesh/ }).click(); await p.waitForTimeout(500); await p.getByRole('checkbox', { name: /I approve/ }).click(); await p.getByRole('button', { name: /^Back up and change/ }).click(); await p.waitForTimeout(800); },
+  'native-public-done': async p => { await p.addInitScript(() => { window.__meshTeam = true; }); await p.reload(); await p.waitForTimeout(700); await nav(p, 'Messages'); await p.waitForTimeout(500); await p.getByRole('button', { name: 'Node settings' }).click(); await p.waitForTimeout(300);
+    await p.getByRole('button', { name: /Join the public mesh/ }).click(); await p.waitForTimeout(500); await p.getByRole('checkbox', { name: /I approve/ }).click(); await p.getByRole('button', { name: /^Back up and change/ }).click(); await p.waitForTimeout(1600); },
   'native-messages-offline': async p => { await p.addInitScript(() => { window.__meshOffline = true; }); await p.reload(); await p.waitForTimeout(700); await nav(p, 'Messages'); await p.waitForTimeout(700); },
   // Library: Add channel opens the repeater search (starts near Your area).
   'native-add-channel-near': async p => { await p.addInitScript(() => { try { localStorage.setItem('squawk.homeArea', 'Springfield, IL'); } catch {} }); await p.reload(); await p.waitForTimeout(800); await nav(p, 'Channel library'); await p.getByRole('button', { name: 'Add channel', exact: true }).click(); await p.waitForTimeout(700); },

@@ -98,6 +98,14 @@ pub struct LoraView {
     pub hop_limit: Option<i64>,
     pub tx_enabled: Option<bool>,
     pub channel_num: Option<i64>,
+    /// A fixed frequency in MHz (0 = none).
+    #[serde(default)]
+    pub override_frequency: Option<f64>,
+    /// What the node transmits on, by the firmware's formula; None where Squawk can't tell.
+    #[serde(default)]
+    pub slot: Option<i64>,
+    #[serde(default)]
+    pub frequency_mhz: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
