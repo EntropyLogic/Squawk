@@ -1,6 +1,6 @@
 # Squawk 🦜 — The Open Radio Platform
 
-> **Status: early development.** No radio has been verified with Squawk yet. Writing is switched off for every radio except the Baofeng BF-F8HP, which is enabled only for a supervised test that has not been completed. There are no installers; you run it from source. This branch is ahead of `main` and still under review.
+> **Status: early development.** No radio has been verified with Squawk yet. Writing is switched off for every radio except the Baofeng BF-F8HP, which is enabled only for a supervised test that has not been completed. There are no installers; you run it from source.
 
 Squawk is a free, open-source, local-first desktop workspace for analog radio programming, digital/DMR codeplugs, SDR listening, Meshtastic messaging, and a local AI assistant. It is a Tauri app with a React UI and a Rust core that owns storage, safety policy and the worker processes that talk to CHIRP, QDMR, Meshtastic nodes and SDR receivers. Those tools, and Ollama for the assistant, are installed separately; nothing from them is bundled.
 
