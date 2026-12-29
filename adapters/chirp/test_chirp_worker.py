@@ -556,6 +556,20 @@ class SerialEmulatorTests(unittest.TestCase):
         self.assertLess(time.monotonic() - cancelled_at, 5.0)  # cancel_read() makes this ~0.1 s idle
         self.assertLess(len(events), 90)
 
+    def test_cancel_while_identifying(self):
+        """Cancelling before the radio has answered must not wait for the driver's other idents."""
+        self.s.ok("capabilities", {"model": UV5R})  # drivers loaded, so the cancel lands in the ident phase
+        for fault, delay in (("none", 0.03), ("silent", 0.5)):
+            with self.subTest(fault=fault), UV5REmulator(self.image, fault=fault) as emu:
+                rid = self.s.send("read_image", {"port": emu.path, "expectedModel": UV5R})
+                time.sleep(delay)
+                cancelled_at = time.monotonic()
+                self.s.cancel(rid)
+                msg, events = self.s.response(rid)
+                self.assertEqual(msg["error"]["code"], "CANCELLED")
+                self.assertLess(time.monotonic() - cancelled_at, 4.0)  # was 18 s and 7 s; one driver sleep is 2 s
+                self.assertEqual(events, [])
+
     def test_busy_port(self):
         with UV5REmulator(self.image) as emu:
             fd = os.open(emu.path, os.O_RDWR | os.O_NOCTTY)
