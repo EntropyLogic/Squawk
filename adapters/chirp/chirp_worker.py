@@ -734,7 +734,25 @@ class Worker:
         if not self.chirp.is_clone(cls) and not live:
             raise WorkerError("UNSUPPORTED", "this CHIRP model is file-based; import its file instead of reading a radio")
         import serial
-        pipe = serial.Serial(baudrate=cls.BAUD_RATE, rtscts=cls.HARDWARE_FLOW, timeout=0.25, write_timeout=2,
+
+        def stop_if_cancelled():
+            if self.is_cancelled(rid):
+                raise Cancelled()
+
+        class ReadPipe(serial.Serial):
+            """Every driver read and write stops once the user cancels. Without this, a driver that is
+            still identifying the radio keeps trying other idents (18 s for the UV-5R family)."""
+
+            def read(self, size=1):
+                data = super().read(size)
+                stop_if_cancelled()
+                return data
+
+            def write(self, data):
+                stop_if_cancelled()
+                return super().write(data)
+
+        pipe = ReadPipe(baudrate=cls.BAUD_RATE, rtscts=cls.HARDWARE_FLOW, timeout=0.25, write_timeout=2,
                              exclusive=True)
         pipe.rts = cls.WANTS_RTS
         pipe.dtr = cls.WANTS_DTR
