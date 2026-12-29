@@ -1,11 +1,12 @@
 /**
- * Typed client for the Phase 1 radio commands (native app only). The Rust core
- * is authoritative: everything here is a request; the core re-validates.
- * Radio writes are disabled in this build: `writeExecute` always fails with
- * WRITE_DISABLED after the core verifies the approval binding.
+ * Typed client for the radio commands (native app only). The Rust core is authoritative:
+ * everything here is a request; the core re-validates. `execute` writes only for models on
+ * the core's write allowlist, after the human approval, and only if a fresh read of the
+ * radio matches the plan's original backup; it ends with a read-back comparison.
  */
 import type { RadioProfile } from '../domain/types';
 import type { Invoke } from './repository';
+import type { SendFeatures } from '../domain/fit';
 
 export interface ModelInfo { id: string; vendor: string; model: string; variant: string; cloneMode: boolean }
 export interface Features {
@@ -35,8 +36,16 @@ export interface Preview {
   };
 }
 export interface ApprovalReceipt { planId: string; bindingSha256: string; expiresInSeconds: number }
+/** What happened to an approved write. Only "verified" means the radio holds exactly the approved image. */
+export interface WriteOutcome {
+  planId: string; result: 'verified' | 'mismatch' | 'inconclusive'; message: string; candidateSha256: string; readbackSha256: string | null;
+  readback: ImportResult | null; differing: { changedBytes: number; ranges: [number, number][]; rangesTotal: number } | null; recovery: string;
+}
+export const WRITE_STAGES: Record<string, string> = { checking: 'Checking the radio still matches your backup', writing: 'Writing', verifying: 'Reading back to verify' };
 export interface ConversionPreview { sourceModel: string; targetModel: string; findings: Finding[]; dropped: string[]; changed: string[]; added: string[]; candidateSize: number | null }
-export interface ProfileSummary { id: string; name: string; headRevision: number; updatedAt: string }
+export interface ProfileSummary { id: string; name: string; headRevision: number; updatedAt: string; targetRadioModel?: string | null; channelCount?: number }
+/** One entry of the core's tamper-evident audit log. */
+export interface AuditEntry { seq: number; at: string; actor: string; action: string; target: string | null; outcome: 'ok' | 'rejected' | 'error'; detail: unknown; entryHash: string }
 
 export const readConfirmationPhrase = (model: string, port: string) => `READ ${model} FROM ${port}`;
 
@@ -59,18 +68,29 @@ export class RadioClient {
   status() { return this.invoke<ChirpStatus>('chirp_status'); }
   models() { return this.invoke<ModelInfo[]>('chirp_models'); }
   capabilities(model: string) { return this.invoke<Capabilities>('chirp_capabilities', { model }); }
+  /** A CHIRP model's limits for fitting channels (no radio needed), or null if the driver does not say. */
+  async fitFeatures(model: string): Promise<SendFeatures | null> {
+    const f = (await this.capabilities(model).catch(() => null))?.features;
+    return f ? { memoryBounds: f.memoryBounds, validModes: f.validModes, validBands: f.validBands, validNameLength: f.validNameLength } : null;
+  }
+  /** A stored profile by id (null when missing). */
+  loadProfile(id: string) { return this.invoke<unknown>('profile_load', { id }); }
+  /** Saves a profile revision; the core re-parses and re-validates it and refuses a stale head. */
+  saveProfile(profile: unknown, expectedHead: number | null) { return this.invoke<{ headRevision: number }>('profile_save', { profile, expectedHead }); }
   discover() { return this.invoke<Candidate[]>('chirp_discover'); }
   identifyImage(imageB64: string) { return this.invoke<ImageIdentity>('chirp_identify_image', { imageB64 }); }
-  importImage(imageB64: string, model: string) { return this.invoke<ImportResult>('chirp_import_image', { imageB64, model }); }
-  readRadio(port: string, model: string, confirmation: string) { return this.invoke<ImportResult>('chirp_read_radio', { port, model, confirmation }); }
+  /** `allowModelMismatch`: the user chose to keep an image that looks like another model (never writable). */
+  importImage(imageB64: string, model: string, allowModelMismatch = false) { return this.invoke<ImportResult>('chirp_import_image', { imageB64, model, allowModelMismatch }); }
+  readRadio(port: string, model: string, confirmation: string, allowModelMismatch = false) { return this.invoke<ImportResult>('chirp_read_radio', { port, model, confirmation, allowModelMismatch }); }
   cancel() { return this.invoke<boolean>('chirp_cancel'); }
   backups() { return this.invoke<BackupMeta[]>('backups_list'); }
   exportBackup(backupId: string) { return this.invoke<ExportResult>('backup_export', { backupId }); }
   profiles() { return this.invoke<ProfileSummary[]>('profiles_list'); }
+  audit(limit = 30) { return this.invoke<AuditEntry[]>('audit_recent', { limit }); }
   binding(profileId: string) { return this.invoke<DeviceBinding | null>('device_binding_get', { profileId }); }
   preview(profileId: string) { return this.invoke<Preview>('write_preview', { profileId }); }
   approve(planId: string, confirmation: string) { return this.invoke<ApprovalReceipt>('write_approve', { planId, confirmation }); }
-  execute(planId: string) { return this.invoke<void>('write_execute', { planId }); }
+  execute(planId: string, port: string) { return this.invoke<WriteOutcome>('write_execute', { planId, port }); }
 }
 
 /**

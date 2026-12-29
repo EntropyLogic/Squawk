@@ -294,8 +294,15 @@ impl Worker {
     /// Reads a complete image. `expected_size` comes from `capabilities` for the
     /// exact model; a different length is a PARTIAL_READ and nothing is returned.
     pub async fn read_image(&mut self, port: &str, expected_model: &str, expected_size: Option<u64>, cancel: &CancelToken, on_event: &mut (dyn FnMut(AdapterEvent) + Send)) -> Result<ImageRead, AdapterError> {
+        self.read_image_with(port, expected_model, expected_size, false, cancel, on_event).await
+    }
+
+    /// `allow_model_mismatch`: the user deliberately chose to read even though the radio's
+    /// memory looks like another model (contract v4 workers refuse otherwise).
+    pub async fn read_image_with(&mut self, port: &str, expected_model: &str, expected_size: Option<u64>, allow_model_mismatch: bool, cancel: &CancelToken, on_event: &mut (dyn FnMut(AdapterEvent) + Send)) -> Result<ImageRead, AdapterError> {
         let t = self.limits.read_timeout;
-        let v = self.call(Method::ReadImage, json!({ "port": port, "expectedModel": expected_model }), t, cancel, on_event).await?;
+        let params = if allow_model_mismatch { json!({ "port": port, "expectedModel": expected_model, "allowModelMismatch": true }) } else { json!({ "port": port, "expectedModel": expected_model }) };
+        let v = self.call(Method::ReadImage, params, t, cancel, on_event).await?;
         let w: WireReadImage = self.typed(v)?;
         let image = match base64::engine::general_purpose::STANDARD.decode(w.image_b64.as_bytes()) {
             Ok(b) => b,
@@ -318,6 +325,19 @@ impl Worker {
         Ok(ImageRead { identity: w.identity, image, sha256: sha })
     }
 
+    /// Contract v4: uploads `image` to the radio on `port`. Called only by the core's
+    /// approval-controlled execute path (policy allowlist, human approval, fresh read that
+    /// matches the plan's original backup). Never retried.
+    pub async fn write_image(&mut self, port: &str, model: &str, image: &[u8], cancel: &CancelToken, on_event: &mut (dyn FnMut(AdapterEvent) + Send)) -> Result<(), AdapterError> {
+        if self.contract < Method::WriteImage.since() { return Err(AdapterError::new(ErrorCode::Unsupported, "this worker cannot write (contract v4 required)")); }
+        let t = self.limits.read_timeout;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(image);
+        let v = self.call(Method::WriteImage, json!({ "port": port, "expectedModel": model, "imageB64": b64, "expectedSha256": crate::util::sha256_hex(image) }), t, cancel, on_event).await?;
+        let w: WireWrite = self.typed(v)?;
+        if w.written as usize != image.len() { return self.fail(AdapterError::new(ErrorCode::ProtocolError, "worker reports a different number of bytes written")).await; }
+        Ok(())
+    }
+
     pub async fn decode(&mut self, model: &str, image: &[u8]) -> Result<Decoded, AdapterError> {
         let t = self.codec_timeout();
         let b64 = base64::engine::general_purpose::STANDARD.encode(image);
@@ -332,7 +352,7 @@ impl Worker {
             let codes: Vec<&str> = issues.iter().filter(|i| i.level == crate::profile::Level::Error).map(|i| i.code).collect();
             return Err(AdapterError::new(ErrorCode::InvalidProfile, "decoded profile failed validation; not imported").with_details(json!({ "codes": codes })));
         }
-        Ok(Decoded { profile, opaque: w.opaque, memories: w.memories, unmapped: w.unmapped })
+        Ok(Decoded { profile, opaque: w.opaque, memories: w.memories, unmapped: w.unmapped, model_conflict: w.model_conflict })
     }
 
     // ---- contract v2 -----------------------------------------------------------------------
@@ -408,18 +428,24 @@ impl Worker {
 
 /// Contracts v1/v2: device memories with a unique integer `number`.
 /// Contract v3: entity views `{key, kind, id, data}` (exactly those fields) with a unique `key`.
+/// Memory views: integer `number` identities (contracts v1/v2), string-`key` entity views
+/// (contract v3, codeplugs), and either form in contract v4. One list never mixes forms,
+/// and identities are unique.
 pub(crate) fn memories_well_formed(memories: &[Value], contract: u32) -> bool {
-    if contract >= 3 {
+    let numbered = || {
         let mut seen = std::collections::HashSet::new();
-        return memories.iter().all(|m| {
+        memories.iter().all(|m| m.as_object().and_then(|o| o.get("number")).and_then(Value::as_i64).is_some_and(|n| seen.insert(n)))
+    };
+    let entities = || {
+        let mut seen = std::collections::HashSet::new();
+        memories.iter().all(|m| {
             let Some(o) = m.as_object() else { return false };
             let short = |k: &str, max: usize| o.get(k).and_then(Value::as_str).is_some_and(|s| s.chars().count() <= max);
             o.len() == 4 && o.contains_key("data") && short("kind", 60) && short("id", 200)
                 && o.get("key").and_then(Value::as_str).is_some_and(|k| !k.is_empty() && k.chars().count() <= 200 && seen.insert(k.to_string()))
-        });
-    }
-    let mut seen = std::collections::HashSet::new();
-    memories.iter().all(|m| m.as_object().and_then(|o| o.get("number")).and_then(Value::as_i64).is_some_and(|n| seen.insert(n)))
+        })
+    };
+    match contract { 3 => entities(), 4 => numbered() || entities(), _ => numbered() }
 }
 
 fn parse_event(kind: &str, data: Option<Value>) -> Option<AdapterEvent> {

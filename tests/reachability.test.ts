@@ -63,18 +63,31 @@ describe('native command surface', () => {
   it('keeps writes, receiver and browser-mode hardware controls disabled and labelled', () => {
     const app = read('src', 'App.tsx');
     const radios = read('src', 'radio', 'RadiosPage.tsx');
-    expect(radios).toMatch(/<button className="primary" disabled title="Radio writes are disabled in this build"><HardDriveDownload[^>]*\/> Write to radio \(disabled in this build\)<\/button>/);
-    expect(radios).toMatch(/<button className="secondary" disabled><HardDriveDownload[^>]*\/> Read device \(native app only\)<\/button>/);
-    expect(radios).toContain('Radio writes are disabled.');
-    expect(radios).toContain('experimental and not yet verified on any hardware');
-    expect(radios).not.toMatch(/execute\(/); // the UI never calls write_execute in Phase 1
-    expect(app).toMatch(/<button className="subtle-button" disabled><Headphones[^>]*\/> Start receiver \(desktop app only\)<\/button>/);
+    // Writes: the core decides (policy::WRITE_ALLOWLIST); the UI offers the button only when the
+    // preview says writes are enabled for that model, and calls execute from one place only.
+    expect(radios).toMatch(/<Button variant="primary" disabled title="Writing is not enabled for this model" icon=\{<HardDriveDownload[^>]*\/>\}>Write to radio \(not enabled for this model\)<\/Button>/);
+    expect(radios).toMatch(/\{preview\.writesEnabled\s*\?\s*<Button variant="primary" disabled=\{!receipt \|\| !port \|\| !!busy \|\| !approvedAt \|\| now - approvedAt > 115_000\}/);
+    expect(radios.match(/client\.execute\(/g)?.length).toBe(1);
+    expect(radios).toMatch(/async function doWrite\(\) \{[\s\S]*?client\.execute\(preview\.plan\.id, port\)/);
+    expect(radios).toMatch(/<ConfirmDialog title="Write to radio" mode="click"/);
+    expect(radios).toMatch(/if \(!native\) return [\s\S]{0,200}<Button disabled icon=\{<HardDriveDownload[^>]*\/>\}>Read device \(native app only\)<\/Button>/);
+    expect(radios).toContain('Radio writes are limited.');
+    expect(radios).toContain('experimental and not verified on hardware');
+    expect(app).toMatch(/<Button disabled icon=\{<Headphones[^>]*\/>\}>Start receiver \(desktop app only\)<\/Button>/);
     expect(app).toContain('Hardware access disabled');
-    expect(app).toContain('Radio writes and AI hardware actions are not implemented; the Signal lab only receives.');
+    // The policy sentence is defined once and shown by the always-visible status bar item.
+    expect(read('src', 'pages', 'SettingsPage.tsx')).toContain("export const WRITE_POLICY_TEXT = 'Radio writes are limited to models that pass a supervised test (Baofeng BF-F8HP so far); AI hardware actions are not implemented; the Signal lab only receives.';");
+    expect(app).toMatch(/import \{[^}]*\bWRITE_POLICY_TEXT\b[^}]*\} from '\.\/pages\/SettingsPage'/);
+    expect(app).toMatch(/label: 'Writes: tested models only', title: WRITE_POLICY_TEXT/);
+    expect(app).toMatch(/label: 'Browser preview · Hardware access disabled', title: '[^']*' \+ WRITE_POLICY_TEXT/);
+  });
+  it('the kit Button passes disabled straight to a native button', () => {
+    const kit = read('src', 'ui', 'kit.tsx');
+    expect(kit).toMatch(/export function Button\([^)]*\.\.\.rest[^)]*\)[^{]*\{\s*return <button type="button" \{\.\.\.rest\}/);
   });
   it('keeps DMR codeplug writes disabled and reads behind a typed confirmation', () => {
     const digital = read('src', 'dmr', 'DigitalPage.tsx');
-    expect(digital).toMatch(/<button className="primary" disabled title="Radio writes are disabled in this build"><HardDriveDownload[^>]*\/> Write to radio \(disabled in this build\)<\/button>/);
+    expect(digital).toMatch(/<Button variant="primary" disabled title="Radio writes are disabled in this build" icon=\{<HardDriveDownload[^>]*\/>\}>Write to radio \(disabled in this build\)<\/Button>/);
     expect(digital).toContain('Radio writes are disabled.');
     expect(digital).toContain('experimental and not verified on any hardware');
     expect(digital).not.toMatch(/execute\(/); // the UI never calls write_execute
@@ -82,15 +95,23 @@ describe('native command surface', () => {
     expect(digital).toContain('phrase={preview.confirmationPhrase}');
   });
   it('keeps the assistant away from radio writes and from the network', () => {
-    const page = read('src', 'assistant', 'AssistantPage.tsx');
+    // The workspace, the floating parrot panel, their shared parts and the shared session.
+    const assistantFiles = ['AssistantPage.tsx', 'Copilot.tsx', 'parts.tsx', 'session.tsx'];
     const client = read('src', 'services', 'agent.ts');
-    for (const src of [page, client]) {
+    for (const src of [...assistantFiles.map(f => read('src', 'assistant', f)), client]) {
       expect(src).not.toMatch(/write_preview|write_approve|write_execute|read_radio|dmr_|chirp_/);
       expect(src).not.toMatch(/fetch\(|XMLHttpRequest|WebSocket|11434|https?:\/\//);
     }
-    // Proposals are applied only from the explicit approval handler.
-    expect(page.match(/client\.apply\(/g)?.length).toBe(1);
-    expect(page).toMatch(/if \(!approve\) \{ await client\.reject/);
+    // Proposals are applied from exactly one place in the whole UI: the session's approval
+    // handler, which the user reaches only by pressing Apply (or Reject) on a plan.
+    const applyCalls = walk('src', ['.ts', '.tsx']).filter(f => /client\.apply\(/.test(read(f)));
+    expect(applyCalls).toEqual([join('src', 'assistant', 'session.tsx')]);
+    const session = read('src', 'assistant', 'session.tsx');
+    expect(session.match(/client\.apply\(/g)?.length).toBe(1);
+    expect(session).toMatch(/const decide = useCallback\(async \(index: number, plan: PlanView, approve: boolean\) => \{[\s\S]*?if \(!approve\) \{ await client\.reject\(plan\.id\)[\s\S]*?client\.apply\(plan\.id\)/);
+    for (const f of ['AssistantPage.tsx', 'Copilot.tsx', 'parts.tsx']) expect(read('src', 'assistant', f), f).not.toMatch(/\.apply\(|agent_apply|\.reject\(/);
+    // Assistant suggestions are buttons; the Signal lab only fills in what the user pressed.
+    expect(read('src', 'sdr', 'SignalLab.tsx')).not.toMatch(/tuneRequest[\s\S]{0,400}client\.start\(/);
     // No UI code talks to Ollama directly; only the Rust core does.
     for (const f of walk('src', ['.ts', '.tsx'])) expect(read(f), f).not.toMatch(/11434|api\/chat|api\/generate/);
   });
@@ -98,6 +119,15 @@ describe('native command surface', () => {
     const radios = read('src', 'radio', 'RadiosPage.tsx');
     expect(radios).toContain('phrase={readConfirmationPhrase(readModel, port)}');
     expect(read('src', 'services', 'radio.ts')).toContain('`READ ${model} FROM ${port}`');
+    // Reads confirm with one click (owner decision 2026-11-22); write approvals still need the typed phrase.
+    // One-click dialogs: reads, and (My radios only) the final write confirmation, which opens only
+    // after the typed approval. Approving a write plan always needs the typed phrase.
+    expect(radios.match(/mode="click"/g)?.length).toBe(2);
+    expect(read('src', 'dmr', 'DigitalPage.tsx').match(/mode="click"/g)?.length).toBe(1);
+    for (const page of [radios, read('src', 'dmr', 'DigitalPage.tsx')]) {
+      expect(page).toMatch(/<ConfirmDialog title=(?:"Read[^"]*"|\{readOverride \? 'Read anyway\?' : 'Read from radio'\}) mode="click" phrase=\{readConfirmationPhrase\(readModel, port\)\}/);
+      expect(page).toMatch(/<ConfirmDialog title="Approve[^"]*" phrase=\{preview\.confirmationPhrase\}/);
+    }
     expect(read('src-tauri', 'src', 'chirp.rs')).toContain('format!("READ {model} FROM {port}")');
   });
 });

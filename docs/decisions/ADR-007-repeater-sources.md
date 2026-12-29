@@ -49,8 +49,28 @@ No other HTTP or socket code exists outside `agent/ollama.rs` (loopback only). A
 - Using RepeaterBook's API directly would need RepeaterBook's approval of Squawk as an application, and a decision about token storage. That is not done.
 - Data can be stale or wrong. Every result and proposal says so, and "Listen" adds receive-only channels only.
 
+## Amendment, 2026-11-22: a built-in free directory, downloaded on first start
+
+The project owner asked for repeater search that works for anyone who opens Squawk, with no account or token. RepeaterBook needs a per-user token and forbids redistribution, and Open Repeater needs a key. HearHam's directory (`https://hearham.com/api/repeaters/v1`) needs neither. HearHam describes its data as "free to use and free to use in your application".
+
+1. **Built-in source.** The address lives in the Rust core (`sources::PRESETS`), not in the interface. `sources_add_preset` only records it and downloads nothing.
+2. **Network on first start.** Squawk downloads the directory once when it first starts and has no repeater lists. The download is about 10 MB and uses the same `sources_refresh` command as before, which remains the only network command.
+   - A notice says so while it runs.
+   - **Settings › Assistant › Free repeater directory** turns it off.
+   - Each start makes at most one attempt, and only until the download first succeeds. Removing the list afterwards does not bring it back.
+   - Otherwise, the parrot panel and Assistant › Repeater lists offer a **Download** button.
+   - This changes rule 1 above ("only on an explicit user action") for this one built-in source. No personal data is sent; HearHam sees the user's IP address.
+3. **Not bundled.** Each user downloads their own copy. Squawk does not ship or redistribute HearHam data.
+4. **Format.** HearHam JSON is parsed (`sources/json.rs`):
+   - non-operational entries and impossible frequencies are skipped;
+   - coordinates, tones and DCS codes are kept;
+   - "YSF/FM" and similar modes are treated as FM, with a note.
+
+   CSV imports also read Lat/Long and State columns now.
+5. **"Near me".** The user types a town in **Settings › Assistant › Your area**. It is kept in this computer's web storage, sent only to the local model as context, and searched only in the user's own lists. Squawk does not use GPS, IP geolocation or any network lookup to find the user.
+6. **Places and routes are found offline.** A town is placed at the median of its records' coordinates in the user's lists, and only when they agree (75% within 40 km); otherwise Squawk asks. Route search keeps repeaters within a corridor around the straight line between towns. See `docs/design/REPEATER-FINDER.md`.
+
 ## Open items
 
 - Ask RepeaterBook about application approval if a built-in integration is wanted.
-- A JSON format (for example from a club's own API) can be added when a real source needs it.
-- Location-aware search ("near me") would need the user's location; not implemented.
+- Routes follow straight lines between the places named, not roads. Naming a town on the way (`via`) bends the line.

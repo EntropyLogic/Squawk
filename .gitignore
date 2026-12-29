@@ -16,3 +16,7 @@ coverage/
 
 # Phase 4: hardware evidence that reveals location (station frequencies); kept on this computer only
 docs/evidence/phase-4/local-only/
+
+# Python bytecode
+__pycache__/
+*.pyc

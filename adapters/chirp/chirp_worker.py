@@ -38,10 +38,13 @@ import tempfile
 import threading
 import time
 
-CONTRACT_VERSION = 2
-ADAPTER_VERSION = "0.2.0"
+CONTRACT_VERSION = 4
+ADAPTER_VERSION = "0.3.0"
+# Contract v4 adds write_image (radio upload). The Rust core decides whether a write may
+# happen (policy allowlist, human approval, fresh re-read matching the backup); this worker
+# only performs a write it is asked for, and refuses images that belong to another model.
 METHODS = ["hello", "probe", "capabilities", "discover", "read_image", "decode", "cancel",
-           "list_models", "identify_image", "encode", "export_image"]
+           "list_models", "identify_image", "encode", "export_image", "write_image"]
 
 # 50 standard CTCSS tones and 104 standard DCS codes (same lists as
 # schemas/profile-v2.schema.json; values from chirp_common.TONES/DTCS_CODES).
@@ -559,7 +562,7 @@ class Worker:
             if not isinstance(params, dict):
                 params = {}
             if method not in METHODS or method == "cancel":
-                self.err(rid, "UNSUPPORTED", "method is not part of contract v2")
+                self.err(rid, "UNSUPPORTED", "method is not part of contract v4")
                 continue
             try:
                 getattr(self, "m_" + method)(rid, params)
@@ -653,6 +656,52 @@ class Worker:
                 pass
         raw, _metadata = self._split(data)
         return raw
+
+    def _model_name(self, mid):
+        cls = self.chirp.directory.DRV_TO_RADIO.get(mid)
+        return ("%s %s" % (cls.VENDOR, cls.MODEL)) if cls else mid
+
+    def _model_conflict(self, mid, raw):
+        """Other models whose CHIRP detector claims this image when the chosen model's own
+        detector does not. None when the image confirms the model, or when CHIRP cannot tell.
+
+        Rule chosen from a survey of CHIRP's 378 test images (docs/compatibility/
+        MODEL-CHECK.md): a claim by a parent driver class is not evidence of another radio,
+        and models without their own detector are never refused.
+        """
+        directory, cc = self.chirp.directory, self.chirp.chirp_common
+        cls = directory.DRV_TO_RADIO.get(mid)
+        if cls is None or self.chirp.is_live(cls) or raw.startswith(LIVE_MAGIC):
+            return None
+        defaults = set()
+        for name in ("Radio", "FileBackedRadio", "CloneModeRadio"):
+            fn = getattr(getattr(cc, name, None), "match_model", None)
+            if fn is not None:
+                defaults.add(getattr(fn, "__func__", fn))
+        if getattr(cls.match_model, "__func__", cls.match_model) in defaults:
+            return None
+        path = self._tmpfile(raw)
+
+        def claims(c):
+            try:
+                return bool(c.match_model(raw, path))
+            except Exception:
+                return False
+        try:
+            if claims(cls):
+                return None
+            others = [m for m, c in directory.DRV_TO_RADIO.items()
+                      if m != mid and not issubclass(cls, c) and claims(c)]
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+        return others or None
+
+    def _conflict_message(self, mid, conflict):
+        names = " or ".join(self._model_name(m) for m in conflict[:3])
+        return "the radio's memory looks like a %s, not a %s; choose that model and try again" % (names, self._model_name(mid))
 
     # methods -----------------------------------------------------------------
     def m_hello(self, rid, _params):
@@ -805,8 +854,11 @@ class Worker:
                 pass
         if not image or len(image) > MAX_IMAGE_BYTES:
             raise WorkerError("PARTIAL_READ", "driver returned an empty or oversized image")
+        conflict = None if live else self._model_conflict(mid, image)
+        if conflict and params.get("allowModelMismatch") is not True:
+            raise WorkerError("WRONG_MODEL", self._conflict_message(mid, conflict))
         self.ok(rid, {"identity": {"vendor": cls.VENDOR, "model": mid, "firmwareVersion": self._firmware(radio, image),
-                                   "hardwareRevision": None},
+                                   "hardwareRevision": None, "modelConflict": conflict},
                       "imageB64": base64.b64encode(image).decode("ascii"), "size": len(image),
                       "sha256": hashlib.sha256(image).hexdigest()})
 
@@ -874,6 +926,73 @@ class Worker:
         if blocks == 0 and any(w in text for w in identity_words):
             return "INVALID_IMAGE", "radio did not identify as the selected model: %s" % text
         return "DISCONNECTED", "communication with the radio failed mid-transfer; nothing was written: %s" % text
+
+    def m_write_image(self, rid, params):
+        """Uploads an image to a clone-mode radio with CHIRP's own driver (sync_out).
+
+        The core calls this only after its policy allowlist, a human approval bound to the
+        plan, and a fresh read matching the plan's original backup. No retry: any failure
+        is reported and the transaction ends.
+        """
+        port, mid = params.get("port"), params.get("expectedModel")
+        if not isinstance(port, str) or not port or len(port) > 512:
+            raise WorkerError("DEVICE_NOT_FOUND", "no port given")
+        cls = self.chirp.model_class(mid)
+        if self.chirp.is_live(cls) or not self.chirp.is_clone(cls):
+            raise WorkerError("UNSUPPORTED", "only clone-mode radios can be written")
+        data = b64decode_strict(params.get("imageB64"))
+        if hashlib.sha256(data).hexdigest() != params.get("expectedSha256"):
+            raise WorkerError("INVALID_IMAGE", "the image to write does not match its expected SHA-256")
+        cls, raw, _meta, radio = self._load_checked(mid, data)
+        conflict = self._model_conflict(mid, raw)
+        if conflict:
+            raise WorkerError("WRONG_MODEL", self._conflict_message(mid, conflict))
+        import serial
+        pipe = serial.Serial(baudrate=cls.BAUD_RATE, rtscts=cls.HARDWARE_FLOW, timeout=0.25, write_timeout=2,
+                             exclusive=True)
+        pipe.rts = cls.WANTS_RTS
+        pipe.dtr = cls.WANTS_DTR
+        pipe.port = port
+        try:
+            pipe.open()
+        except Exception as exc:
+            raise WorkerError(*self._classify_open_error(exc, port))
+        progress = {"blocks": 0, "last": None}
+        try:
+            with self.cancel_lock:
+                self.active = (rid, pipe)
+            if self.is_cancelled(rid):
+                raise WorkerError("CANCELLED", "write cancelled before anything was sent")
+            radio.set_pipe(pipe)
+
+            def status_fn(status):
+                if self.is_cancelled(rid):
+                    raise Cancelled()
+                total = max(int(getattr(status, "max", 0) or 0), 1)
+                done = min(max(int(getattr(status, "cur", 0) or 0), 0), total)
+                progress["blocks"] += 1
+                if progress["last"] != (done, total):
+                    progress["last"] = (done, total)
+                    self.event(rid, "progress", {"done": done, "total": total, "stage": "writing"})
+
+            radio.status_fn = status_fn
+            try:
+                radio.sync_out()
+            except Exception as exc:
+                if self.is_cancelled(rid) or isinstance(exc, Cancelled):
+                    raise WorkerError("CANCELLED", "write cancelled part-way; the radio may be partly written")
+                text = sanitize(str(exc), port)
+                if progress["blocks"] == 0:
+                    raise WorkerError("DISCONNECTED", "the radio did not accept the first block; nothing was written: %s" % text)
+                raise WorkerError("DISCONNECTED", "the write stopped part-way; the radio may be partly written: %s" % text)
+        finally:
+            with self.cancel_lock:
+                self.active = None
+            try:
+                pipe.close()
+            except Exception:
+                pass
+        self.ok(rid, {"written": len(raw), "progressEvents": progress["blocks"]})
 
     def m_identify_image(self, rid, params):
         self.chirp.ensure()
@@ -962,7 +1081,8 @@ class Worker:
         data = b64decode_strict(params.get("imageB64"))
         cls, raw, _meta, radio = self._load_checked(params.get("model"), data)
         profile, memories, unmapped, opaque = self._decode(cls, radio, raw)
-        self.ok(rid, {"profile": profile, "memories": memories, "unmapped": unmapped, "opaque": opaque})
+        self.ok(rid, {"profile": profile, "memories": memories, "unmapped": unmapped, "opaque": opaque,
+                      "modelConflict": self._model_conflict(params.get("model"), raw)})
 
     def m_export_image(self, rid, params):
         data = b64decode_strict(params.get("imageB64"))

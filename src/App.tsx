@@ -1,65 +1,60 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
-import {
-  Activity, ArrowRight, BookOpen, Check,
-  CircleAlert, CodeXml, Cpu, Database, Download, FileClock, GitBranch,
-  Headphones, LayoutDashboard, LockKeyhole, Plus, Radio,
-  RadioTower, RotateCcw, Save, Search, Send, Settings, ShieldCheck,
-  SlidersHorizontal, Sparkles, TerminalSquare, Usb, X,
-} from 'lucide-react';
-import { DEMO_PROFILE, RADIO_REFERENCES } from './domain/fixtures';
+/**
+ * Squawk app: profile state, persistence and the native clients, rendered in the workstation
+ * shell (docs/design/UI-REDESIGN.md). Pages receive data and callbacks; the Rust core stays
+ * authoritative for everything that touches devices.
+ */
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, Headphones, MessagesSquare } from 'lucide-react';
+import { DEMO_PROFILE } from './domain/fixtures';
 import { applyPlan, makeDemoPlan } from './domain/agent';
-import type { AgentPlan, Channel, Mode, RadioProfile, Squelch } from './domain/types';
-import { MODES } from './domain/types';
-import { CTCSS_TONES, describeSquelch } from './domain/standards';
+import type { AgentPlan, Channel, RadioProfile } from './domain/types';
 import { validateProfile } from './domain/validation';
 import { exportProfile } from './services/storage';
 import { createRepository, isNativeShell, tauriInvoke, type ProfileRepository, type SaveStatus, type StorageInfo } from './services/repository';
-import { DmrClient, RadioClient } from './services/radio';
+import { DmrClient, RadioClient, type ModelInfo, type ProfileSummary } from './services/radio';
 import { DigitalPage } from './dmr/DigitalPage';
 import { AssistantPage } from './assistant/AssistantPage';
-import { AgentClient } from './services/agent';
+import { AgentClient, type Suggestion, type TuneSuggestion, type UiContext } from './services/agent';
+import { AssistantProvider, useAssistant } from './assistant/session';
+import { Copilot } from './assistant/Copilot';
 import { SourcesClient, type RepeaterHit } from './services/sources';
+import { DirectoryOffer, readAutoDirectory, useFirstRunDirectory, writeAutoDirectory } from './assistant/RepeaterDirectory';
 import { RadiosPage } from './radio/RadiosPage';
 import { TxDialog } from './radio/TxDialog';
 import { describeError } from './domain/adapterErrors';
-import { INTEGRATIONS } from './services/integrations';
 import { SignalLab } from './sdr/SignalLab';
 import { SdrClient, tauriListen } from './services/sdr';
+import { MeshClient, meshListen } from './services/mesh';
+import { MessagesPage, type MessagesRequest } from './messages/MessagesPage';
+import { Shell, NAV, type Command, type Page, type StatusItem } from './shell/Shell';
+import { Badge, EmptyState, Button, Progress, Resizer, usePaneWidth, useToasts } from './ui/kit';
+import { useTheme } from './ui/theme';
+import { LibraryPage } from './library/LibraryPage';
+import { SendToRadioDialog } from './library/SendToRadio';
+import { ListModelDialog, NewListDialog, useModelFeatures } from './library/NewListDialog';
+import { TeamPlanDialog } from './library/TeamPlanDialog';
+import { TeamShareDialog } from './library/TeamShareDialog';
+import { modelName } from './radio/ModelPicker';
+import { fitReport } from './domain/fit';
+import { useSideList } from './library/useSideList';
+import { copyIntoList } from './domain/listCopy';
+import { simplexTx } from './domain/bands';
+import { amateurTxDefault, setAmateurTxDefault } from './services/prefs';
+import { OverviewPage } from './pages/OverviewPage';
+// Loaded on demand: it carries the 574-model CHIRP catalogue, which the rest of the app never needs.
+const CompatibilityPage = lazy(() => import('./pages/CompatibilityPage').then(m => ({ default: m.CompatibilityPage })));
+import { SettingsPage, WRITE_POLICY_TEXT } from './pages/SettingsPage';
+import { AssistantDemo } from './pages/AssistantDemo';
 
-const nav = [
-  { section: 'WORKSPACE', items: [
-    { id: 'Overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'Radios', label: 'My radios', icon: Radio },
-    { id: 'Library', label: 'Channel library', icon: Database },
-    { id: 'Digital', label: 'Digital studio', icon: RadioTower },
-  ] },
-  { section: 'TOOLS', items: [
-    { id: 'Signal Lab', label: 'Signal lab', icon: Activity },
-    { id: 'Assistant', label: 'Squawk assistant', icon: Sparkles },
-    { id: 'Compatibility', label: 'Compatibility', icon: Cpu },
-  ] },
-  { section: 'SYSTEM', items: [
-    { id: 'Settings', label: 'Settings', icon: Settings },
-  ] },
-] as const;
-type Page = 'Overview' | 'Radios' | 'Library' | 'Digital' | 'Signal Lab' | 'Assistant' | 'Compatibility' | 'Settings';
+/** Approved brand files used by the shell (tests/assets checks these references). */
+const BRAND = { lockup: '/brand/squawk-logo-horizontal-white-type.svg', parrot: '/brand/squawk-parrot-full-color.svg', mark: '/brand/squawk-parrot-flat.svg' };
 
 type NativeStatus = { app: string; version?: string; storage?: string; hardwareWritesEnabled: boolean; driverBackendsConnected: boolean; message: string };
-const formatFreq = (f: number) => `${f.toFixed(4)} MHz`;
-const mkId = () => `sq-${Math.random().toString(36).slice(2, 10)}`;
-
-function Pill({ children, tone = 'muted' }: { children: ReactNode; tone?: 'muted' | 'teal' | 'green' | 'amber' | 'red' }) {
-  return <span className={`pill pill-${tone}`}>{children}</span>;
-}
-function EmptyState({ title, description }: { title: string; description: string }) {
-  return <div className="empty"><Radio size={25} /><strong>{title}</strong><p>{description}</p></div>;
-}
-function SectionHeader({ kicker, title, description, action }: { kicker?: string; title: string; description?: string; action?: ReactNode }) {
-  return <div className="section-heading"><div>{kicker && <div className="eyebrow">{kicker}</div>}<h2>{title}</h2>{description && <p>{description}</p>}</div>{action && <div className="section-action">{action}</div>}</div>;
-}
+type WorkerState = { ready: boolean; label: string } | null;
 
 export default function App() {
+  const { push: notify } = useToasts();
+  const [theme, setTheme] = useTheme();
   const [page, setPage] = useState<Page>('Overview');
   const [profile, setProfile] = useState<RadioProfile>(() => structuredClone(DEMO_PROFILE));
   const [backupCount, setBackupCount] = useState(0);
@@ -70,41 +65,93 @@ export default function App() {
   const [dmrClient, setDmrClient] = useState<DmrClient | null>(null);
   const [agentClient, setAgentClient] = useState<AgentClient | null>(null);
   const [sourcesClient, setSourcesClient] = useState<SourcesClient | null>(null);
-  const [txChannel, setTxChannel] = useState<Channel | null>(null);
-  const [notice, setNotice] = useState('');
-  const [query, setQuery] = useState('');
-  const [agentText, setAgentText] = useState('');
-  const [plan, setPlan] = useState<AgentPlan | null>(null);
+  /** How many repeater lists the user has (null until known); the parrot offers the free directory at 0. */
+  const [sourceCount, setSourceCount] = useState<number | null>(null);
+  /** The user's area from Settings, for "repeaters near me". Kept in this browser profile only. */
+  const [homeArea, setHomeArea] = useState(() => { try { return localStorage.getItem(AREA_KEY) ?? ''; } catch { return ''; } });
   const [sdrClient, setSdrClient] = useState<SdrClient | null>(null);
+  const [meshClient, setMeshClient] = useState<MeshClient | null>(null);
+  const [txChannel, setTxChannel] = useState<Channel | null>(null);
+  const [plan, setPlan] = useState<AgentPlan | null>(null);
+  /** A radio profile whose write preview My radios should open (from the library's button). */
+  const [previewRequest, setPreviewRequest] = useState<string | null>(null);
   const [nativeStatus, setNativeStatus] = useState<NativeStatus | null>(null);
+  const [chirpState, setChirpState] = useState<WorkerState>(null);
+  const [dmrState, setDmrState] = useState<WorkerState>(null);
+  const [sdrBadge, setSdrBadge] = useState<{ label: string; tone: string } | null>(null);
   const issues = useMemo(() => validateProfile(profile), [profile]);
-  /** Identical findings (same code and text) are shown once with a count. */
-  const groupedIssues = useMemo(() => {
-    const m = new Map<string, { detail: string; level: 'error' | 'warning'; count: number }>();
-    for (const i of issues) { const k = `${i.level}|${i.code}|${i.detail}`; const g = m.get(k); if (g) g.count++; else m.set(k, { detail: i.detail, level: i.level, count: 1 }); }
-    return [...m.values()].sort((x, y) => (x.level === y.level ? 0 : x.level === 'error' ? -1 : 1));
-  }, [issues]);
+  // What the assistant may be told about the user's view (checked again by the core).
+  const [selectedChannels, setSelectedChannels] = useState<string[]>([]);
+  const [digitalView, setDigitalView] = useState<string | undefined>();
+  const [sdrContext, setSdrContext] = useState<UiContext['sdr']>();
+  /** A frequency the user chose to open from an assistant suggestion (the Signal lab only fills it in). */
+  const [tuneRequest, setTuneRequest] = useState<{ hz: number; mode: TuneSuggestion['mode']; nonce: number } | null>(null);
+  const [messagesRequest, setMessagesRequest] = useState<MessagesRequest | null>(null);
+  const [meshConversation, setMeshConversation] = useState<string | null>(null);
+  /** The radio profile whose channels are open in the editor panel on My radios. */
+  const [radioEditor, setRadioEditor] = useState<string | null>(null);
+  const editorOpen = page === 'Radios' && radioEditor !== null && radioEditor === profile.id;
+  /** Channels the user chose to send to a radio profile (the dialog is open while set). */
+  const [sendChannels, setSendChannels] = useState<Channel[] | null>(null);
+  /** Channel lists (desktop app): every stored profile, the New list dialog, the radio-model dialog. */
+  const [lists, setLists] = useState<ProfileSummary[]>([]);
+  const [newList, setNewList] = useState(false);
+  const [newTeam, setNewTeam] = useState(false);
+  const [sharing, setSharing] = useState<{ name: string; channels: Channel[] } | null>(null);
+  const [choosingModel, setChoosingModel] = useState(false);
+  const [models, setModels] = useState<ModelInfo[] | null>(null);
 
+  // ---- undo / redo (library edits) -----------------------------------------------------
+  const past = useRef<RadioProfile[]>([]);
+  const future = useRef<RadioProfile[]>([]);
+  const [, bump] = useState(0);
+  const resetHistory = () => { past.current = []; future.current = []; bump(x => x + 1); };
+  const editProfile = useCallback((next: RadioProfile, message?: string) => {
+    setProfile(cur => { past.current = [...past.current.slice(-99), cur]; future.current = []; return next; });
+    bump(x => x + 1);
+    if (message) notify(message);
+  }, [notify]);
+  const undo = useCallback(() => {
+    const prev = past.current.pop(); if (!prev) return;
+    setProfile(cur => { future.current.push(cur); return { ...prev, revision: cur.revision + 1, updatedAt: new Date().toISOString() }; });
+    bump(x => x + 1); notify('Undid the last change.', 'info');
+  }, [notify]);
+  const redo = useCallback(() => {
+    const next = future.current.pop(); if (!next) return;
+    setProfile(cur => { past.current.push(cur); return { ...next, revision: cur.revision + 1, updatedAt: new Date().toISOString() }; });
+    bump(x => x + 1); notify('Redid the change.', 'info');
+  }, [notify]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(page === 'Library' || editorOpen) || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
+      if ((e.target as HTMLElement).closest('input, textarea, select')) return;
+      e.preventDefault(); if (e.shiftKey) redo(); else undo();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [page, editorOpen, undo, redo]);
+
+  // ---- persistence and clients ------------------------------------------------------------
   const native = repo?.backend === 'native-sqlite';
   useEffect(() => {
     let live = true;
     (async () => {
       try {
-        const r = await createRepository();
-        if (isNativeShell()) { const invoke = await tauriInvoke(); setRadioClient(new RadioClient(invoke)); setDmrClient(new DmrClient(invoke)); setAgentClient(new AgentClient(invoke)); setSourcesClient(new SourcesClient(invoke)); setSdrClient(new SdrClient(invoke, await tauriListen())); }
+        const r = await createRepository(readLastList());
+        if (isNativeShell()) { const invoke = await tauriInvoke(); setRadioClient(new RadioClient(invoke)); setDmrClient(new DmrClient(invoke)); setAgentClient(new AgentClient(invoke)); setSourcesClient(new SourcesClient(invoke)); setSdrClient(new SdrClient(invoke, await tauriListen())); setMeshClient(new MeshClient(invoke, await meshListen())); }
         const loaded = await r.load();
         if (!live) return;
         setProfile(loaded.profile);
         setRepo(r);
-        if (loaded.notice) setNotice(loaded.notice);
+        if (loaded.notice) notify(loaded.notice);
         r.info().then(setStorageInfo).catch(() => setStorageInfo(null));
         r.listSnapshots().then(list => setBackupCount(list.length)).catch(() => undefined);
       } catch (error) {
-        if (live) setNotice(`Storage unavailable: ${describeError(error)}`);
+        if (live) notify(`Storage unavailable: ${describeError(error)}`, 'error');
       }
     })();
     return () => { live = false; };
-  }, []);
+  }, [notify]);
   useEffect(() => {
     if (!repo) return;
     const timer = setTimeout(() => { repo.save(profile).then(setSaveStatus); }, repo.backend === 'native-sqlite' ? 400 : 0);
@@ -114,117 +161,385 @@ export default function App() {
     if (!('__TAURI_INTERNALS__' in window)) return;
     import('@tauri-apps/api/core').then(({ invoke }) => invoke<NativeStatus>('native_status')).then(setNativeStatus).catch(() => setNativeStatus(null));
   }, []);
-  function changeProfile(next: RadioProfile, message: string) { setProfile(next); setNotice(message); }
+  useEffect(() => { if (saveStatus?.state === 'error') notify(`Not saved: ${saveStatus.error.title}`, 'error'); }, [saveStatus, notify]);
+
   async function createBackup() {
     if (!repo) return;
     try {
       const meta = await repo.snapshot(profile);
       setBackupCount((await repo.listSnapshots()).length);
-      setNotice(meta.sha256
-        ? `Revision ${meta.revision} frozen in the local SQLite database (SHA-256 ${meta.sha256.slice(0, 12)}…). This is not a radio EEPROM backup.`
-        : 'Local profile snapshot saved in this browser. This is not a radio EEPROM backup.');
-    } catch (error) { setNotice(`Snapshot not saved: ${describeError(error)}`); }
+      notify(meta.sha256
+        ? `Revision ${meta.revision} frozen in the local database (SHA-256 ${meta.sha256.slice(0, 12)}…). This is not a radio EEPROM backup.`
+        : 'Local profile snapshot saved in this browser. This is not a radio EEPROM backup.', 'success');
+      repo.info().then(setStorageInfo).catch(() => undefined);
+    } catch (error) { notify(`Snapshot not saved: ${describeError(error)}`, 'error'); }
   }
-  function addRxChannel(frequency = 146.52) {
-    if (!Number.isFinite(frequency) || frequency <= 0 || frequency > 6000) { setNotice('Invalid frequency.'); return; }
-    const channel: Channel = { id: mkId(), name: `RX ${frequency.toFixed(3)}`, rxMHz: frequency, txMHz: null, mode: 'FM', source: 'manual' };
-    changeProfile({ ...profile, channels: [...profile.channels, channel], revision: profile.revision + 1, updatedAt: new Date().toISOString() }, 'Added receive-only channel to local draft.');
-  }
-  function updateChannel(id: string, patch: Partial<Channel>) {
-    const channels = profile.channels.map(c => {
-      if (c.id !== id) return c;
-      const next: Channel = { ...c, ...patch };
-      for (const k of Object.keys(patch) as (keyof Channel)[]) if (patch[k] === undefined) delete next[k];
-      return next;
-    });
-    setProfile({ ...profile, channels, revision: profile.revision + 1, updatedAt: new Date().toISOString() });
-  }
-  async function openProfile(profileId: string, target: Page = 'Library') {
+  async function openProfile(profileId: string, target: Page = 'Library', quiet = false) {
     if (!repo?.switchTo) return;
     try {
       const r = await repo.switchTo(profileId);
-      setProfile(r.profile); setPlan(null); setPage(target);
-      setNotice(target === 'Digital'
-        ? `Editing “${r.profile.name}”. Changes stay local until you preview them below; writing to radios is disabled.`
-        : `Editing “${r.profile.name}”. Changes stay local until you preview a write on the My radios page; writing to radios is disabled.`);
+      setProfile(r.profile); setPlan(null); setPage(target); resetHistory();
+      if (!quiet) notify(`Editing “${r.profile.name}”. Changes stay in the local database until you preview and approve a write.`);
+      if (!profileId.startsWith('radio-')) rememberList(profileId);
       repo.listSnapshots().then(list => setBackupCount(list.length)).catch(() => undefined);
-    } catch (error) { setNotice(`Could not open that profile: ${describeError(error)}`); }
+    } catch (error) { notify(`Could not open that profile: ${describeError(error)}`, 'error'); }
   }
-  /** "Listen" on a repeater from the user's lists: a receive-only channel, as a normal local edit. */
+  const hasChannel = (c: Channel) => profile.channels.some(x => Math.round(x.rxMHz * 1e6) === Math.round(c.rxMHz * 1e6) && x.mode === c.mode);
+  /** "Add" on a repeater from the user's lists (transmitting on its listed input if amateur), as a normal local edit. */
   function addListenChannel(c: Channel, from: RepeaterHit) {
-    if (profile.channels.some(x => Math.round(x.rxMHz * 1e6) === Math.round(c.rxMHz * 1e6) && x.mode === c.mode)) { setNotice(`A ${c.mode} channel at ${c.rxMHz.toFixed(4)} MHz already exists.`); return; }
-    changeProfile({ ...profile, channels: [...profile.channels, c], revision: profile.revision + 1, updatedAt: new Date().toISOString() },
-      `Added receive-only channel “${c.name}” from ${from.sourceName} (row ${from.row}). Repeater lists can be out of date; transmit settings were not added.`);
+    if (hasChannel(c)) { notify(`A ${c.mode} channel at ${c.rxMHz.toFixed(4)} MHz already exists.`); return; }
+    editProfile({ ...profile, channels: [...profile.channels, c], revision: profile.revision + 1, updatedAt: new Date().toISOString() },
+      c.txMHz !== null ? `Added “${c.name}” from ${from.sourceName} (row ${from.row}): receive ${c.rxMHz.toFixed(4)}, transmit ${c.txMHz.toFixed(4)} MHz from the list. Lists can be out of date; check it before you transmit.`
+        : `Added receive-only channel “${c.name}” from ${from.sourceName} (row ${from.row}). Repeater lists can be out of date.`);
   }
-  function addSdrChannel(c: Channel) {
-    if (profile.channels.some(x => Math.round(x.rxMHz * 1e6) === Math.round(c.rxMHz * 1e6) && x.mode === c.mode)) { setNotice(`A ${c.mode} channel at ${c.rxMHz.toFixed(4)} MHz already exists.`); return; }
-    changeProfile({ ...profile, channels: [...profile.channels, c], revision: profile.revision + 1, updatedAt: new Date().toISOString() },
-      `Added receive-only channel “${c.name}” (${c.mode}) from the Signal lab. No transmit frequency was set.`);
+  function addSdrChannel(heard: Channel) {
+    // The Signal lab only receives; the channel it saves transmits too on an amateur frequency (ADR-008).
+    const tx = simplexTx(heard.rxMHz, amateurTxDefault());
+    const c: Channel = { ...heard, txMHz: tx };
+    if (hasChannel(c)) { notify(`A ${c.mode} channel at ${c.rxMHz.toFixed(4)} MHz already exists.`); return; }
+    editProfile({ ...profile, channels: [...profile.channels, c], revision: profile.revision + 1, updatedAt: new Date().toISOString() },
+      tx !== null ? `Added “${c.name}” (${c.mode}) from the Signal lab, transmitting and receiving on ${c.rxMHz.toFixed(4)} MHz (simplex). If it's a repeater's output, set its input in the inspector.` : `Added receive-only channel “${c.name}” (${c.mode}) from the Signal lab.`);
   }
   /** The core saved an approved assistant change: reload it so local edits continue from that revision. */
   async function adoptStored(p: RadioProfile) {
+    resetHistory();
     if (!repo?.switchTo) { setProfile(p); return; }
     const r = await repo.switchTo(p.id);
     setProfile(r.profile);
     repo.listSnapshots().then(list => setBackupCount(list.length)).catch(() => undefined);
   }
-  const toneValue = (s: Squelch | undefined) => s === undefined ? '' : s.type === 'ctcss' ? String(s.hz) : 'dcs';
-  const toneFrom = (v: string, current: Squelch | undefined): Squelch | undefined => v === '' ? undefined : v === 'dcs' ? current : { type: 'ctcss', hz: Number(v) };
-  const boundModel = repo?.activeProfileId.startsWith('radio-') ? profile.targetRadioModel : null;
-  function submitAssistant(override?: string) {
-    const input = override ?? agentText;
-    setAgentText(input);
+  function submitAssistant(input: string) {
     const draft = makeDemoPlan(input, profile);
-    if (draft) { setPlan(draft); setNotice('Proposal generated locally by the demo parser; review before applying.'); }
-    else { setPlan(null); setNotice('Demo understands “create zone Weekend”, “rename profile Field Kit”, and “add receive channel 145.500”. Local LLM integration is Phase 3.'); }
+    setPlan(draft);
+    if (draft) notify('Proposal generated locally by the demo parser; review it before applying.');
   }
   function acceptPlan() {
     if (!plan) return;
-    try { const p = applyPlan(profile, plan); changeProfile(p, 'Approved proposal applied to LOCAL draft only. No device write occurred.'); setPlan(null); }
-    catch (error) { setNotice(error instanceof Error ? error.message : 'Could not apply plan.'); }
+    try { editProfile(applyPlan(profile, plan), 'Approved proposal applied to the local draft only. No device write occurred.'); setPlan(null); }
+    catch (error) { notify(error instanceof Error ? error.message : 'Could not apply the plan.', 'error'); }
   }
   async function reset() {
     if (!repo) return;
     try {
       const initial = await repo.reset(profile);
-      setProfile(initial); setPlan(null);
-      setNotice(native ? 'Starter sample saved as a new revision; earlier revisions are kept.' : 'Starter demo profile reset; existing demo snapshots preserved.');
-    } catch (error) { setNotice(`Reset failed: ${describeError(error)}`); }
+      setProfile(initial); setPlan(null); resetHistory(); rememberList(initial.id);
+      notify(native ? 'Starter sample saved as a new revision; earlier revisions are kept.' : 'Starter demo profile reset; existing demo snapshots preserved.', 'success');
+    } catch (error) { notify(`Reset failed: ${describeError(error)}`, 'error'); }
+  }
+  const radioBound = !!repo?.activeProfileId.startsWith('radio-');
+  async function previewWrite() { if (!repo) return; await repo.flush?.(); setRadioEditor(null); setPreviewRequest(repo.activeProfileId); setPage('Radios'); }
+  /**
+   * My radios: open a radio profile's channels in the editor panel. The radio's profile becomes
+   * the open one while it is edited there, but the Channel library keeps the user's own
+   * collection: leaving My radios, or closing the panel, switches back to the profile the
+   * library showed before. Only "Open in library" (an explicit choice) keeps the radio open there.
+   */
+  const libraryReturn = useRef<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  async function editInRadios(profileId: string) {
+    if (profile.id !== profileId) {
+      if (libraryReturn.current === null) libraryReturn.current = profile.id;
+      await openProfile(profileId, 'Radios', true);
+    }
+    setRadioEditor(profileId);
+  }
+  async function restoreLibraryProfile(target: Page) {
+    const id = libraryReturn.current;
+    libraryReturn.current = null;
+    if (!id || id === profile.id) return;
+    setRestoring(true);
+    try { await openProfile(id, target, true); } finally { setRestoring(false); }
+  }
+  useEffect(() => { if (page !== 'Radios' && libraryReturn.current) void restoreLibraryProfile(page); }, [page]);
+  /** True while the library's profile is being put back (pages that show it wait a moment). */
+  const switchingBack = restoring || (page !== 'Radios' && libraryReturn.current !== null && libraryReturn.current !== profile.id);
+
+  // ---- assistant context ------------------------------------------------------------------------
+  /** Bumped when a list is added outside the lists panel, so an open panel reloads. */
+  const [sourcesRevision, setSourcesRevision] = useState(0);
+  useEffect(() => { if (sourcesClient) sourcesClient.list().then(s => setSourceCount(s.length), () => setSourceCount(null)); }, [sourcesClient, sourcesRevision]);
+  const directoryReady = useCallback(() => setSourcesRevision(r => r + 1), []);
+  const directoryDownloading = useFirstRunDirectory(sourcesClient, sourceCount, notify, directoryReady);
+  const [autoDirectory, setAutoDirectory] = useState(() => readAutoDirectory() !== 'off');
+  const [amateurTx, setAmateurTx] = useState(amateurTxDefault);
+  const changeAmateurTx = useCallback((on: boolean) => { setAmateurTx(on); setAmateurTxDefault(on); }, []);
+  const changeAutoDirectory = useCallback((on: boolean) => { setAutoDirectory(on); writeAutoDirectory(on ? 'on' : 'off'); }, []);
+  const changeHomeArea = useCallback((v: string) => {
+    setHomeArea(v);
+    try { if (v.trim()) localStorage.setItem(AREA_KEY, v); else localStorage.removeItem(AREA_KEY); } catch { /* convenience only */ }
+  }, []);
+  const uiContext = useMemo<UiContext>(() => ({
+    page,
+    ...((page === 'Library' || editorOpen) && selectedChannels.length ? { selectedChannelIds: selectedChannels.slice(0, 50) } : {}),
+    ...(page === 'Digital' && digitalView ? { digitalView } : {}),
+    ...(sdrContext ? { sdr: sdrContext } : {}),
+    ...(homeArea.trim() ? { homeArea: homeArea.trim().slice(0, 60) } : {}),
+    amateurTx,
+    ...(page === 'Messages' && meshConversation ? { conversationId: meshConversation } : {}),
+  }), [page, editorOpen, selectedChannels, digitalView, sdrContext, homeArea, amateurTx, meshConversation]);
+  const contextRef = useRef(uiContext);
+  contextRef.current = uiContext;
+  const getContext = useCallback(() => contextRef.current, []);
+  const selected = profile.channels.filter(c => selectedChannels.includes(c.id));
+  const contextLabel = [PAGE_LABEL[page], (page === 'Library' || editorOpen) && selected.length ? (selected.length === 1 ? `“${selected[0].name}” selected` : `${selected.length} channels selected`) : null,
+    page === 'Signal Lab' && sdrContext ? (sdrContext.running ? 'receiver running' : 'receiver stopped') : null,
+    page === 'Messages' && meshConversation ? 'the open conversation’s name and delivery state (not its messages)' : null, `“${profile.name}”`, homeArea.trim() ? `your area (${homeArea.trim().slice(0, 60)})` : null].filter(Boolean).join(' · ');
+  const prompts = useMemo(() => {
+    const one = page === 'Library' && selected.length === 1 ? selected[0] : null;
+    switch (page) {
+      case 'Library': return one ? [`Explain the settings of “${one.name}”`, `Tune the Signal lab to “${one.name}”`, 'Organise my channels into zones by band']
+        : ['Find repeaters near me', 'Add the NOAA weather channels', 'Organise my channels into zones by band', 'What’s the difference between CTCSS and DCS?'];
+      case 'Digital': return ['Explain colour codes and time slots', 'Create a zone called Local Repeaters', 'What is an RX group list for?'];
+      case 'Signal Lab': return sdrContext?.listenHz ? ['Save this frequency as a channel', 'What’s the difference between WFM and NFM?', 'Tune to 162.550 MHz in NFM']
+        : ['Tune to 162.550 MHz in NFM', 'What’s the difference between WFM and NFM?'];
+      case 'Messages': return meshConversation ? ['Why did my last message fail?', 'Help me write a reply', 'How do private groups work?', 'Who has my node heard recently?']
+        : ['How do private groups work?', 'Who has my node heard recently?', 'Set up a private group called Ridge crew', 'What does “Relayed” mean?'];
+      case 'Radios': return ['Which of my radios can Squawk write to?', 'What does a write plan check before writing?', 'What is a codeplug backup?'];
+      default: return ['Find repeaters near me', 'Build me a channel list for a road trip', 'Add a receive-only channel at 146.520 MHz called National Calling', 'Which of my radios can Squawk write to?'];
+    }
+  }, [page, selected, sdrContext, meshConversation]);
+  /** The user pressed one of the assistant's buttons: open the place it names, filled in. Nothing is sent or written. */
+  const onSuggestion = useCallback((s: Suggestion) => {
+    if (s.kind === 'tune') {
+      setTuneRequest({ hz: s.hz, mode: s.mode, nonce: Date.now() });
+      setPage('Signal Lab');
+      notify(`Signal lab set to ${s.label}. Press Start to listen; Squawk only receives.`, 'info');
+      return;
+    }
+    if (!native || !meshClient) { notify('Messages runs in the desktop app.', 'info'); return; }
+    setMessagesRequest({ ...s, nonce: Date.now() });
+    setPage('Messages');
+  }, [notify, native, meshClient]);
+
+  // ---- channel lists ----------------------------------------------------------------------
+  const refreshLists = useCallback(() => { radioClient?.profiles().then(setLists, () => undefined); }, [radioClient]);
+  useEffect(() => { if (page === 'Library') refreshLists(); }, [page, refreshLists, profile.id]);
+  // The radio model list (CHIRP), for choosing the radio a list is for: loaded once, when needed.
+  useEffect(() => { if (native && radioClient && models === null && (page === 'Library' || newList || sharing)) radioClient.models().then(setModels, () => setModels([])); }, [native, radioClient, models, page, newList, sharing]);
+  const listModel = profile.targetRadioModel && models?.some(m => m.id === profile.targetRadioModel) ? profile.targetRadioModel : '';
+  const { features: listFeatures, loading: listFeaturesLoading } = useModelFeatures(radioBound ? null : radioClient, listModel);
+  const listFit = useMemo(() => listFeatures ? fitReport(profile.channels, listFeatures) : null, [listFeatures, profile.channels]);
+  const labelFor = (id: string | null | undefined) => {
+    if (!id || id === DEMO_PROFILE.targetRadioModel) return null;
+    const m = models?.find(x => x.id === id);
+    return m ? modelName(m) : id.replace(/^qdmr:/, '').replace(/_/g, ' ');
+  };
+  const modelLabel = labelFor(profile.targetRadioModel);
+  /** A new list opens beside the one you are in, so channels can be copied across. */
+  async function createList(p: RadioProfile) {
+    if (!radioClient) return;
+    await radioClient.saveProfile(p, null);
+    setNewList(false); setPage('Library'); await side.show(p); refreshLists();
+    notify(`Created “${p.name}”${p.channels.length ? ` with ${p.channels.length} channels` : ''}, beside “${profile.name}”. Drag or copy channels across, or choose Make main to work in it.`, 'success');
   }
 
-  return <div className="app-shell">
-    <aside className="sidebar">
-      <div className="sidebar-top"><img className="sidebar-logo" src="/brand/squawk-logo-horizontal-white-type.svg" alt="Squawk" /><div className="sidebar-subtitle">THE OPEN RADIO PLATFORM</div></div>
-      <nav aria-label="Primary navigation" className="sidebar-nav">
-        {nav.map(group => <div key={group.section} className="nav-group"><div className="nav-heading">{group.section}</div>
-          {group.items.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-link ${page === item.id ? 'active' : ''}`} onClick={() => setPage(item.id)}><Icon size={18} /><span>{item.label}</span>{item.id === 'Assistant' && <span className="nav-spark">✦</span>}</button>; })}
-        </div>)}
-      </nav>
-      <div className="sidebar-footer"><div className="sidebar-device"><div className="device-dot" /><div><strong>{native ? 'Native shell · local data' : 'Local demo mode'}</strong><small>{native ? 'Radio writes disabled · SDR receive-only' : 'Hardware access disabled'}</small></div></div><div className="sidebar-version">Squawk 0.1.0 · GPLv3 · Open source</div></div>
-    </aside>
+  // ---- a second list beside the main one (the same library grid, its own history and autosave) --
+  const side = useSideList(radioClient, notify, refreshLists);
+  const beside = side.profile;
+  const newChannelId = () => `sq-${Math.random().toString(36).slice(2, 10)}`;
+  const copiedText = (n: number, already: number, to: string) => `Copied ${n} channel${n === 1 ? '' : 's'} to “${to}”${already ? `; ${already} ${already === 1 ? 'was' : 'were'} already there` : ''}.`;
+  function copyToBeside(chs: Channel[]) {
+    if (!beside) return;
+    const r = copyIntoList(beside, chs, newChannelId);
+    if (!r.copied.length) { notify(`Already in “${beside.name}”.`); return; }
+    side.edit(r.next, copiedText(r.copied.length, r.already, beside.name));
+  }
+  function copyToMain(chs: Channel[]) {
+    const r = copyIntoList(profile, chs, newChannelId);
+    if (!r.copied.length) { notify(`Already in “${profile.name}”.`); return; }
+    editProfile(r.next, copiedText(r.copied.length, r.already, profile.name));
+  }
+  async function makeBesideMain() {
+    if (!beside) return;
+    const other = profile.id, target = beside.id;
+    await side.close();
+    await openProfile(target, 'Library', true);
+    await side.open(other);
+  }
+  function openSideBySide() {
+    const other = lists.find(l => !l.id.startsWith('radio-') && l.id !== profile.id);
+    if (other) void side.open(other.id); else setNewList(true);
+  }
+  // The main grid switched to the list that was beside it: one copy of it is enough.
+  const closeSide = side.close;
+  useEffect(() => { if (beside && beside.id === profile.id) void closeSide(); }, [beside, profile.id, closeSide]);
+  const besideModel = beside?.targetRadioModel && models?.some(m => m.id === beside.targetRadioModel) ? beside.targetRadioModel : '';
+  const { features: besideFeatures, loading: besideFeaturesLoading } = useModelFeatures(beside ? radioClient : null, besideModel);
+  const besideFit = useMemo(() => beside && besideFeatures ? fitReport(beside.channels, besideFeatures) : null, [beside, besideFeatures]);
+  /**
+   * Side by side, channel details are one column to the right of both lists (open by default,
+   * like the single list's inspector), showing the channel you last selected in either list.
+   */
+  const [details, setDetails] = useState<{ open: boolean; side: 'main' | 'beside' }>({ open: true, side: 'main' });
+  const [detailsSlot, setDetailsSlot] = useState<HTMLDivElement | null>(null);
+  const [detailsW, setDetailsW] = usePaneWidth('squawk.details.w', 340, 280, 520);
+  const drawerFor = (which: 'main' | 'beside') => ({
+    open: details.open && details.side === which, anyOpen: details.open, container: detailsSlot,
+    onOpen: () => setDetails({ open: true, side: which }),
+    onClose: () => setDetails(d => ({ ...d, open: false })),
+    onActivate: () => setDetails(d => d.open && d.side !== which ? { open: true, side: which } : d),
+  });
+  /** Which list a transmit dialog or radio-model dialog is for. */
+  const [txFor, setTxFor] = useState<'main' | 'beside'>('main');
+  const [modelFor, setModelFor] = useState<'main' | 'beside'>('main');
 
-    <main className="main-column">
-      <header className="topbar"><div className="breadcrumbs"><span>Squawk</span><span className="slash">/</span><strong>{page}</strong></div><div className="topbar-right"><Pill tone="amber"><LockKeyhole size={13} /> SAFE DEMO</Pill><span className="topbar-avatar">SQ</span></div></header>
-      <div className="content">
-        <div className="dev-banner"><ShieldCheck size={18} /><span><strong>Developer preview.</strong> Radio writes and AI hardware actions are not implemented; the Signal lab only receives. Edits stay in the local database.</span><button aria-label="Open setup details" onClick={() => setPage('Settings')}>Details <ArrowRight size={14} /></button></div>
-        {notice && <div className="notice" role="status"><CircleAlert size={16} /><span>{notice}</span><button onClick={() => setNotice('')} aria-label="Dismiss message"><X size={15} /></button></div>}
-        {page === 'Overview' && <>
-          <div className="hero"><div><div className="eyebrow hero-eyebrow">WELCOME TO SQUAWK</div><h1>Everything radio.<br /><em>One workspace.</em></h1><p>Manage channel profiles, explore digital workflows, and build toward one local-first radio platform.</p><div className="hero-actions"><button className="primary" onClick={() => setPage('Library')}>Open channel library <ArrowRight size={16} /></button><button className="ghost-on-dark" onClick={() => setPage('Assistant')}><Sparkles size={16} /> Try assistant demo</button></div></div><img src="/brand/squawk-parrot-full-color.svg" alt="Squawk parrot" /></div>
-          <div className="stat-grid"><div className="stat-card"><div className="stat-icon mint"><Database size={19} /></div><small>Local profile channels</small><strong>{profile.channels.length.toString().padStart(2,'0')}</strong><span>Editable demo entries</span></div><div className="stat-card"><div className="stat-icon orange"><RadioTower size={19} /></div><small>DMR contacts</small><strong>{profile.contacts.length.toString().padStart(2,'0')}</strong><span>Local draft data</span></div><div className="stat-card"><div className="stat-icon blue"><FileClock size={19} /></div><small>{native ? 'Frozen revisions' : 'Local snapshots'}</small><strong>{backupCount.toString().padStart(2,'0')}</strong><span>{native ? 'Profile history (SQLite)' : 'Browser-only backups'}</span></div><div className="stat-card"><div className="stat-icon lime"><Usb size={19} /></div><small>Verified radios</small><strong>00</strong><span>Hardware tests required</span></div></div>
-          <div className="two-columns"><div className="panel"><div className="panel-header"><div><div className="eyebrow">YOUR WORKSPACE</div><h3>Continue where you left off</h3></div><button className="icon-button" onClick={() => setPage('Library')} aria-label="Go to library"><ArrowRight size={19} /></button></div><div className="profile-preview"><div className="profile-icon"><Radio size={23} /></div><div><strong>{profile.name}</strong><span>{profile.channels.length} channels · {profile.zones.length} zone{profile.zones.length === 1 ? '' : 's'} · revision {profile.revision}</span></div><Pill tone="teal">Local draft</Pill></div><div className="panel-footer"><button className="subtle-button" onClick={createBackup}><Save size={15} /> Snapshot</button><button className="subtle-button" onClick={() => exportProfile(profile)}><Download size={15} /> Export JSON</button></div></div><div className="panel"><div className="panel-header"><div><div className="eyebrow">COMING TOGETHER</div><h3>Product roadmap</h3></div><button className="icon-button" onClick={() => setPage('Settings')} aria-label="View roadmap status"><ArrowRight size={19} /></button></div><div className="milestone"><span className="milestone-dot active"/><strong>Phase 0</strong><span>Working demo & contracts</span><Pill tone="teal">Starter</Pill></div><div className="milestone"><span className="milestone-dot"/><strong>Phases 1–2</strong><span>Analog & DMR drivers</span></div><div className="milestone"><span className="milestone-dot"/><strong>Phases 3–5</strong><span>AI, SDR & community</span></div></div></div>
-        </>}
-        {page === 'Radios' && <><SectionHeader kicker="DEVICES" title="My radios" description="Back up radio images, inspect them, and prepare reviewed write plans. Upstream support is not Squawk verification." action={<Pill tone="amber">Writes disabled</Pill>} /><RadiosPage client={radioClient} onOpenProfile={openProfile} notify={setNotice} /></>}
-        {page === 'Library' && <><SectionHeader kicker="PROGRAMMING" title="Channel library" description="Your shared channel data, separate from device-specific codeplug encoding." action={<button className="primary" onClick={()=>addRxChannel()}><Plus size={16}/> Add receive-only channel</button>} /><div className="panel"><div className="panel-header"><div><h3>{profile.name}</h3><p>Revision {profile.revision} · {profile.channels.length} channels · {profile.zones.length} zones{boundModel ? ` · bound to a ${boundModel} image` : ''}</p></div><div className="header-actions"><button className="subtle-button" onClick={createBackup}><Save size={15}/> Snapshot</button><button className="subtle-button" onClick={() => exportProfile(profile)}><Download size={15}/> Export</button></div></div><div className="table-scroll"><table className="data-table"><thead><tr><th>SLOT</th><th>NAME</th><th>RECEIVE FREQUENCY</th><th>MODE</th><th>TX TONE</th><th>RX TONE</th><th>TRANSMIT</th><th>SOURCE</th></tr></thead><tbody>{profile.channels.map(ch=><tr key={ch.id}><td className="mono">{ch.slot ?? '—'}</td><td><input className="table-input name" value={ch.name} aria-label={`Channel ${ch.id} name`} onChange={e=>updateChannel(ch.id,{name:e.target.value})}/></td><td><div className="frequency-field"><input type="number" min="0.0001" max="6000" step="0.0001" className="table-input frequency" value={ch.rxMHz} aria-label={`${ch.name} receive MHz`} onChange={e=>updateChannel(ch.id,{rxMHz:Number(e.target.value)})}/><span>MHz</span></div></td><td><select className="table-select" value={ch.mode} aria-label={`${ch.name} mode`} onChange={e=>updateChannel(ch.id,{mode:e.target.value as Mode})}>{MODES.map(m=><option key={m}>{m}</option>)}</select></td><td><select className="table-select" value={toneValue(ch.txSquelch)} aria-label={`${ch.name} transmit tone`} onChange={e=>updateChannel(ch.id,{txSquelch:toneFrom(e.target.value,ch.txSquelch)})}><option value="">none</option>{ch.txSquelch?.type==='dcs' && <option value="dcs">{describeSquelch(ch.txSquelch)}</option>}{CTCSS_TONES.map(t=><option key={t} value={String(t)}>{t.toFixed(1)} Hz</option>)}</select></td><td><select className="table-select" value={toneValue(ch.rxSquelch)} aria-label={`${ch.name} receive tone`} onChange={e=>updateChannel(ch.id,{rxSquelch:toneFrom(e.target.value,ch.rxSquelch)})}><option value="">none</option>{ch.rxSquelch?.type==='dcs' && <option value="dcs">{describeSquelch(ch.rxSquelch)}</option>}{CTCSS_TONES.map(t=><option key={t} value={String(t)}>{t.toFixed(1)} Hz</option>)}</select></td><td>{ch.txMHz===null ? <div className="tx-cell"><Pill tone="green">RX only</Pill><button className="link-button" onClick={()=>setTxChannel(ch)}>Advanced…</button></div> : <div className="tx-cell"><Pill tone="amber">TX {ch.txMHz} MHz · review</Pill><button className="link-button" onClick={()=>updateChannel(ch.id,{txMHz:null})}>Make RX only</button></div>}</td><td><span className="source-tag">{ch.source}</span></td></tr>)}</tbody></table></div><div className="panel-footer"><Pill tone={issues.some(i=>i.level==='error')?'red':'green'}>{issues.some(i=>i.level==='error')?'Fix validation errors':'Schema validation passed'}</Pill><span className="microcopy">Validation is not legal or hardware compatibility approval.</span>{saveStatus?.state === 'skipped-invalid' && <Pill tone="amber">Draft not saved until errors are fixed</Pill>}{saveStatus?.state === 'error' && <Pill tone="red">{saveStatus.error.title}</Pill>}</div></div>{issues.length>0 && <div className="panel"><h3>Validation findings</h3>{groupedIssues.map((g,i)=><div key={i} className="validation-row"><CircleAlert size={16}/><span>{g.detail}{g.count>1 ? ` (${g.count} channels)` : ''}</span><Pill tone={g.level==='error'?'red':'amber'}>{g.level}</Pill></div>)}</div>}</>}
-        {page === 'Digital' && <><SectionHeader kicker="CODEPLUG WORKSPACE" title="Digital studio" description="DMR radio IDs, contacts, RX group lists, channels and zones, checked entity by entity against QDMR codeplugs." action={<Pill tone="amber">Writes disabled</Pill>} /><DigitalPage profile={profile} onChange={setProfile} dmr={dmrClient} radio={radioClient} notify={setNotice} onOpenProfile={id => openProfile(id, 'Digital')} /></>}
-        {page === 'Signal Lab' && (native && sdrClient
-          ? <><SectionHeader kicker="RECEIVE ONLY" title="Signal lab" description="Spectrum, waterfall and FM/AM listening with an SDR receiver, or with the built-in simulator. Nothing here can transmit." action={<Pill tone="teal">Receive only</Pill>} /><SignalLab client={sdrClient} onAddChannel={addSdrChannel} notify={setNotice} /></>
-          : <><SectionHeader kicker="SPECTRUM" title="Signal lab" description="The Signal lab runs in the desktop app: the receiver works in a separate native process, and this browser preview cannot reach it." action={<Pill tone="amber">Desktop app only</Pill>} /><div className="panel"><EmptyState title="No receiver in the browser preview" description="Open the desktop app to use an RTL-SDR (or another SoapySDR receiver) or the simulated receiver. Listening is receive-only." /><div className="panel-footer"><span className="microcopy">No spectrum is shown here, so nothing on this page can be mistaken for received data.</span><button className="subtle-button" disabled><Headphones size={15}/> Start receiver (desktop app only)</button></div></div></>)}
-        {page === 'Assistant' && (native && agentClient && sourcesClient ? <><SectionHeader kicker="LOCAL ASSISTANT" title="Squawk assistant" description="Plain-language requests, answered by a model running on this computer through Ollama. Every change is a proposal you review and approve." action={<Pill tone="teal"><Sparkles size={13}/> Local only</Pill>} /><AssistantPage client={agentClient} sources={sourcesClient} onAddChannel={addListenChannel} profile={profile} flush={async () => { await repo?.flush?.(); }} onApplied={adoptStored} notify={setNotice} /></> : <><SectionHeader kicker="LOCAL AUTOMATION" title="Squawk assistant" description="This browser preview uses a simple command parser, not an AI model. The desktop app runs a local model through Ollama." action={<Pill tone="teal"><Sparkles size={13}/> Offline demo</Pill>} /><div className="assistant-layout"><div className="panel assistant-panel"><div className="assistant-intro"><div className="assistant-avatar"><Sparkles size={25}/></div><h3>What would you like to do?</h3><p>Try one of the sample instructions. In the desktop app, a model running on your computer handles free-form requests, and every change still needs your approval.</p></div><div className="prompt-presets">{['create zone Weekend','rename profile Field Kit','add receive channel 145.500'].map(text=><button key={text} onClick={()=>submitAssistant(text)}><Sparkles size={14}/>{text}<ArrowRight size={14}/></button>)}</div><form onSubmit={e=>{e.preventDefault();submitAssistant()}} className="prompt-box"><textarea rows={3} placeholder="Example: create zone Weekend" value={agentText} onChange={e=>setAgentText(e.target.value)}/><button className="primary" type="submit"><Send size={16}/> Plan changes</button></form></div><div className="panel review-panel"><div className="panel-header"><div><div className="eyebrow">SAFETY GATE</div><h3>Change review</h3></div><ShieldCheck className="muted-icon" size={19}/></div>{plan ? <><Pill tone="amber">Awaiting local approval</Pill><h3 className="plan-title">{plan.summary}</h3><p>{plan.explanation}</p><div className="steps">{plan.steps.map((step,i)=><div className="step" key={i}><Check size={17}/><span>{step.kind === 'create-zone' ? `Create zone: ${step.name}` : step.kind === 'rename-profile' ? `Rename profile: ${step.name}` : `Add RX-only channel: ${formatFreq(step.channel.rxMHz)}`}</span></div>)}</div><div className="review-actions"><button className="primary" onClick={acceptPlan}><Check size={16}/> Approve local draft</button><button className="secondary" onClick={()=>setPlan(null)}><X size={16}/> Reject</button></div></> : <EmptyState title="No pending proposals" description="Choose a sample instruction to generate a reviewable local change."/>}<div className="agent-policy"><LockKeyhole size={16}/> The assistant cannot write to radios, flash firmware, transmit RF, or access the internet.</div></div></div></>)}
-        {page === 'Compatibility' && <><SectionHeader kicker="COMMUNITY" title="Compatibility lab" description="A transparent foundation for adapter testing, firmware-specific reports, and open driver contributions." action={<Pill tone="amber">0 Squawk-verified models</Pill>}/><div className="panel"><div className="toolbar"><div className="searchbox"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search candidate radios..." aria-label="Search candidate radios"/></div><SlidersHorizontal size={18} className="muted-icon"/></div><div className="table-scroll"><table className="data-table"><thead><tr><th>DEVICE</th><th>TYPE</th><th>UPSTREAM REFERENCE</th><th>SQUAWK STATUS</th></tr></thead><tbody>{RADIO_REFERENCES.filter(r=>`${r.vendor} ${r.model} ${r.upstream}`.toLowerCase().includes(query.toLowerCase())).map(r=><tr key={r.id}><td><strong>{r.vendor} {r.model}</strong><div className="microcopy">{r.notes}</div></td><td>{r.kind}</td><td>{r.upstream}</td><td><Pill tone="amber">Not tested</Pill></td></tr>)}</tbody></table></div></div><div className="inline-warning"><CircleAlert size={17}/> Upstream support may vary by firmware, region, hardware revision and cable. No device becomes “Squawk verified” without the documented physical-device test matrix.</div></>}
-        {page === 'Settings' && <><SectionHeader kicker="SYSTEM & ROADMAP" title="Settings & integrations" description="Manage this development preview and inspect the planned radio backends."/><div className="two-columns"><div className="panel"><div className="panel-header"><div><h3>Integration adapters</h3><p>None are enabled in the starter.</p></div><CodeXml size={21} className="muted-icon"/></div>{INTEGRATIONS.map(i=><div className="integration" key={i.id}><div className="integration-icon"><TerminalSquare size={18}/></div><div><strong>{i.name}</strong><span>{i.purpose}</span></div><Pill tone="amber">{i.phase}</Pill></div>)}</div><div className="panel"><div className="panel-header"><div><h3>Local development</h3><p>Native shell and local browser preview.</p></div><Settings size={20} className="muted-icon"/></div><div className="settings-row"><span>Frontend</span><Pill tone="green">Demo ready</Pill></div><div className="settings-row"><span>Native desktop shell</span><Pill tone={nativeStatus?'teal':'muted'}>{nativeStatus?'Running in Tauri':'Browser preview'}</Pill></div><div className="settings-row"><span>Hardware writing</span><Pill tone="red">Disabled</Pill></div><div className="settings-row"><span>Radio driver workers</span><Pill tone="amber">Not connected</Pill></div><div className="settings-row"><span>Profile storage</span><Pill tone={native ? 'teal' : 'amber'}>{storageInfo?.label ?? 'Loading…'}</Pill></div>{native && <div className="settings-row"><span>Audit journal</span><Pill tone={storageInfo?.auditIntact ? 'green' : 'red'}>{storageInfo?.auditIntact ? `Hash chain intact · ${storageInfo.auditEntries ?? 0} entries` : 'Integrity check failed'}</Pill></div>}{native && <div className="settings-row"><span>Device image backups</span><strong>{storageInfo?.deviceBackups ?? 0} (no device reads in this build)</strong></div>}<div className="settings-row"><span>{native ? 'Frozen profile revisions' : 'Local draft snapshots'}</span><strong>{backupCount}</strong></div><div className="settings-actions"><button className="secondary" onClick={createBackup}><Save size={16}/> Save snapshot</button><button className="secondary" onClick={reset}><RotateCcw size={16}/> Reset demo</button></div>{storageInfo && <p className="microcopy">{storageInfo.detail}</p>}{nativeStatus && <p className="microcopy">Native: {nativeStatus.message}</p>}</div></div><div className="panel"><h3>Implementation phases</h3><div className="phase-list">{[['0','Foundation','Scaffold, schemas, safety, test harness'],['1','Analog programming','CHIRP worker, real read/backup/verified write'],['2','Digital codeplugs','QDMR worker, DMR contacts, zones, round trips'],['3','Local AI','Ollama, tool schemas, approvals, eval harness'],['4','SDR lab','Receive-only SoapySDR worker, spectrum, FM/AM listening'],['5','Community','Compatibility matrix, contribution guidelines, plugins']].map(p=><div className="phase-row" key={p[0]}><span className="phase-number">{p[0]}</span><div><strong>{p[1]}</strong><p>{p[2]}</p></div><Pill tone={Number(p[0])<4?'green':p[0]==='4'?'teal':'muted'}>{Number(p[0])<4?'Done':p[0]==='4'?'In progress':'Planned'}</Pill></div>)}</div></div><div className="project-links"><BookOpen size={18}/><span>Detailed phase instructions, design decisions, risks, and acceptance gates live in the <code>docs/</code> directory.</span><GitBranch size={18}/></div></>}
-        {txChannel && <TxDialog channel={txChannel} onCancel={()=>setTxChannel(null)} onApply={f=>{updateChannel(txChannel.id,{txMHz:f}); setTxChannel(null); setNotice('Transmit frequency set by you. It is flagged for review and is never written without an approved plan; writes are disabled in this build.');}} />}
-        <footer className="content-footer"><div><img src="/brand/squawk-parrot-flat.svg" alt=""/> Squawk · Free & open source</div><span>No device writes in demo mode · Build responsibly</span></footer>
-      </div>
-    </main>
-  </div>;
+  function renameList(name: string) {
+    editProfile({ ...profile, name, revision: profile.revision + 1, updatedAt: new Date().toISOString() }, `Renamed the list to “${name}”.`);
+    setLists(ls => ls.map(l => l.id === profile.id ? { ...l, name } : l));
+  }
+  function setListRadio(model: string) {
+    editProfile({ ...profile, targetRadioModel: model || null, revision: profile.revision + 1, updatedAt: new Date().toISOString() },
+      model ? `“${profile.name}” is now for the ${models?.find(m => m.id === model) ? modelName(models.find(m => m.id === model)!) : model}. Channels it can't hold are marked.` : `“${profile.name}” is no longer for a particular radio.`);
+  }
+  const listBar = native && repo?.create ? {
+    name: profile.name, currentId: profile.id, radioBound, modelLabel,
+    lists: lists.filter(l => !l.id.startsWith('radio-') || l.id === profile.id),
+    fit: radioBound ? null : listFit ?? (listModel && listFeaturesLoading ? 'loading' as const : modelLabel ? 'unknown' as const : null),
+    onSwitch: (id: string) => void openProfile(id, 'Library'), onNew: () => setNewList(true), onRename: renameList,
+    onNewTeam: () => setNewTeam(true),
+    onShare: profile.channels.length ? () => setSharing({ name: profile.name, channels: profile.channels }) : undefined,
+    onChooseModel: !radioBound && models?.length ? () => { setModelFor('main'); setChoosingModel(true); } : undefined,
+    onSendList: radioClient && profile.channels.length ? () => { void repo?.flush?.(); setSendChannels(profile.channels); } : undefined,
+    onSideBySide: beside ? undefined : openSideBySide,
+  } : undefined;
+
+  const libraryProps = {
+    profile, onChange: editProfile, canUndo: past.current.length > 0, canRedo: future.current.length > 0, onUndo: undo, onRedo: redo,
+    radioBound, onPreviewWrite: previewWrite, onSnapshot: createBackup, onExport: () => exportProfile(profile), onSetTransmit: (c: Channel) => { setTxFor('main'); setTxChannel(c); },
+    onOpenDigital: () => setPage('Digital'), notify, onSelectionChange: setSelectedChannels,
+    onSendToRadio: native && radioClient ? (chs: Channel[]) => { void repo?.flush?.(); setSendChannels(chs); } : undefined,
+    repeaterSearch: sourcesClient ? { client: sourcesClient, homeArea, downloading: directoryDownloading, onDirectoryReady: directoryReady } : undefined,
+    listBar,
+  };
+
+  // ---- shell: commands, status, context ------------------------------------------------------
+  const commands: Command[] = [
+    ...NAV.flatMap(g => g.items).map(i => ({ id: `go-${i.id}`, group: 'Go to', label: i.label, shortcut: `⌘${i.key}`, run: () => setPage(i.id) })),
+    { id: 'go-settings', group: 'Go to', label: 'Settings', shortcut: '⌘,', run: () => setPage('Settings') },
+    ...(listBar ? [{ id: 'new-list', group: 'Profile', label: 'New channel list…', run: () => setNewList(true) }] : []),
+    { id: 'snapshot', group: 'Profile', label: 'Save a snapshot of this profile', run: createBackup },
+    { id: 'export', group: 'Profile', label: 'Export this profile as JSON', run: () => exportProfile(profile) },
+    ...(radioBound ? [{ id: 'preview', group: 'Profile', label: 'Preview a write to the radio', run: previewWrite }] : []),
+    { id: 'undo', group: 'Profile', label: 'Undo the last library change', shortcut: '⌘Z', run: undo },
+    { id: 'redo', group: 'Profile', label: 'Redo the last undone change', shortcut: '⇧⌘Z', run: redo },
+    { id: 'read', group: 'Radios', label: 'Read a radio or import an image', run: () => setPage('Radios') },
+    { id: 'radio-write', group: 'Radios', label: 'Write plans and radio writes (My radios)', run: () => setPage('Radios') },
+    { id: 'radio-backups', group: 'Radios', label: 'Original radio backups and restore', run: () => setPage('Radios') },
+    { id: 'dmr-write', group: 'Radios', label: 'DMR codeplug write plan (Digital studio)', run: () => setPage('Digital') },
+    { id: 'compat', group: 'Radios', label: 'Is my radio supported? (Compatibility)', run: () => setPage('Compatibility') },
+    { id: 'sdr', group: 'Radios', label: 'Listen with an SDR receiver', run: () => setPage('Signal Lab') },
+    { id: 'policy', group: 'Safety', label: 'Write policy: what Squawk may write', run: () => setPage('Settings') },
+    { id: 'ask', group: 'Assistant', label: 'Ask Squawk (the parrot)', shortcut: '⌘J', run: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true, ctrlKey: !/Mac/.test(navigator.platform) })) },
+    { id: 'theme-system', group: 'Appearance', label: 'Theme: follow the system', run: () => setTheme('system') },
+    { id: 'theme-light', group: 'Appearance', label: 'Theme: light', run: () => setTheme('light') },
+    { id: 'theme-dark', group: 'Appearance', label: 'Theme: dark', run: () => setTheme('dark') },
+  ];
+  const errorCount = issues.filter(i => i.level === 'error').length;
+  const saveLabel = !repo ? 'Loading…' : saveStatus?.state === 'saved' ? `Saved · revision ${profile.revision}` : saveStatus?.state === 'skipped-invalid' ? 'Not saved: fix errors' : saveStatus?.state === 'error' ? 'Not saved' : `Revision ${profile.revision}`;
+  const status: StatusItem[] = [
+    { id: 'save', label: <><span className={`dot ${saveStatus?.state === 'saved' ? 'dot-green' : saveStatus ? 'dot-coral' : ''}`} />{saveLabel}</>, title: errorCount ? `${errorCount} validation errors` : 'Profile saved automatically', onClick: () => setPage('Library') },
+    { id: 'store', label: native ? <>{storageInfo?.auditIntact === false ? 'Audit check failed' : 'Local database'}</> : 'Browser storage (demo)', title: storageInfo?.detail, onClick: () => setPage('Settings') },
+    ...(native ? [
+      { id: 'chirp', label: <>CHIRP <strong>{chirpState ? (chirpState.ready ? 'ready' : 'not set up') : '—'}</strong></>, title: chirpState?.label ?? 'Checked when you open My radios', onClick: () => setPage('Radios') },
+      { id: 'qdmr', label: <>QDMR <strong>{dmrState ? (dmrState.ready ? 'ready' : 'not set up') : '—'}</strong></>, title: dmrState?.label ?? 'Checked when you open Digital studio', onClick: () => setPage('Digital') },
+      { id: 'sdr', label: <><Activity size={11} />SDR <strong>{sdrBadge?.label.toLowerCase() ?? 'idle'}</strong></>, onClick: () => setPage('Signal Lab') },
+    ] : []),
+  ];
+  const policy: StatusItem = native
+    ? { id: 'policy', label: 'Writes: tested models only', title: WRITE_POLICY_TEXT, onClick: () => setPage('Settings') }
+    : { id: 'policy', label: 'Browser preview · Hardware access disabled', title: 'The browser preview cannot reach radios, SDRs or the local model. ' + WRITE_POLICY_TEXT, onClick: () => setPage('Settings') };
+  const context = page === 'Library' || page === 'Digital'
+    ? <>{profile.name} · revision {profile.revision}{radioBound && profile.targetRadioModel ? ` · ${profile.targetRadioModel}` : ''}</> : undefined;
+
+  return <AssistantProvider client={native ? agentClient : null} profile={profile} flush={async () => { await repo?.flush?.(); }} onApplied={adoptStored} notify={notify} context={getContext}>
+  <Shell page={page} onNavigate={setPage} context={context} theme={theme} onTheme={setTheme} commands={commands} status={status} policy={policy}
+    brand={BRAND} profileChip={{ name: profile.name, sub: `${profile.channels.length} channels · rev ${profile.revision}`, onClick: () => setPage('Library') }}
+    actions={page === 'Library' && errorCount > 0 ? <Badge tone="coral" dot>{errorCount} validation error{errorCount === 1 ? '' : 's'}</Badge> : undefined}>
+    {switchingBack && (page === 'Overview' || page === 'Library' || page === 'Digital') && <div className="work-pad"><Progress label="Opening your channel library" indeterminate /></div>}
+    {page === 'Overview' && !switchingBack && <OverviewPage profile={profile} native={native} radio={radioClient} sdr={sdrClient} onNavigate={setPage} onOpenProfile={id => openProfile(id)} backupCount={backupCount} heroImage={BRAND.parrot} />}
+    {page === 'Radios' && <RadiosPage client={radioClient} onOpenProfile={id => { libraryReturn.current = null; setRadioEditor(null); void openProfile(id); }} notify={notify} previewRequest={previewRequest} onPreviewHandled={() => setPreviewRequest(null)}
+      onEditProfile={id => void editInRadios(id)} onCloseEditor={() => { setRadioEditor(null); void restoreLibraryProfile('Radios'); }}
+      editor={editorOpen ? { id: profile.id, name: profile.name, revision: profile.revision, model: profile.targetRadioModel ?? null, node: <LibraryPage {...libraryProps} embedded />, onPreviewWrite: () => void previewWrite() } : null}
+      onStatus={s => setChirpState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version?.slice(0, 7) ?? ''}` : s.missing.join('; ') })} />}
+    {page === 'Library' && !switchingBack && (beside
+      ? <div className="library-split">
+          <LibraryPage {...libraryProps} onNavigate={setPage} inspectorClosed drawer={drawerFor('main')} copyTarget={{ name: beside.name, onCopy: copyToBeside }} onDropChannels={copyToMain} />
+          <div className="library-split-side">
+            <LibraryPage key={beside.id} side="beside" inspectorClosed drawer={drawerFor('beside')} profile={beside} onChange={side.edit} canUndo={side.canUndo} canRedo={side.canRedo} onUndo={side.undo} onRedo={side.redo}
+              radioBound={false} onPreviewWrite={() => undefined} onSnapshot={() => undefined} onExport={() => exportProfile(beside)}
+              onSetTransmit={c => { setTxFor('beside'); setTxChannel(c); }} onOpenDigital={() => notify(`Make “${beside.name}” the main list to edit its DMR settings in the Digital studio.`)}
+              notify={notify} onSendToRadio={libraryProps.onSendToRadio} repeaterSearch={libraryProps.repeaterSearch}
+              copyTarget={{ name: profile.name, onCopy: copyToMain }} onDropChannels={copyToBeside}
+              listBar={{ name: beside.name, currentId: beside.id, radioBound: false, modelLabel: labelFor(beside.targetRadioModel),
+                lists: lists.filter(l => !l.id.startsWith('radio-') && l.id !== profile.id),
+                fit: besideFit ?? (besideModel && besideFeaturesLoading ? 'loading' : labelFor(beside.targetRadioModel) ? 'unknown' : null),
+                onSwitch: id => void side.open(id), onRename: name => { side.edit({ ...beside, name, revision: beside.revision + 1, updatedAt: new Date().toISOString() }, `Renamed the list to “${name}”.`); },
+                onChooseModel: models?.length ? () => { setModelFor('beside'); setChoosingModel(true); } : undefined,
+                onSendList: radioClient && beside.channels.length ? () => { void side.flush(); setSendChannels(beside.channels); } : undefined,
+                onMakeMain: () => void makeBesideMain(), onClose: () => void side.close() }} />
+          </div>
+          {details.open && <Resizer pane="after" value={detailsW} onChange={setDetailsW} min={280} max={520} initial={340} label="Resize channel details" />}
+          <div className="library-split-details" ref={setDetailsSlot} style={{ width: detailsW }} hidden={!details.open} />
+        </div>
+      : <LibraryPage {...libraryProps} onNavigate={setPage} />)}
+    {page === 'Digital' && !switchingBack && <DigitalPage profile={profile} onChange={p => editProfile(p)} dmr={dmrClient} radio={radioClient} notify={notify} onOpenProfile={id => openProfile(id, 'Digital')}
+      onStatus={s => setDmrState({ ready: s.ready, label: s.upstream ? `${s.upstream.name} ${s.upstream.version ?? ''}` : s.missing.join('; ') })} onViewChange={setDigitalView} />}
+    {page === 'Messages' && (native && meshClient
+      ? <MessagesPage client={meshClient} notify={notify} parrot={BRAND.parrot} request={messagesRequest} onRequestHandled={() => setMessagesRequest(null)} onConversation={setMeshConversation} />
+      : <div className="work-fill"><EmptyState icon={<MessagesSquare size={20} />} title="Messages runs in the desktop app">
+          Squawk Messages talks to a Meshtastic node by USB through a separate process, which this browser preview cannot reach. Nothing here is sent anywhere.</EmptyState></div>)}
+    {page === 'Signal Lab' && (native && sdrClient
+      ? <SignalLab client={sdrClient} onAddChannel={addSdrChannel} notify={notify} onBadge={setSdrBadge} onContext={setSdrContext} tuneRequest={tuneRequest} onTuneHandled={() => setTuneRequest(null)} />
+      : <div className="work-fill"><EmptyState icon={<Activity size={20} />} title="No receiver in the browser preview"
+          actions={<Button disabled icon={<Headphones size={14} />}>Start receiver (desktop app only)</Button>}>
+          The Signal lab runs in the desktop app: the receiver works in a separate native process that this browser preview cannot reach. No spectrum is drawn here, so nothing can be mistaken for received data.</EmptyState></div>)}
+    {page === 'Assistant' && (native && agentClient && sourcesClient
+      ? <AssistantRoute sources={sourcesClient} onAddChannel={addListenChannel} notify={notify} onSuggestion={onSuggestion} onSourcesChanged={setSourceCount} sourcesRevision={sourcesRevision} />
+      : <AssistantDemo profile={profile} plan={plan} onSubmit={submitAssistant} onAccept={acceptPlan} onReject={() => setPlan(null)} />)}
+    {page === 'Compatibility' && <Suspense fallback={<div className="work-pad"><Progress label="Loading the compatibility catalogue" indeterminate /></div>}><CompatibilityPage /></Suspense>}
+    {page === 'Settings' && <SettingsPage theme={theme} onTheme={setTheme} homeArea={homeArea} onHomeArea={changeHomeArea} autoDirectory={autoDirectory} onAutoDirectory={changeAutoDirectory} amateurTx={amateurTx} onAmateurTx={changeAmateurTx} native={native} storage={storageInfo} backupCount={backupCount} nativeMessage={nativeStatus?.message} onSnapshot={createBackup} onReset={reset}
+      workers={[
+        { name: 'CHIRP', purpose: 'Analog radios: read, back up, plan writes (pinned upstream driver)', state: !native ? 'Desktop app only' : chirpState ? (chirpState.ready ? 'Ready' : 'Not set up') : 'Not checked yet', tone: chirpState?.ready ? 'green' : native ? 'amber' : 'neutral' },
+        { name: 'QDMR / dmrconf', purpose: 'DMR codeplugs: import, read, edit, preview', state: !native ? 'Desktop app only' : dmrState ? (dmrState.ready ? 'Ready' : 'Not set up') : 'Not checked yet', tone: dmrState?.ready ? 'green' : native ? 'amber' : 'neutral' },
+        { name: 'Ollama', purpose: 'Local assistant model, reached on this computer only', state: native ? 'Shown on the parrot (⌘J)' : 'Desktop app only', tone: 'neutral' },
+        { name: 'SoapySDR', purpose: 'SDR receivers, receive only, in a separate process', state: native ? (sdrBadge?.label ?? 'Idle') : 'Desktop app only', tone: 'neutral' },
+      ]} />}
+    {newList && <NewListDialog radio={radioClient} sources={sourcesClient} models={models} homeArea={homeArea} onHomeArea={changeHomeArea} existingNames={lists.map(l => l.name)}
+      onCreate={createList} onClose={() => setNewList(false)} notify={notify} directoryDownloading={directoryDownloading} onDirectoryReady={directoryReady} />}
+    {newTeam && <TeamPlanDialog sources={sourcesClient} homeArea={homeArea} onHomeArea={changeHomeArea} existingNames={lists.map(l => l.name)}
+      onCreate={async p => { await createList(p); setNewTeam(false); }} onClose={() => setNewTeam(false)} notify={notify} directoryDownloading={directoryDownloading} onDirectoryReady={directoryReady} />}
+    {sharing && <TeamShareDialog name={sharing.name} channels={sharing.channels} radio={radioClient} models={models} notify={notify} onClose={() => setSharing(null)} />}
+    {choosingModel && models && <ListModelDialog models={models} value={modelFor === 'beside' ? besideModel : listModel} onClose={() => setChoosingModel(false)}
+      onSave={m => { if (modelFor === 'beside' && beside) side.edit({ ...beside, targetRadioModel: m || null, revision: beside.revision + 1, updatedAt: new Date().toISOString() }, m ? `“${beside.name}” is now for the ${labelFor(m)}.` : `“${beside.name}” is no longer for a particular radio.`); else setListRadio(m); }} />}
+    {sendChannels && radioClient && <SendToRadioDialog channels={sendChannels} radio={radioClient} currentProfileId={profile.id} notify={notify}
+      onClose={() => setSendChannels(null)}
+      onSent={(id, preview) => { setSendChannels(null); if (preview) { setRadioEditor(null); setPreviewRequest(id); setPage('Radios'); } }} />}
+    {txChannel && <TxDialog channel={txChannel} onCancel={() => setTxChannel(null)} onApply={f => {
+      const target = txFor === 'beside' && beside ? beside : profile;
+      const next = { ...target, channels: target.channels.map(c => c.id === txChannel.id ? { ...c, txMHz: f } : c), revision: target.revision + 1, updatedAt: new Date().toISOString() };
+      const msg = 'Transmit frequency set. It is listed in the write preview and reaches a radio only through a write plan you approve.';
+      if (target === profile) editProfile(next, msg); else side.edit(next, msg);
+      setTxChannel(null);
+    }} />}
+  </Shell>
+  <CopilotDock hidden={page === 'Assistant'} parrot={BRAND.parrot} prompts={prompts} contextLabel={contextLabel} onExpand={() => setPage('Assistant')} onSuggestion={onSuggestion}
+    directory={sourcesClient && sourceCount === 0 ? <DirectoryOffer compact client={sourcesClient} notify={notify} downloading={directoryDownloading} onReady={directoryReady} /> : undefined} />
+  </AssistantProvider>;
+}
+
+const AREA_KEY = 'squawk.homeArea';
+/** The channel list open last time (lists only, never a radio's profile), reopened at start-up. */
+const LIST_KEY = 'squawk.lastList';
+const readLastList = () => { try { return localStorage.getItem(LIST_KEY); } catch { return null; } };
+const rememberList = (id: string) => { try { localStorage.setItem(LIST_KEY, id); } catch { /* convenience only */ } };
+const PAGE_LABEL: Record<Page, string> = { Overview: 'Overview', Radios: 'My radios', Library: 'Channel library', Digital: 'Digital studio', Messages: 'Messages', 'Signal Lab': 'Signal lab', Assistant: 'Assistant', Compatibility: 'Compatibility', Settings: 'Settings' };
+
+/** The full Assistant workspace, on the shared session. */
+function AssistantRoute(props: Omit<Parameters<typeof AssistantPage>[0], 'session'>) {
+  const session = useAssistant();
+  return session ? <AssistantPage session={session} {...props} /> : null;
+}
+/** The floating parrot, on the same session. */
+function CopilotDock(props: Omit<Parameters<typeof Copilot>[0], 'session'>) {
+  return <Copilot session={useAssistant()} {...props} />;
 }

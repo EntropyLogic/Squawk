@@ -188,7 +188,7 @@ fn on_disk_database_persists_across_reopen_and_reports_status() {
     let store = Store::open(&path).unwrap();
     assert_eq!(store.load_profile("conf-base").unwrap().unwrap(), base());
     let st = store.status().unwrap();
-    assert_eq!((st.schema_version, st.profiles, st.backups), (5, 1, 1));
+    assert_eq!((st.schema_version, st.profiles, st.backups), (8, 1, 1));
     assert!(st.audit.intact);
 }
 
@@ -318,4 +318,20 @@ fn v3_database_constraints_hold_even_if_validation_is_bypassed() {
     db.execute("DELETE FROM contacts WHERE id = 'k9'", []).unwrap();
     let n: i64 = db.query_row("SELECT COUNT(*) FROM group_list_contacts", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 1);
+}
+
+#[test]
+fn profile_list_shows_each_profiles_model_and_channel_count() {
+    let mut store = Store::open_in_memory().unwrap();
+    let p = base();
+    store.save_profile(&p, None, RevisionActor::User).unwrap();
+    let mut list = p.clone();
+    list.id = "list-test1".into();
+    list.name = "Road trip".into();
+    list.target_radio_model = Some("Baofeng_BF-F8HP".into());
+    store.save_profile(&list, None, RevisionActor::User).unwrap();
+    let all = store.list_profiles().unwrap();
+    let got = all.iter().find(|s| s.id == "list-test1").unwrap();
+    assert_eq!((got.name.as_str(), got.target_radio_model.as_deref(), got.channel_count), ("Road trip", Some("Baofeng_BF-F8HP"), p.channels.len() as i64));
+    assert_eq!(all.iter().find(|s| s.id == p.id).unwrap().channel_count, p.channels.len() as i64);
 }

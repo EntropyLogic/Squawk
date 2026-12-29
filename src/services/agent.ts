@@ -15,7 +15,8 @@ export interface AgentStatus { running: boolean; version: string | null; version
 export interface ModelDetails { name: string; family: string; parameterSize: string; quantization: string; digest: string; licenseExcerpt: string | null }
 export interface TraceStep { step: number; tool: string; outcome: 'ok' | 'proposed' | 'rejected' | 'invalid'; code: string | null; detail: string }
 /** `warnings`: the proposal contains something the user did not ask for (e.g. a name from data, or another radio was mentioned). */
-export interface Provenance { source: string; kind: 'file' | 'url'; origin: string; row: number; importedAt: string | null; repeater: string; note: string }
+/** `kind` 'reference': Squawk's built-in list of published frequencies (NOAA weather, calling channels). */
+export interface Provenance { source: string; kind: 'file' | 'url' | 'reference'; origin: string; row: number; importedAt: string | null; repeater: string; note: string }
 export interface Proposal { id: string; kind: 'add-channel' | 'add-contact' | 'add-zone'; summary: string; entity: Record<string, unknown>; warnings: string[]; provenance?: Provenance }
 export interface Counts { channels: number; contacts: number; zones: number; groupLists: number; radioIds: number }
 export interface PlanView {
@@ -24,9 +25,36 @@ export interface PlanView {
 }
 export interface GlossaryEntry { topic: string; title: string; text: string }
 export interface RetrievalRef { source: string; kind: 'file' | 'url'; origin: string; importedAt: string | null }
+/**
+ * A button offered to the user; nothing happens unless they press it.
+ * - tune: open the Signal lab at `hz` in `mode`; the user starts the receiver.
+ * - draft: open a Messages conversation with `text` in the composer; the user sends it (or not).
+ * - group: open the new-group wizard filled in; the user reviews the change and approves it there.
+ */
+export type Suggestion =
+  | { kind: 'tune'; hz: number; mode: 'wfm' | 'nfm' | 'am'; label: string }
+  | { kind: 'draft'; conversationId: string | null; nodeNum: number | null; to: string; text: string; label: string }
+  | { kind: 'group'; name: string; privacy: 'private' | 'public'; label: string };
+export type TuneSuggestion = Extract<Suggestion, { kind: 'tune' }>;
 export interface AgentTurn {
   reply: string | null; question: string | null; plan: PlanView | null; trace: TraceStep[];
-  flags: string[]; sources: GlossaryEntry[]; retrieval: RetrievalRef[]; model: string; steps: number; elapsedMs: number;
+  flags: string[]; sources: GlossaryEntry[]; retrieval: RetrievalRef[]; suggestions: Suggestion[]; model: string; steps: number; elapsedMs: number;
+}
+/**
+ * What the user is looking at, sent with a request. The core checks every field (known pages
+ * only, channel ids resolved against the open profile) before any of it reaches the model.
+ */
+export interface UiContext {
+  page?: string;
+  selectedChannelIds?: string[];
+  digitalView?: string;
+  sdr?: { running: boolean; simulated: boolean; listenHz: number | null; mode: string | null };
+  /** The town the user typed in Settings ("Springfield, IL"), for "repeaters near me". Stays on this computer. */
+  homeArea?: string;
+  /** Settings › Channels › Transmit on amateur channels (ADR-008): the core may add a repeater's listed input or simplex. */
+  amateurTx?: boolean;
+  /** Squawk Messages: the conversation the user has open (the core checks the id; message text is never sent). */
+  conversationId?: string;
 }
 
 export const FLAG_TEXT: Record<string, string> = {
@@ -64,7 +92,7 @@ export class AgentClient {
   constructor(private readonly invoke: Invoke) {}
   status() { return this.invoke<AgentStatus>('agent_status'); }
   details(model: string) { return this.invoke<ModelDetails>('agent_model_details', { model }); }
-  run(profileId: string, model: string, message: string) { return this.invoke<AgentTurn>('agent_run', { profileId, model, message }); }
+  run(profileId: string, model: string, message: string, context?: UiContext) { return this.invoke<AgentTurn>('agent_run', { profileId, model, message, context: context ?? null }); }
   cancel() { return this.invoke<boolean>('agent_cancel'); }
   apply(planId: string) { return this.invoke<RadioProfile>('agent_apply', { planId }); }
   reject(planId: string) { return this.invoke<void>('agent_reject', { planId }); }

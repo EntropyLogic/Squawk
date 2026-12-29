@@ -1,0 +1,754 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://squawk.local/schemas/agent-action-v3.schema.json",
+  "title": "Squawk assistant action (untrusted model output)",
+  "description": "Version 3 (2026-11-22): v2 plus find_repeaters and propose_trip_list (route planning over the user's own repeater lists, offline), reference_frequencies (Squawk's built-in US list) and suggest_tune, a receive-only UI suggestion (a button that opens the Signal lab at a frequency the user gave; it never starts or retunes the receiver). Sent to the local model as the constrained output format, then re-validated by the Rust core (agent/tools.rs) against typed parsers and policy. One action per model message. search_repeaters searches only repeater lists the user imported or downloaded into Squawk; it never uses the network. There is deliberately no tool that writes to a radio, transmits, flashes firmware, runs programs, reads files or uses the network, and channel proposals have no transmit frequency. Proposals only change a draft after the user approves them in the UI. Inline (no $ref) so constrained decoding can use it directly.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "action"
+  ],
+  "properties": {
+    "action": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "list_devices"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {}
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "read_profile"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "profileId": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "query": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 80
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "explain_setting"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "topic"
+              ],
+              "properties": {
+                "topic": {
+                  "enum": [
+                    "ctcss",
+                    "dcs",
+                    "rx-only",
+                    "tx-frequency",
+                    "offset",
+                    "simplex",
+                    "color-code",
+                    "time-slot",
+                    "talkgroup",
+                    "rx-group-list",
+                    "all-call",
+                    "admit",
+                    "radio-id",
+                    "zone",
+                    "zone-b",
+                    "scan-skip",
+                    "codeplug",
+                    "backup",
+                    "write-plan",
+                    "mesh-groups",
+                    "mesh-privacy",
+                    "mesh-delivery",
+                    "licensing"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "validate_profile"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {}
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "show_diff"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {}
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "search_repeaters"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "band": {
+                  "enum": [
+                    "10m",
+                    "6m",
+                    "2m",
+                    "1.25m",
+                    "70cm",
+                    "33cm",
+                    "23cm"
+                  ]
+                },
+                "mode": {
+                  "enum": [
+                    "FM",
+                    "NFM",
+                    "AM",
+                    "WFM",
+                    "DMR"
+                  ]
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 20
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "find_repeaters"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "near"
+              ],
+              "properties": {
+                "near": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "to": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "via": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                },
+                "radiusKm": {
+                  "type": "number",
+                  "minimum": 5,
+                  "maximum": 100
+                },
+                "band": {
+                  "enum": [
+                    "10m",
+                    "6m",
+                    "2m",
+                    "1.25m",
+                    "70cm",
+                    "33cm",
+                    "23cm"
+                  ]
+                },
+                "mode": {
+                  "type": "string",
+                  "maxLength": 12
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 40
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "reference_frequencies"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "set"
+              ],
+              "properties": {
+                "set": {
+                  "enum": [
+                    "weather",
+                    "calling",
+                    "all"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "propose_add_rx_channel"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "profileId",
+                "name",
+                "rxMHz",
+                "mode"
+              ],
+              "properties": {
+                "profileId": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "rxMHz": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 6000
+                },
+                "mode": {
+                  "enum": [
+                    "FM",
+                    "NFM",
+                    "WFM",
+                    "AM",
+                    "NAM",
+                    "USB",
+                    "LSB",
+                    "CW",
+                    "DMR"
+                  ]
+                },
+                "rxSquelch": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "type",
+                        "hz"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "ctcss"
+                        },
+                        "hz": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "type",
+                        "code",
+                        "polarity"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "dcs"
+                        },
+                        "code": {
+                          "type": "integer"
+                        },
+                        "polarity": {
+                          "enum": [
+                            "N",
+                            "I"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "colorCode": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 15
+                },
+                "timeSlot": {
+                  "enum": [
+                    1,
+                    2
+                  ]
+                },
+                "contactId": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "propose_contact"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "profileId",
+                "name",
+                "dmrId",
+                "kind"
+              ],
+              "properties": {
+                "profileId": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "dmrId": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 16777215
+                },
+                "kind": {
+                  "enum": [
+                    "group",
+                    "private",
+                    "all-call"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "propose_zone"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "profileId",
+                "name",
+                "channelIds"
+              ],
+              "properties": {
+                "profileId": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 70
+                },
+                "channelIds": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 64,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "propose_trip_list"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "profileId",
+                "from",
+                "to"
+              ],
+              "properties": {
+                "profileId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "from": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "to": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "via": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                },
+                "radiusKm": {
+                  "type": "number",
+                  "minimum": 5,
+                  "maximum": 60
+                },
+                "bands": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 4,
+                  "items": {
+                    "enum": [
+                      "6m",
+                      "2m",
+                      "1.25m",
+                      "70cm"
+                    ]
+                  }
+                },
+                "weather": {
+                  "type": "boolean"
+                },
+                "calling": {
+                  "type": "boolean"
+                },
+                "zoneName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 70
+                },
+                "maxRepeaters": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 20
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "suggest_tune"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mhz",
+                "mode"
+              ],
+              "properties": {
+                "mhz": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 2200
+                },
+                "mode": {
+                  "enum": [
+                    "wfm",
+                    "nfm",
+                    "am"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "find_contacts"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "list_conversations"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {}
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "suggest_draft"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "to",
+                "text"
+              ],
+              "properties": {
+                "to": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "args"
+          ],
+          "properties": {
+            "tool": {
+              "const": "suggest_group"
+            },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "privacy"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 11
+                },
+                "privacy": {
+                  "enum": [
+                    "private",
+                    "public"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "message"
+          ],
+          "properties": {
+            "tool": {
+              "const": "reply"
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 800
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "question"
+          ],
+          "properties": {
+            "tool": {
+              "const": "ask_user"
+            },
+            "question": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400
+            }
+          }
+        }
+      ]
+    }
+  }
+}

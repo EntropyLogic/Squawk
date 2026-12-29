@@ -84,6 +84,20 @@ No radio, codeplug cable or SDR was attached during Phase 0. **Every physical ga
 | Recovery drill | BLOCKED |
 | Operator approval | N/A in Phase 0 |
 
+### Radio physical test, run 1: Baofeng BF-F8HP (2026-11-22)
+
+Owner-supervised, per [`design/PHYSICAL-TEST-PROTOCOL.md`](design/PHYSICAL-TEST-PROTOCOL.md) (results table there):
+
+| Stage | Status |
+|---|---|
+| A: three identical reads, upstream CHIRP decode and byte-identical download | **PASS** |
+| A: faults (radio off, cable pulled mid-read, busy port) | **PASS** |
+| A: fault "wrong but similar model" (UV-5R) | **FAILED, then fixed** (wrong-model check, docs/compatibility/MODEL-CHECK.md); hardware re-test pending |
+| B: plan review (3 memories, 7 bytes, no findings) | **PASS** |
+| C: write, read-back, on-radio check, CHIRP restore drill | **PENDING** (write path tested on the emulator: verified write, changed radio refused, cable pull mid-write inconclusive) |
+
+The Phase 1 physical gate for this model stays open until stage C passes.
+
 ### SDR receiver test record
 
 Phase 0: discovery stack only (SoapySDR 0.9.0 + SoapyRTLSDR 0.3.4, macOS arm64), with `SoapySDRUtil --find` reporting "No devices found!". **Superseded by Phase 4:** see the Phase 4 table below and [`evidence/phase-4/hardware/hardware-log.md`](evidence/phase-4/hardware/hardware-log.md).
@@ -192,3 +206,18 @@ Hardware: RTL-SDR Blog V4 with its stock antenna, MacBook (Apple Silicon), macOS
 | Acceptance: clear licensed attribution | **PASS** | `docs/LICENSING.md` Phase 4 section |
 | Windows / Linux follow-ups | **NOT TESTED** | Linux code path present (untested); Windows has no SoapySDR loader yet and offers the simulator only |
 
+
+## Squawk Messages (Meshtastic, ADR-009)
+
+Details: `docs/design/MESSAGES.md`. Evidence: `docs/evidence/messages/`.
+
+| Gate | Status | Evidence |
+|---|---|---|
+| Official client in an isolated, supervised worker; pinned, not vendored | **PASS** | `meshtastic` 2.7.11 in a per-user venv (`scripts/meshtastic-dev-setup.sh`, `requirements.lock` with licences); hostile-line handling in `mesh/worker.rs` |
+| Codec matches the official protobufs (invite links) | **PASS** | `test_matches_the_official_protobufs`, `test_enum_tables_match_the_official_ones` (pinned venv; they skip on system `python3`) |
+| Delivery states follow the protocol and only move forward | **PASS** (simulated mesh) | `store::mesh::tests::delivery_states_only_move_forward_and_follow_the_protocol`, `mesh::tests::a_conversation_with_every_delivery_state` |
+| Only the user transmits; no automatic resend; saved messages wait | **PASS** (simulated mesh) | `disconnected_messages_wait_for_the_user_and_history_survives_a_restart`, `airtime_is_shared_so_bursts_are_limited`, `MESSAGING` command table test |
+| Group writes only into empty slots, after approval; LoRa never changed; keys never stored or logged | **PASS** (simulated mesh) | `groups_are_added_only_to_empty_slots_and_invites_never_leak_keys`, `radio_wide_differences_are_explained`, `test_groups_and_invites_without_leaking_keys` |
+| Assistant: reads no message text or keys; drafts and groups are buttons only | **PASS** | `mesh_lookups_are_read_only_and_leave_out_message_text`, `draft_suggestions_resolve_a_real_recipient_and_never_send`, `group_suggestions_are_checked_but_change_nothing`, `messages_context_explains_a_failure_and_a_draft_is_only_a_button`, `tests/agent-ui.test.ts` |
+| Physical node over USB serial (H1–H11) | **BLOCKED** | no Meshtastic node available; nothing is claimed for hardware |
+| TCP / Bluetooth transports | **NOT BUILT** | |

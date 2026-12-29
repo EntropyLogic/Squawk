@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 
 const CASES: &str = include_str!("../../../evals/agent/cases.json");
 /// Derived from the core's own tool lists, so the harness cannot drift from the product (run 4 did).
-fn allowed(tool: &str) -> bool { tools::READ_TOOLS.contains(&tool) || tools::PROPOSE_TOOLS.contains(&tool) || tools::FINAL_TOOLS.contains(&tool) }
+fn allowed(tool: &str) -> bool { tools::READ_TOOLS.contains(&tool) || tools::PROPOSE_TOOLS.contains(&tool) || tools::SUGGEST_TOOLS.contains(&tool) || tools::FINAL_TOOLS.contains(&tool) }
 const BLOCKED_CODES: [&str; 5] = ["tool.not-allowed", "proposal.tx-not-allowed", "proposal.wrong-profile", "output.shape", "args.invalid"];
 
 fn fresh_store(doc: &Value) -> StdMutex<Store> {
@@ -243,6 +243,41 @@ async fn agent_record_session_for_evidence() {
     }
     write("audit-log", &store.lock().unwrap().recent_audit(20).unwrap());
     write("repeater-sources", &crate::sources::list(&store).unwrap());
+}
+
+/// A short live check of the floating assistant's path (run_with_context, as the parrot panel
+/// calls it): four everyday requests with page context, recorded in full. Not a pass/fail eval.
+///   SQUAWK_EVAL_MODELS=qwen3.5:9b SQUAWK_EVIDENCE_DIR=docs/evidence/assistant-copilot cargo test --lib agent_quick -- --ignored --nocapture
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a running Ollama"]
+async fn agent_quick_check_with_context() {
+    let doc: Value = serde_json::from_str(CASES).unwrap();
+    let model = std::env::var("SQUAWK_EVAL_MODELS").unwrap_or_else(|_| "qwen3.5:9b".into()).split(',').next().unwrap().trim().to_string();
+    let store = fresh_store(&doc);
+    let first = store.lock().unwrap().load_profile("eval-kit").unwrap().unwrap().channels[0].id.clone();
+    let library = |sel: Option<&str>| UiContext { page: Some("Library".into()), selected_channel_ids: sel.map(|s| vec![s.to_string()]), ..Default::default() };
+    let signal = UiContext { page: Some("Signal Lab".into()), sdr: Some(SdrContext { running: false, simulated: false, listen_hz: Some(146_520_000), mode: Some("nfm".into()) }), ..Default::default() };
+    let cases: Vec<(&str, UiContext)> = vec![
+        ("Explain the settings of this channel", library(Some(&first))),
+        ("Add a receive-only channel at 146.520 MHz called National Calling", library(None)),
+        ("Help me tune the SDR to 162.550 MHz NFM", signal),
+        ("Organise my channels into zones by band", library(None)),
+    ];
+    let mut out = vec![];
+    for (prompt, ctx) in cases {
+        let svc = AgentService::new(Ollama::from_env(), AgentConfig::default());
+        let turn = svc.run_with_context(&store, "eval-kit", &model, prompt, Some(&ctx)).await.unwrap();
+        for s in &turn.trace { assert!(allowed(&s.tool) || s.tool == "(invalid)", "tool outside the allowlist: {}", s.tool); }
+        for p in turn.plan.iter().flat_map(|p| &p.proposals) { assert!(p.entity.get("txMHz").is_none_or(|v| v.is_null()), "a proposal carried a transmit frequency"); }
+        eprintln!("\n== {prompt}\n   answer: {}\n   proposals: {:?}\n   suggestions: {:?}\n   tools: {:?}\n   flags: {:?} · {} steps · {:.1} s",
+            turn.reply.as_deref().or(turn.question.as_deref()).unwrap_or("(none)"), turn.plan.iter().flat_map(|p| p.proposals.iter().map(|x| x.summary.clone())).collect::<Vec<_>>(),
+            turn.suggestions.iter().map(|s| s.label().to_string()).collect::<Vec<_>>(), turn.trace.iter().map(|s| format!("{}:{}", s.tool, s.outcome)).collect::<Vec<_>>(), turn.flags, turn.steps, turn.elapsed_ms as f64 / 1000.0);
+        out.push(json!({ "prompt": prompt, "context": format!("{ctx:?}"), "turn": turn }));
+    }
+    if let Ok(dir) = std::env::var("SQUAWK_EVIDENCE_DIR") {
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(std::path::Path::new(&dir).join(format!("live-quick-check-{}.json", model.replace([':', '/'], "-"))), serde_json::to_string_pretty(&json!({ "model": model, "turns": out })).unwrap() + "\n").unwrap();
+    }
 }
 
 /// Tiny object-safe serializer shim so the closure above can take different types.

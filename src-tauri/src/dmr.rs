@@ -689,6 +689,7 @@ impl DmrService {
             Ok::<_, ServiceError>((img, w.hello.adapter.version.clone(), w.hello.upstream.version.clone()))
         }.await;
         *self.cancel.lock().unwrap() = None;
+        if let Err(e) = &result { crate::service::audit_failed_read(store, ADAPTER_ID, model, e); }
         let (img, adapter_version, upstream) = result?;
         let backup = lock(store)?.insert_backup(&NewBackup { device_id: None, source: "device-read", adapter_id: ADAPTER_ID, adapter_version: &adapter_version,
             upstream_version: upstream.as_deref(), vendor: &info.vendor, model, firmware_version: img.identity.firmware_version.as_deref(), image: &img.image,
@@ -773,7 +774,7 @@ impl DmrService {
         let plan = lock(store)?.insert_write_plan(&NewWritePlan { profile_id, profile_revision: current.revision as i64, backup_id: &binding.backup_id, model: &model,
             adapter_id: ADAPTER_ID, adapter_version: &adapter_version, upstream_version: upstream.as_deref(), candidate_image: &enc.image, diff: &diff, blocking })?;
         let phrase = (!blocking).then(|| confirmation_phrase(&model, rows.len()));
-        Ok(Preview { plan: Some(plan), findings, diff, changed_memories: rows.len(), confirmation_phrase: phrase, writes_enabled: crate::policy::HARDWARE_WRITES_ENABLED })
+        Ok(Preview { plan: Some(plan), findings, diff, changed_memories: rows.len(), confirmation_phrase: phrase, writes_enabled: false })
     }
 
     /// Shows what would be lost moving this profile to another QDMR radio model. The
@@ -853,15 +854,17 @@ impl DmrService {
         }
     }
 
-    /// Always refused in Phase 2, after verifying the approval binding.
+    /// Always refused: DMR codeplug writes have no write path (no QDMR write method, and no
+    /// DMR model is on the policy allowlist). The approval binding is still verified first.
     pub fn execute(&self, store: &StdMutex<Store>, plan_id: &str) -> Result<(), ServiceError> {
         let mut st = lock(store)?;
-        let (req, _plan, _) = Self::current_request(&st, plan_id)?;
+        let (req, plan, _) = Self::current_request(&st, plan_id)?;
         let outcome = match self.approvals.token_for(plan_id) {
             None => Err(PolicyDenied { operation: crate::policy::GuardedOperation::RadioWrite, code: "NO_APPROVAL", reason: "approve the plan first".into() }),
-            Some(token) => self.approvals.execute(&token, &req, Instant::now()),
+            Some(token) => self.approvals.authorize(&token, &req, Instant::now(), ADAPTER_ID, &plan.model)
+                .and(Err::<(), _>(PolicyDenied { operation: crate::policy::GuardedOperation::RadioWrite, code: "WRITE_DISABLED", reason: "DMR codeplug writes are not available".into() })),
         };
-        let denied = outcome.expect_err("Phase 2 never executes a radio write");
+        let denied = outcome.expect_err("DMR never executes a radio write");
         st.append_audit(crate::store::AuditActor::User, "write.blocked", Some(plan_id), crate::store::Outcome::Rejected, json!({ "code": denied.code, "adapter": ADAPTER_ID }))?;
         Err(denied.into())
     }

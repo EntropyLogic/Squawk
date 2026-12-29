@@ -53,7 +53,7 @@ async fn chirp_integration_status_models_and_capabilities() {
     let (svc, _store, _) = setup();
     let st = svc.status().await;
     assert!(st.ready, "{st:?}");
-    assert_eq!(st.contract, Some(2));
+    assert_eq!(st.contract, Some(4));
     assert_eq!(st.upstream.as_ref().and_then(|u| u.version.clone()).as_deref(), Some(crate::chirp::CHIRP_PIN));
     let models = svc.models().await.unwrap();
     assert!(models.len() > 500 && models.iter().any(|m| m.id == UV5R));
@@ -111,15 +111,15 @@ async fn chirp_integration_import_preview_approve_execute_is_write_disabled() {
     let phrase = pv.confirmation_phrase.clone().unwrap();
     record("uv5r-preview", &pv);
 
-    // Approval: exact phrase required; execution is still refused.
+    // Approval: exact phrase required; execution is refused (UV-5R is not on the write allowlist).
     assert_eq!(code(svc.approve(&store, &plan.id, "yes").unwrap_err()), "CONFIRMATION_MISMATCH");
     let receipt = svc.approve(&store, &plan.id, &phrase).unwrap();
     record("uv5r-approval-receipt", &receipt);
     assert_eq!(receipt.plan_id, plan.id);
-    let refused = svc.execute(&store, &plan.id).unwrap_err();
+    let refused = svc.execute(&store, &plan.id, "/dev/null-not-discovered", &mut |_| {}).await.unwrap_err();
     record("uv5r-execute-refusal", &serde_json::json!({ "error": refused.to_string() }));
     assert_eq!(code(refused), "WRITE_DISABLED");
-    assert_eq!(code(svc.execute(&store, &plan.id).unwrap_err()), "APPROVAL_USED", "single use");
+    assert_eq!(code(svc.execute(&store, &plan.id, "/dev/null-not-discovered", &mut |_| {}).await.unwrap_err()), "APPROVAL_USED", "single use");
     let actions: Vec<String> = store.lock().unwrap().recent_audit(50).unwrap().into_iter().map(|e| e.action).collect();
     for a in ["profile.import", "write.preview", "write.approval-refused", "write.approved", "write.blocked"] { assert!(actions.iter().any(|x| x == a), "audit missing {a}: {actions:?}"); }
     assert!(store.lock().unwrap().verify_audit_chain().unwrap().intact);
@@ -329,3 +329,133 @@ async fn chirp_coverage_sweep_all_upstream_images() {
     eprintln!("coverage: {} jobs, {} Squawk-attributable failures", rows.len(), failing.len());
     assert!(failing.is_empty(), "{} failing: {:?}", failing.len(), failing);
 }
+
+// ---- writes (contract v4) on the TEST-ONLY emulator --------------------------------------
+
+const F8HP: &str = "Baofeng_BF-F8HP";
+
+/// A synthetic BF-F8HP image: CHIRP's public UV-5R test image with the firmware string a
+/// real BF-F8HP reports (CHIRP tells the models apart by it). No personal data.
+fn synthetic_f8hp(config: &ChirpConfig) -> Vec<u8> {
+    let mut raw = image(config, "Baofeng_UV-5R.img")[..0x1948].to_vec();
+    raw[0x1838..0x1846].copy_from_slice(b"N5R340BF8HP-1 ");
+    raw
+}
+
+struct Emu { child: std::process::Child, port: String, _dir: tempfile::TempDir }
+impl Drop for Emu { fn drop(&mut self) { let _ = self.child.kill(); let _ = self.child.wait(); } }
+
+fn emulator(config: &ChirpConfig, image: &[u8], extra: &[&str]) -> Emu {
+    use std::io::BufRead;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("radio.img");
+    std::fs::write(&path, image).unwrap();
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../adapters/chirp/uv5r_emulator.py");
+    let mut child = std::process::Command::new(&config.python).args(["-I", "-B", script, "--image"]).arg(&path).args(extra)
+        .stdout(std::process::Stdio::piped()).spawn().unwrap();
+    let mut port = String::new();
+    std::io::BufReader::new(child.stdout.as_mut().unwrap()).read_line(&mut port).unwrap();
+    let port = port.trim().to_string();
+    assert!(port.starts_with("/dev/"), "emulator printed {port:?}");
+    Emu { child, port, _dir: dir }
+}
+
+async fn read_f8hp(svc: &ChirpService, store: &Mutex<Store>, port: &str) -> crate::service::ImportResult {
+    svc.allow_test_port(port).await;
+    svc.read_radio(store, port, F8HP, &ChirpService::read_confirmation_phrase(F8HP, port), &mut |_| {}).await.unwrap()
+}
+
+async fn approved_plan(svc: &ChirpService, store: &Mutex<Store>, profile: RadioProfile) -> (String, String) {
+    let idx = profile.channels.iter().position(|c| !c.name.is_empty()).unwrap();
+    let edited = save_edit(store, profile, |p| p.channels[idx].name = "SQWK1".into());
+    let pv = svc.preview(store, &edited.id).await.unwrap();
+    assert!(pv.findings.iter().all(|f| f.level != "error"), "{:?}", pv.findings);
+    assert!(pv.writes_enabled, "BF-F8HP is on the write allowlist");
+    let plan = pv.plan.unwrap();
+    svc.approve(store, &plan.id, pv.confirmation_phrase.as_deref().unwrap()).unwrap();
+    (plan.id, plan.candidate_sha256)
+}
+
+#[tokio::test]
+#[ignore = "needs scripts/chirp-dev-setup.sh"]
+async fn chirp_integration_write_is_verified_by_read_back_and_single_use() {
+    let (svc, store, config) = setup();
+    let emu = emulator(&config, &synthetic_f8hp(&config), &["--accept-writes"]);
+    let read = read_f8hp(&svc, &store, &emu.port).await;
+    assert!(read.backup.device_id.is_some(), "the backup records which radio and cable it came from");
+    let (plan_id, candidate) = approved_plan(&svc, &store, read.profile.clone()).await;
+    let mut stages = std::collections::BTreeSet::new();
+    let outcome = svc.execute(&store, &plan_id, &emu.port, &mut |e| if let crate::adapters::protocol::AdapterEvent::Progress { stage, .. } = e { stages.insert(stage); }).await.unwrap();
+    record("f8hp-write-outcome", &outcome);
+    assert_eq!(outcome.result, "verified", "{}", outcome.message);
+    assert_eq!(outcome.readback_sha256.as_deref(), Some(candidate.as_str()));
+    assert_eq!(stages.into_iter().collect::<Vec<_>>(), ["checking", "verifying", "writing"]);
+    let after = outcome.readback.expect("read-back stored with its own profile");
+    assert!(after.profile.channels.iter().any(|c| c.name == "SQWK1"));
+    assert_eq!(after.backup.sha256, candidate);
+    // Single use: the same approval cannot write again.
+    assert_eq!(code(svc.execute(&store, &plan_id, &emu.port, &mut |_| {}).await.unwrap_err()), "APPROVAL_USED");
+    let actions: Vec<String> = store.lock().unwrap().recent_audit(80).unwrap().into_iter().map(|e| e.action).collect();
+    for a in ["device.seen", "write.approved", "write.started", "write.result"] { assert!(actions.iter().any(|x| x == a), "audit missing {a}: {actions:?}"); }
+    assert!(store.lock().unwrap().verify_audit_chain().unwrap().intact);
+}
+
+#[tokio::test]
+#[ignore = "needs scripts/chirp-dev-setup.sh"]
+async fn chirp_integration_write_refuses_a_radio_that_no_longer_matches_the_backup() {
+    let (svc, store, config) = setup();
+    let original = synthetic_f8hp(&config);
+    let first = emulator(&config, &original, &["--accept-writes"]);
+    let read = read_f8hp(&svc, &store, &first.port).await;
+    let (plan_id, _) = approved_plan(&svc, &store, read.profile.clone()).await;
+    drop(first);
+    // Another radio (or the same one changed on the keypad): one memory byte differs.
+    let mut changed = original.clone();
+    changed[0x10] ^= 0x01;
+    let other = emulator(&config, &changed, &["--accept-writes"]);
+    svc.allow_test_port(&other.port).await;
+    let err = svc.execute(&store, &plan_id, &other.port, &mut |_| {}).await.unwrap_err();
+    assert_eq!(code(err), "RADIO_CHANGED");
+    // Nothing was written: the radio still holds exactly what it held.
+    let again = svc.read_radio(&store, &other.port, F8HP, &ChirpService::read_confirmation_phrase(F8HP, &other.port), &mut |_| {}).await.unwrap();
+    assert_eq!(again.backup.sha256, crate::util::sha256_hex(&changed));
+    let actions: Vec<String> = store.lock().unwrap().recent_audit(80).unwrap().into_iter().map(|e| e.action).collect();
+    assert!(actions.iter().any(|a| a == "write.aborted") && !actions.iter().any(|a| a == "write.result"), "{actions:?}");
+}
+
+#[tokio::test]
+#[ignore = "needs scripts/chirp-dev-setup.sh"]
+async fn chirp_integration_cable_pulled_mid_write_is_inconclusive_and_not_retried() {
+    let (svc, store, config) = setup();
+    let emu = emulator(&config, &synthetic_f8hp(&config), &["--accept-writes", "--fault", "pull-write", "--after", "40"]);
+    let read = read_f8hp(&svc, &store, &emu.port).await;
+    let (plan_id, _) = approved_plan(&svc, &store, read.profile.clone()).await;
+    let outcome = svc.execute(&store, &plan_id, &emu.port, &mut |_| {}).await.unwrap();
+    record("f8hp-write-pulled", &outcome);
+    assert_eq!(outcome.result, "inconclusive");
+    assert!(outcome.message.contains("does not retry"), "{}", outcome.message);
+    assert!(outcome.recovery.contains("CHIRP"), "recovery guidance present");
+    assert!(outcome.readback.is_none());
+}
+
+#[tokio::test]
+#[ignore = "needs scripts/chirp-dev-setup.sh"]
+async fn chirp_integration_wrong_model_is_refused_and_an_override_can_never_be_written() {
+    let (svc, store, config) = setup();
+    let emu = emulator(&config, &synthetic_f8hp(&config), &[]);
+    svc.allow_test_port(&emu.port).await;
+    let phrase = ChirpService::read_confirmation_phrase(UV5R, &emu.port);
+    let err = svc.read_radio(&store, &emu.port, UV5R, &phrase, &mut |_| {}).await.unwrap_err();
+    assert_eq!(code(err), "WRONG_MODEL");
+    assert!(store.lock().unwrap().list_backups().unwrap().is_empty(), "nothing stored");
+    // The user insists: stored and audited, but the plan is blocked.
+    let forced = svc.read_radio_with(&store, &emu.port, UV5R, &phrase, true, &mut |_| {}).await.unwrap();
+    let edited = save_edit(&store, forced.profile.clone(), |p| p.channels[0].name = "X".into());
+    let pv = svc.preview(&store, &edited.id).await.unwrap();
+    assert!(pv.plan.is_none() && pv.findings.iter().any(|f| f.code == "model.mismatch"), "{:?}", pv.findings);
+    // Imports follow the same rule.
+    assert_eq!(code(svc.import_image(&store, &synthetic_f8hp(&config), UV5R).await.unwrap_err()), "WRONG_MODEL");
+    let actions: Vec<String> = store.lock().unwrap().recent_audit(80).unwrap().into_iter().map(|e| e.action).collect();
+    assert!(actions.iter().any(|a| a == "image.model-override"), "{actions:?}");
+}
+

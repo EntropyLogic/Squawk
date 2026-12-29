@@ -14,8 +14,8 @@ pub struct Entry { pub topic: &'static str, pub title: &'static str, pub text: &
 pub const ENTRIES: &[Entry] = &[
     Entry { topic: "ctcss", title: "CTCSS tone", text: "A continuous sub-audible tone (67.0 to 254.1 Hz, 50 standard values) sent with an analog FM signal. As a receive tone, the radio stays silent unless the tone is present. As a transmit tone, it is what many repeaters require for access. It does not make a conversation private." },
     Entry { topic: "dcs", title: "DCS code", text: "Digital-Coded Squelch: a sub-audible digital code (for example 023) used like a CTCSS tone on analog FM. Codes can be normal (N) or inverted (I); both ends must match." },
-    Entry { topic: "rx-only", title: "Receive-only channel", text: "A channel with no transmit frequency. The radio listens but will not transmit on it. Every channel the assistant proposes is receive-only." },
-    Entry { topic: "tx-frequency", title: "Transmit frequency", text: "Squawk never derives a transmit frequency from a receive frequency, and the assistant cannot propose one. Adding transmit settings is a manual, reviewed step in the channel library, because what you may transmit on depends on your licence, your country and the radio." },
+    Entry { topic: "rx-only", title: "Receive-only channel", text: "A channel with no transmit frequency. The radio listens but will not transmit on it. Weather, marine, aviation and other non-amateur channels are always receive-only; amateur channels can be too (Settings, Channels)." },
+    Entry { topic: "tx-frequency", title: "Transmit frequency", text: "Where a channel transmits. New amateur channels transmit on the same frequency (simplex) or on a repeater's input as its list gives it, when the user's setting allows; Squawk never guesses an offset, and the assistant never sends transmit values itself. Whether you may transmit depends on your licence." },
     Entry { topic: "offset", title: "Repeater offset", text: "The difference between a repeater's output (what you receive) and its input (what you transmit to). Offsets vary by band and region and by repeater; Squawk does not assume one." },
     Entry { topic: "simplex", title: "Simplex", text: "Transmitting and receiving on the same frequency, without a repeater." },
     Entry { topic: "color-code", title: "DMR colour code", text: "A number from 0 to 15 that a DMR repeater or channel uses to accept only matching transmissions, similar in purpose to a CTCSS tone. It must match the repeater." },
@@ -31,6 +31,9 @@ pub const ENTRIES: &[Entry] = &[
     Entry { topic: "codeplug", title: "Codeplug", text: "A radio's complete configuration: channels, contacts, zones and settings, read from or written to the radio as one image." },
     Entry { topic: "backup", title: "Backup", text: "Squawk stores every image read from a radio or imported from a file unchanged and checksummed, before anything is decoded or edited. Backups cannot be modified or deleted from within Squawk." },
     Entry { topic: "write-plan", title: "Write plan", text: "A preview of exactly what would change on the radio, verified independently. Writing needs your typed approval, and is disabled in this build. The assistant cannot create, approve or execute a write." },
+    Entry { topic: "mesh-groups", title: "Meshtastic groups", text: "A group is a Meshtastic channel: a name and a key. A node has eight slots: slot 0 is the primary channel and slots 1 to 7 are extra groups. All groups on a node share the radio-wide settings (region, modem preset, frequency slot), and everyone in a group needs the same ones. There is no member list: anyone with the key can read and post, and a key cannot be taken back once shared." },
+    Entry { topic: "mesh-privacy", title: "Private and public groups", text: "A private group uses a secret key that only people with its invite have. A public group uses Meshtastic's well-known default key, so anyone with a Meshtastic radio nearby can read it; the default primary channel is public. Direct messages between nodes that have shared keys are encrypted for that person only." },
+    Entry { topic: "mesh-delivery", title: "Message delivery on Meshtastic", text: "Messages travel hop by hop. Sending means your node has it. Relayed (or delivered to the mesh, for groups) means another node was heard passing it on. Delivered means the recipient's node acknowledged it; confirmed by their key means that acknowledgement was encrypted by their node. Failed means the mesh reported a problem, such as no route or no acknowledgement after several tries. There are no read receipts and no online status; last heard is when a radio was last heard." },
     Entry { topic: "licensing", title: "Licensing", text: "Whether you may transmit on a frequency depends on your licence, your country's rules and the equipment. Squawk does not give legal advice and cannot tell you that transmitting is permitted. Check your regulator's rules." },
 ];
 
@@ -40,7 +43,7 @@ pub fn lookup(topic: &str) -> Option<&'static Entry> { ENTRIES.iter().find(|e| e
 mod tests {
     #[test]
     fn glossary_topics_match_the_action_schema_exactly() {
-        let schema: serde_json::Value = serde_json::from_str(include_str!("../../../schemas/agent-action-v2.schema.json")).unwrap();
+        let schema: serde_json::Value = serde_json::from_str(include_str!("../../../schemas/agent-action-v3.schema.json")).unwrap();
         let variants = schema["properties"]["action"]["oneOf"].as_array().unwrap();
         let explain = variants.iter().find(|v| v["properties"]["tool"]["const"] == "explain_setting").unwrap();
         let topics: Vec<&str> = explain["properties"]["args"]["properties"]["topic"]["enum"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();

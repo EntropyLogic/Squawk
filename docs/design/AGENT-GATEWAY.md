@@ -9,7 +9,7 @@ The assistant turns plain-language requests into **proposals** for the open prof
 | Part | File | Role |
 |---|---|---|
 | Ollama client | `src-tauri/src/agent/ollama.rs` | HTTP/1.1 over a TCP socket to **127.0.0.1** only. Configured with a port, never a host or URL; no DNS, proxies or TLS; fixed request paths; 1 MiB response cap; connect and overall deadlines |
-| Action schema | `schemas/agent-action-v2.schema.json` | The constrained output format sent to the model: one action per message, from an allowlist |
+| Action schema | `schemas/agent-action-v3.schema.json` (v2 kept for history) | The constrained output format sent to the model: one action per message, from an allowlist. v3 adds `suggest_tune`, a button for the user, never an action |
 | Tools | `src-tauri/src/agent/tools.rs` | Strict parser for model output; deterministic read tools; proposal validation against a draft; plan application |
 | Glossary | `src-tauri/src/agent/glossary.rs` | The only documentation source (20 local entries, fixed provenance, no links, no legal advice) |
 | Service | `src-tauri/src/agent/mod.rs` | Bounded run loop, plan store, approval, audit |
@@ -26,7 +26,7 @@ Only the Rust core talks to Ollama. The webview names a model; it cannot supply 
 | `explain_setting {topic}` | read | A glossary entry; `topic` is an enum, so the model cannot invent a source |
 | `search_repeaters {query?, band?, mode?, limit≤20}` | read | Repeater lists the user added (stored copies only; never the network). Comments are not shown |
 | `validate_profile`, `show_diff` | read | Validation issues of the draft; pending proposals with before/after counts |
-| `propose_add_rx_channel` | proposal | Receive-only channel. **The schema has no transmit field**; `tx*`, `offset`, `duplex` and `power` keys are refused explicitly |
+| `propose_add_rx_channel` | proposal | A channel. **The schema has no transmit field**: `tx*`, `offset`, `duplex` and `power` keys are refused explicitly. With the user's amateur setting (ADR-008), the core adds the transmit side only from data: a listed repeater input and tone, or simplex on a reference or user-given frequency. Otherwise the channel is receive-only. |
 | `propose_contact` | proposal | DMR contact; all-call ⇔ 16777215 |
 | `propose_zone` | proposal | Zone over existing channel ids (including channels proposed earlier in the same request) |
 | `reply`, `ask_user` | final | End the request with an answer or a question |

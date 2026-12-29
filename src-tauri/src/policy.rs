@@ -1,14 +1,14 @@
 //! Hardware policy gate and approval controller (authoritative; the webview and
 //! the AI cannot bypass it).
 //!
-//! Phase 1 status (docs/design/APPROVAL-CONTROLLER.md):
+//! Status (docs/design/APPROVAL-CONTROLLER.md):
 //! - A human can approve a *radio write plan*. The approval is held inside the core
 //!   (never sent to the webview), bound to every hash in `WriteRequest`, single-use,
 //!   and expires after `APPROVAL_TTL`.
-//! - Executing an approved plan re-checks the binding and is then refused with
-//!   `WRITE_DISABLED`: the Phase 1 physical gate (operator-supervised test on a known
-//!   radio/cable/firmware/OS) has not passed, and no write method exists in the
-//!   adapter contract.
+//! - Executing an approved plan re-checks the binding, then requires the plan's model to
+//!   be on `WRITE_ALLOWLIST`. Every other model is refused with `WRITE_DISABLED`.
+//! - A model joins the allowlist only for the operator-supervised physical test
+//!   (docs/design/PHYSICAL-TEST-PROTOCOL.md) and stays only if that test passes.
 //! - Firmware flashing and transmit are denied at request time, permanently in v1.
 
 use serde::Serialize;
@@ -16,7 +16,15 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-pub const HARDWARE_WRITES_ENABLED: bool = false;
+/// The only (adapter, model) pairs Squawk may write. Added 2026-11-22 for the supervised
+/// physical test of the owner's Baofeng BF-F8HP (firmware N5R340BF8HP-1, macOS arm64,
+/// Prolific PL2303 cable); stages A and B passed (docs/design/PHYSICAL-TEST-PROTOCOL.md).
+pub const WRITE_ALLOWLIST: &[(&str, &str)] = &[("chirp", "Baofeng_BF-F8HP")];
+
+pub fn writes_enabled_for(adapter_id: &str, model: &str) -> bool { WRITE_ALLOWLIST.contains(&(adapter_id, model)) }
+
+/// True when any model may be written (for status displays only).
+pub fn any_writes_enabled() -> bool { !WRITE_ALLOWLIST.is_empty() }
 pub const APPROVAL_TTL: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -75,7 +83,7 @@ pub fn request_approval(operation: GuardedOperation, _request: &WriteRequest) ->
     Err(match operation {
         GuardedOperation::FirmwareFlash => denied(operation, "WRITE_DISABLED", "firmware flashing is excluded from initial releases"),
         GuardedOperation::Transmit | GuardedOperation::SdrTransmit => denied(operation, "WRITE_DISABLED", "Squawk never transmits RF"),
-        GuardedOperation::RadioWrite | GuardedOperation::BackupRestore => denied(operation, "WRITE_DISABLED", "use ApprovalController for radio write plans; execution stays disabled until the Phase 1 physical gate passes"),
+        GuardedOperation::RadioWrite | GuardedOperation::BackupRestore => denied(operation, "WRITE_DISABLED", "radio writes go through ApprovalController (approved plan, allowlisted model); restoring backups from Squawk is not available"),
     })
 }
 
@@ -134,11 +142,15 @@ impl ApprovalController {
         Ok(())
     }
 
-    /// Phase 1: after a successful binding check the write is still refused.
-    pub fn execute(&self, token: &ApprovalToken, current: &WriteRequest, now: Instant) -> Result<(), PolicyDenied> {
+    /// Authorizes one write: verifies and consumes the approval, then requires the model
+    /// to be on the allowlist. Ok means the caller may proceed to its own pre-write checks.
+    pub fn authorize(&self, token: &ApprovalToken, current: &WriteRequest, now: Instant, adapter_id: &str, model: &str) -> Result<(), PolicyDenied> {
         self.verify_and_consume(token, current, now)?;
-        Err(denied(GuardedOperation::RadioWrite, "WRITE_DISABLED",
-            "approval verified, but radio writes stay disabled until the Phase 1 physical gate (operator-supervised test on a known radio, cable, firmware and OS) passes; the adapter contract has no write method"))
+        if !writes_enabled_for(adapter_id, model) {
+            return Err(denied(GuardedOperation::RadioWrite, "WRITE_DISABLED",
+                format!("approval verified, but {model} is not on Squawk's write allowlist: a model is written only after an operator-supervised physical test on that radio, cable, firmware and OS")));
+        }
+        Ok(())
     }
 }
 
@@ -153,9 +165,13 @@ mod tests {
     const PHRASE: &str = "WRITE 2 MEMORIES TO Baofeng_UV-5R";
 
     #[test]
-    #[allow(clippy::assertions_on_constants)] // intentional: pins the compile-time switch
-    fn non_write_operations_are_always_denied_and_writes_stay_disabled() {
-        assert!(!HARDWARE_WRITES_ENABLED);
+    fn non_write_operations_are_always_denied_and_the_allowlist_is_pinned() {
+        // Changing this list is a reviewed safety decision; this test pins it.
+        assert_eq!(WRITE_ALLOWLIST, &[("chirp", "Baofeng_BF-F8HP")]);
+        assert!(writes_enabled_for("chirp", "Baofeng_BF-F8HP"));
+        for (adapter, model) in [("chirp", "Baofeng_UV-5R"), ("qdmr", "Baofeng_BF-F8HP"), ("chirp", "baofeng_bf-f8hp"), ("chirp", "")] {
+            assert!(!writes_enabled_for(adapter, model), "{adapter}/{model}");
+        }
         for op in GuardedOperation::ALL {
             let d = request_approval(op, &req()).unwrap_err();
             assert_eq!((d.code, d.operation), ("WRITE_DISABLED", op));
@@ -163,14 +179,17 @@ mod tests {
     }
 
     #[test]
-    fn approval_then_execute_is_still_write_disabled() {
+    fn approval_authorizes_only_allowlisted_models_and_only_once() {
         let c = ApprovalController::new();
         let now = Instant::now();
         let (token, receipt) = c.approve(&req(), false, PHRASE, PHRASE, now).unwrap();
         assert_eq!(receipt.binding_sha256, req().binding_sha256());
-        assert_eq!(c.execute(&token, &req(), now).unwrap_err().code, "WRITE_DISABLED");
-        // Single use: the consumed approval cannot be replayed.
-        assert_eq!(c.execute(&c.token_for("wp-1").unwrap(), &req(), now).unwrap_err().code, "APPROVAL_USED");
+        assert_eq!(c.authorize(&token, &req(), now, "chirp", "Baofeng_UV-5R").unwrap_err().code, "WRITE_DISABLED");
+        // Single use: the consumed approval cannot be replayed, even for an allowlisted model.
+        assert_eq!(c.authorize(&c.token_for("wp-1").unwrap(), &req(), now, "chirp", "Baofeng_BF-F8HP").unwrap_err().code, "APPROVAL_USED");
+        let (token, _) = c.approve(&req(), false, PHRASE, PHRASE, now).unwrap();
+        assert!(c.authorize(&token, &req(), now, "chirp", "Baofeng_BF-F8HP").is_ok());
+        assert_eq!(c.authorize(&c.token_for("wp-1").unwrap(), &req(), now, "chirp", "Baofeng_BF-F8HP").unwrap_err().code, "APPROVAL_USED");
     }
 
     #[test]
@@ -201,7 +220,7 @@ mod tests {
             let (token, _) = c.approve(&req(), false, PHRASE, PHRASE, now).unwrap();
             let mut changed = req();
             mutate(&mut changed);
-            assert_eq!(c.execute(&token, &changed, now).unwrap_err().code, "BINDING_CHANGED", "{name}");
+            assert_eq!(c.authorize(&token, &changed, now, "chirp", "Baofeng_BF-F8HP").unwrap_err().code, "BINDING_CHANGED", "{name}");
             assert!(c.token_for("wp-1").is_none(), "{name}: approval discarded after a binding failure");
         }
     }
@@ -211,7 +230,7 @@ mod tests {
         let c = ApprovalController::new();
         let now = Instant::now();
         let (token, _) = c.approve(&req(), false, PHRASE, PHRASE, now).unwrap();
-        assert_eq!(c.execute(&token, &req(), now + APPROVAL_TTL + Duration::from_secs(1)).unwrap_err().code, "APPROVAL_EXPIRED");
+        assert_eq!(c.authorize(&token, &req(), now + APPROVAL_TTL + Duration::from_secs(1), "chirp", "Baofeng_BF-F8HP").unwrap_err().code, "APPROVAL_EXPIRED");
     }
 
     #[test]
@@ -220,7 +239,7 @@ mod tests {
         let now = Instant::now();
         let (old, _) = c.approve(&req(), false, PHRASE, PHRASE, now).unwrap();
         let (_new, _) = c.approve(&req(), false, PHRASE, PHRASE, now).unwrap();
-        assert_eq!(c.execute(&old, &req(), now).unwrap_err().code, "NO_APPROVAL");
+        assert_eq!(c.authorize(&old, &req(), now, "chirp", "Baofeng_BF-F8HP").unwrap_err().code, "NO_APPROVAL");
         c.revoke("wp-1");
         assert!(c.token_for("wp-1").is_none());
     }

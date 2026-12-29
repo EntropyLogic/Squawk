@@ -26,6 +26,9 @@ pub struct Repeater {
     pub dcs_code: Option<u16>,
     pub mode: String,
     pub comment: Option<String>,
+    /// Coordinates when the list has them (both or neither), in degrees.
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -34,7 +37,7 @@ pub struct Parsed { pub format: &'static str, pub repeaters: Vec<Repeater>, pub 
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum ParseError {
-    #[error("the file is larger than {MAX_BYTES} bytes")]
+    #[error("the file is too large for a repeater list")]
     TooLarge,
     #[error("the file is empty")]
     Empty,
@@ -85,13 +88,13 @@ fn mhz(s: &str) -> Option<f64> {
     t.parse::<f64>().ok().filter(|f| f.is_finite() && *f > 0.0 && *f <= 6000.0)
 }
 fn hz(m: f64) -> i64 { (m * 1e6).round() as i64 }
-fn tone(s: &str) -> Option<f64> {
+pub(crate) fn tone(s: &str) -> Option<f64> {
     let t = s.trim().trim_end_matches("Hz").trim();
     t.parse::<f64>().ok().filter(|f| (60.0..=260.0).contains(f))
 }
 
 /// Maps common mode spellings to Squawk modes; anything else is kept as "OTHER".
-fn mode(s: &str) -> String {
+pub(crate) fn mode(s: &str) -> String {
     match s.trim().to_ascii_uppercase().replace(['-', ' ', '_'], "").as_str() {
         "" | "FM" | "ANALOG" | "FMWIDE" => "FM",
         "NFM" | "FMN" | "FMNARROW" | "NARROW" => "NFM",
@@ -119,6 +122,7 @@ pub fn parse(bytes: &[u8]) -> Result<Parsed, ParseError> {
     let out_tone_i = if chirp { None } else { col(&["downlink tone", "rx tone", "tsq", "tone down"]) };
     let (name_i, call_i, loc_i, mode_i, comment_i) = (col(&["name"]), col(&["call", "callsign", "call sign"]), col(&["location name", "nearest city", "city", "landmark", "location"]).filter(|_| !chirp),
         col(&["mode", "modes"]), col(&["comment", "notes", "note", "remarks"]));
+    let (lat_i, lon_i, state_i) = (col(&["lat", "latitude"]), col(&["long", "lon", "lng", "longitude"]), col(&["state", "st", "province"]).filter(|_| !chirp));
     let mut repeaters = vec![];
     let mut skipped = vec![];
     for (i, r) in rows.iter().enumerate().skip(1) {
@@ -142,9 +146,17 @@ pub fn parse(bytes: &[u8]) -> Result<Parsed, ParseError> {
             }
         }
         let name = opt(get(name_i), 40).or_else(|| opt(get(call_i), 40)).unwrap_or_else(|| format!("{:.4} MHz", out));
+        let coord = |c: Option<usize>, max: f64| get(c).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite() && v.abs() <= max && *v != 0.0);
+        let (lat, lon) = match (coord(lat_i, 90.0), coord(lon_i, 180.0)) { (Some(a), Some(b)) => (Some(a), Some(b)), _ => (None, None) };
+        // "Alexandria" + state "Minnesota" -> "Alexandria, Minnesota", so towns with the same name in
+        // different states can be told apart.
+        let location = match (opt(get(loc_i), 60), opt(get(state_i), 30)) {
+            (Some(l), Some(st)) if !l.to_lowercase().contains(&st.to_lowercase()) => Some(clean(&format!("{l}, {st}"), 60)),
+            (l, _) => l,
+        };
         repeaters.push(Repeater {
-            row, name, callsign: opt(get(call_i), 12), location: opt(get(loc_i), 60), output_hz: hz(out), input_hz: input.map(hz),
-            access_tone_hz: access, output_tone_hz: out_tone, dcs_code: dcs, mode: mode(get(mode_i).unwrap_or("FM")), comment: opt(get(comment_i), 200),
+            row, name, callsign: opt(get(call_i), 12), location, output_hz: hz(out), input_hz: input.map(hz),
+            access_tone_hz: access, output_tone_hz: out_tone, dcs_code: dcs, mode: mode(get(mode_i).unwrap_or("FM")), comment: opt(get(comment_i), 200), lat, lon,
         });
         if repeaters.len() >= MAX_ROWS { break; }
     }
@@ -184,6 +196,15 @@ mod tests {
         assert_eq!(p.repeaters[0].name, "KD2XYZ");
         assert_eq!((p.repeaters[0].input_hz, p.repeaters[0].access_tone_hz, p.repeaters[0].location.as_deref()), (Some(147_690_000), Some(141.3), Some("Albany")));
         assert_eq!((p.repeaters[1].mode.as_str(), p.repeaters[1].location.as_deref()), ("DMR", Some("Troy, NY")));
+    }
+
+    #[test]
+    fn coordinates_and_state_are_read_when_present() {
+        let csv = "Frequency,Input Freq,PL,Nearest City,State,Call,Lat,Long\n145.130,144.530,127.3,Alexandria,Minnesota,W0ABC,45.8852,-95.3775\n146.700,146.100,,Glenwood,MN,K0DEF,,\n147.000,147.600,,Morris,MN,K0GHI,95,-91\n";
+        let p = parse(csv.as_bytes()).unwrap();
+        assert_eq!((p.repeaters[0].location.as_deref(), p.repeaters[0].lat, p.repeaters[0].lon), (Some("Alexandria, Minnesota"), Some(45.8852), Some(-95.3775)));
+        assert_eq!((p.repeaters[1].location.as_deref(), p.repeaters[1].lat), (Some("Glenwood, MN"), None), "missing coordinates stay empty");
+        assert_eq!(p.repeaters[2].lat, None, "out-of-range coordinates are dropped, both together");
     }
 
     #[test]

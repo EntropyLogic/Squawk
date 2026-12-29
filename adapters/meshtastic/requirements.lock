@@ -1,0 +1,22 @@
+# Squawk Messages worker: the official Meshtastic Python client and its dependencies, pinned.
+# Licences (audited 2026-11-23): meshtastic GPL-3.0-only; bleak MIT; certifi MPL-2.0;
+# charset-normalizer MIT; idna BSD-3-Clause; packaging Apache-2.0 OR BSD-2-Clause;
+# protobuf BSD-3-Clause; pyobjc-* MIT (macOS only); Pypubsub BSD-2-Clause; pyserial BSD;
+# PyYAML MIT; requests Apache-2.0; tabulate MIT; urllib3 MIT. All are GPL-3.0 compatible.
+meshtastic==2.7.11
+bleak==3.1.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.20
+packaging==26.4
+protobuf==7.36.2
+pyobjc-core==13.0 ; sys_platform == "darwin"
+pyobjc-framework-Cocoa==13.0 ; sys_platform == "darwin"
+pyobjc-framework-CoreBluetooth==13.0 ; sys_platform == "darwin"
+pyobjc-framework-libdispatch==13.0 ; sys_platform == "darwin"
+Pypubsub==4.0.7
+pyserial==3.5
+PyYAML==6.0.4
+requests==2.34.2
+tabulate==0.9.0
+urllib3==2.8.0

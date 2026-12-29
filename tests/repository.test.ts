@@ -130,3 +130,53 @@ describe('NativeSqliteRepository (Tauri commands)', () => {
     expect(f.head()!.revision).toBe(2);
   });
 });
+
+/** A core with several stored profiles, keyed by id. */
+function fakeStore(initial: RadioProfile[]) {
+  const store = new Map(initial.map(p => [p.id, structuredClone(p)]));
+  const invoke = vi.fn(async (command: NativeCommand, args?: Record<string, unknown>) => {
+    if (command === 'profile_load') return store.get(args!.id as string) ?? null;
+    if (command === 'profile_save') {
+      const p = args!.profile as RadioProfile;
+      const expected = (args!.expectedHead ?? null) as number | null;
+      if ((store.get(p.id)?.revision ?? null) !== expected) throw { code: 'REVISION_CONFLICT', message: `expected ${expected}` };
+      store.set(p.id, structuredClone(p));
+      return { profileId: p.id, headRevision: p.revision, created: expected === null };
+    }
+    throw new Error(`unexpected ${command}`);
+  }) as unknown as Invoke;
+  return { invoke, store };
+}
+
+describe('NativeSqliteRepository with several lists', () => {
+  const list = (id: string, name: string): RadioProfile => ({ ...structuredClone(DEMO_PROFILE), id, name, targetRadioModel: null });
+  it('creates a new list, switches to it, and keeps saving it with its own head', async () => {
+    const f = fakeStore([DEMO_PROFILE]);
+    const repo = new NativeSqliteRepository(f.invoke);
+    await repo.load();
+    const out = await repo.create(list('list-abc', 'Road trip'));
+    expect([out.profile.name, repo.activeProfileId]).toEqual(['Road trip', 'list-abc']);
+    expect((await repo.save({ ...out.profile, revision: 2, name: 'Road trip 2' })).state).toBe('saved');
+    expect(f.store.get('list-abc')!.name).toBe('Road trip 2');
+    expect(f.store.get('demo-home')!.revision).toBe(1);
+    await expect(repo.create(list('list-abc', 'Again'))).rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
+    await expect(repo.create({ ...list('list-bad', ''), name: '' })).rejects.toMatchObject({ code: 'INVALID_PROFILE' });
+  });
+  it('reopens the last list, or the starter profile if that list is gone', async () => {
+    const f = fakeStore([DEMO_PROFILE, list('list-home', 'Home')]);
+    const a = new NativeSqliteRepository(f.invoke, 'list-home');
+    expect((await a.load()).profile.name).toBe('Home');
+    const b = new NativeSqliteRepository(f.invoke, 'list-gone');
+    expect((await b.load()).profile.id).toBe('demo-home');
+    expect(b.activeProfileId).toBe('demo-home');
+  });
+  it('reset puts the starter sample back without touching the open list', async () => {
+    const f = fakeStore([DEMO_PROFILE, list('list-home', 'Home')]);
+    const repo = new NativeSqliteRepository(f.invoke, 'list-home');
+    const open = (await repo.load()).profile;
+    const next = await repo.reset(open);
+    expect([next.id, repo.activeProfileId]).toEqual(['demo-home', 'demo-home']);
+    expect(f.store.get('demo-home')!.revision).toBe(2);
+    expect(f.store.get('list-home')!.revision).toBe(1);
+  });
+});

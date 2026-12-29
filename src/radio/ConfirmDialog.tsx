@@ -1,32 +1,31 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { LockKeyhole, X } from 'lucide-react';
+import { LockKeyhole } from 'lucide-react';
+import { Button, Dialog, Input } from '../ui/kit';
 
 /**
- * Typed-confirmation dialog. The confirm button is enabled only when the person
- * types the exact phrase; nothing is pre-filled and Enter does not auto-confirm
- * a mismatched phrase. The Rust core re-checks the phrase independently.
+ * Confirmation dialog.
+ * - `typed` (default, used for write approvals): the confirm button is enabled only when the
+ *   person types the exact phrase; nothing is pre-filled and Enter does not auto-confirm a
+ *   mismatched phrase.
+ * - `click` (radio reads, which do not change the radio, and the final write step after a typed
+ *   approval): the dialog names the exact radio model and port, and one click confirms. The
+ *   owner chose this on 2026-11-22: typing a long phrase for a read-only download was a
+ *   barrier, not a safeguard.
+ * Either way the phrase binds model and port, and the Rust core re-checks it independently.
  */
-export function ConfirmDialog({ title, children, phrase, confirmLabel, onConfirm, onCancel }: {
-  title: string; children: ReactNode; phrase: string; confirmLabel: string; onConfirm: (typed: string) => void; onCancel: () => void;
+export function ConfirmDialog({ title, children, phrase, confirmLabel, onConfirm, onCancel, mode = 'typed' }: {
+  title: string; children: ReactNode; phrase: string; confirmLabel: string; onConfirm: (typed: string) => void; onCancel: () => void; mode?: 'typed' | 'click';
 }) {
   const [typed, setTyped] = useState('');
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    input.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel]);
-  const matches = typed === phrase;
-  return <div className="modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) onCancel(); }}>
-    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-      <div className="panel-header"><h3 id="confirm-title">{title}</h3><button className="icon-button" onClick={onCancel} aria-label="Cancel"><X size={18} /></button></div>
-      <div className="modal-body">{children}</div>
-      <label className="confirm-label" htmlFor="confirm-phrase">Type <code className="mono">{phrase}</code> to continue</label>
-      <input id="confirm-phrase" ref={input} className="confirm-input mono" value={typed} autoComplete="off" spellCheck={false}
+  const matches = mode === 'click' || typed === phrase;
+  return <Dialog title={title} onClose={onCancel} initialFocus={mode === 'click' ? 'none' : 'first'}
+    footer={<><Button onClick={onCancel}>Cancel</Button><Button variant="primary" disabled={!matches} icon={<LockKeyhole size={14} />} onClick={() => onConfirm(mode === 'click' ? phrase : typed)}>{confirmLabel}</Button></>}>
+    {children}
+    {mode === 'typed' && <div className="field">
+      <label className="field-label" htmlFor="confirm-phrase">Type <code className="mono" style={{ color: 'var(--text)' }}>{phrase}</code> to continue</label>
+      <Input id="confirm-phrase" className="mono" value={typed} autoComplete="off" spellCheck={false}
         onChange={e => setTyped(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && matches) onConfirm(typed); }} />
-      <div className="review-actions"><button className="primary" disabled={!matches} onClick={() => onConfirm(typed)}><LockKeyhole size={16} /> {confirmLabel}</button><button className="secondary" onClick={onCancel}>Cancel</button></div>
-    </div>
-  </div>;
+    </div>}
+  </Dialog>;
 }

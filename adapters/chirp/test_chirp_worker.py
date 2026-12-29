@@ -1,4 +1,4 @@
-"""Tests for the Squawk CHIRP worker (contract v2) against the pinned upstream CHIRP.
+"""Tests for the Squawk CHIRP worker (contract v4) against the pinned upstream CHIRP.
 
 Run:  python3 -m unittest discover -s adapters/chirp -p "test_*.py" -v
 Needs scripts/chirp-dev-setup.sh (pinned CHIRP source + venv). Skips with a
@@ -37,7 +37,8 @@ UV5R = "Baofeng_UV-5R"
 DECODE_SET = {"Baofeng_UV-5R.img": "Baofeng_UV-5R", "Yaesu_FT-60.img": "Yaesu_FT-60",
               "Kenwood_TK-272G.img": "Kenwood_TK-272G", "Alinco_DJ596.img": "Alinco_DJ596"}
 METHODS = ["hello", "probe", "capabilities", "discover", "read_image", "decode", "cancel",
-           "list_models", "identify_image", "encode", "export_image"]
+           "list_models", "identify_image", "encode", "export_image", "write_image"]
+F8HP = "Baofeng_BF-F8HP"
 TONES = {67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4, 100.0, 103.5, 107.2, 110.9, 114.8,
          118.8, 123.0, 127.3, 131.8, 136.5, 141.3, 146.2, 151.4, 156.7, 159.8, 162.2, 165.5, 167.9, 171.3, 173.8,
          177.3, 179.9, 183.5, 186.2, 189.9, 192.8, 196.6, 199.5, 203.5, 206.5, 210.7, 218.1, 225.7, 229.1, 233.6,
@@ -150,7 +151,7 @@ def self_test_envelope(msg):
         assert set(msg["error"]) == {"code", "message"}, msg
         assert msg["error"]["code"] in ("NOT_INSTALLED", "PERMISSION_DENIED", "DEVICE_NOT_FOUND", "BUSY",
                                         "DISCONNECTED", "PARTIAL_READ", "INVALID_IMAGE", "UNSUPPORTED",
-                                        "CANCELLED", "INTERNAL"), msg
+                                        "CANCELLED", "INTERNAL", "WRONG_MODEL"), msg
 
 
 def check_profile_v2(test, profile):
@@ -219,8 +220,13 @@ class StaticSafetyTests(unittest.TestCase):
                 self.assertFalse(name == bad or name.startswith(bad + "."), "forbidden import %s" % name)
         attrs = {n.attr for n in ast.walk(self.tree) if isinstance(n, ast.Attribute)}
         names = {n.id for n in ast.walk(self.tree) if isinstance(n, ast.Name)}
-        for bad in ("sync_out", "upload", "system", "popen", "Popen", "exec", "execv", "spawn"):
+        for bad in ("upload", "system", "popen", "Popen", "exec", "execv", "spawn"):
             self.assertNotIn(bad, attrs, "forbidden attribute access .%s" % bad)
+        # The only radio upload is CHIRP's sync_out inside m_write_image (contract v4).
+        write_fn = next(n for n in ast.walk(self.tree) if isinstance(n, ast.FunctionDef) and n.name == "m_write_image")
+        inside = [n for n in ast.walk(write_fn) if isinstance(n, ast.Attribute) and n.attr == "sync_out"]
+        everywhere = [n for n in ast.walk(self.tree) if isinstance(n, ast.Attribute) and n.attr == "sync_out"]
+        self.assertEqual((len(inside), len(everywhere)), (1, 1), "sync_out only in m_write_image")
         for bad in ("eval", "exec", "compile"):
             self.assertNotIn(bad, names)
         self.assertNotIn("shell=True", WORKER.read_text())
@@ -235,17 +241,19 @@ class StaticSafetyTests(unittest.TestCase):
                 self.assertFalse(mod.startswith("chirp"), "module-level CHIRP import")
         self.assertTrue(guard_idx < next(i for i, n in enumerate(body) if isinstance(n, ast.ClassDef) and n.name == "Chirp"))
 
-    def test_methods_list_is_exactly_contract_v2_without_write(self):
+    def test_methods_list_is_exactly_contract_v4_with_one_write(self):
         assigned = next(n for n in self.tree.body if isinstance(n, ast.Assign)
                         and any(getattr(t, "id", "") == "METHODS" for t in n.targets))
         self.assertEqual(ast.literal_eval(assigned.value), METHODS)
-        for bad in ("write", "upload", "flash", "transmit", "sync_out"):
+        for bad in ("write", "upload", "flash", "flash_firmware", "transmit", "sync_out"):
             self.assertNotIn(bad, METHODS)
             self.assertFalse(any(isinstance(n, ast.FunctionDef) and n.name == "m_" + bad for n in ast.walk(self.tree)))
+        self.assertEqual([m for m in METHODS if "write" in m], ["write_image"])
 
-    def test_emulator_refuses_uploads(self):
+    def test_emulator_refuses_uploads_unless_a_test_enables_them(self):
         text = (HERE / "uv5r_emulator.py").read_text()
-        self.assertIn("never accepts writes", text)
+        self.assertIn("Uploads are refused (never acked) unless", text)
+        self.assertIn("accept_writes=False", text)
 
 
 @unittest.skipUnless(HAVE_SETUP, SKIP_MSG)
@@ -297,7 +305,7 @@ class WorkerTests(unittest.TestCase):
     # -- handshake & metadata -------------------------------------------------
     def test_hello_and_probe(self):
         hello, _ = self.s.ok("hello")
-        self.assertEqual(hello["contractVersion"], 2)
+        self.assertEqual(hello["contractVersion"], 4)
         self.assertEqual(hello["methods"], METHODS)
         self.assertEqual(hello["upstream"], {"name": "CHIRP", "version": COMMIT, "license": "GPL-3.0"})
         self.assertFalse(hello["simulated"])
@@ -740,4 +748,100 @@ class LiveDriversOfflineSweep(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE_SETUP, SKIP_MSG)
+class WriteAndModelCheckTests(unittest.TestCase):
+    """write_image and the wrong-model check over a real pty with the TEST-ONLY emulator.
+
+    CHIRP ships no BF-F8HP test image, so a synthetic one is made from CHIRP's public UV-5R
+    image with the firmware string a real BF-F8HP reports ("N5R340BF8HP-1", recorded in the
+    first supervised hardware test). CHIRP tells these models apart by that string.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="squawk-f8hp-")
+        raw = (IMAGES / "Baofeng_UV-5R.img").read_bytes()[:0x1948]
+        start, stop = 0x1838, 0x1846  # _fw_ver_file_start/_stop of the uv5r driver
+        f8hp = raw[:start] + b"N5R340BF8HP-1 " + raw[stop:]
+        cls.image = pathlib.Path(cls.tmp) / "synthetic-BF-F8HP.img"
+        cls.image.write_bytes(f8hp)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def setUp(self):
+        self.s = Session()
+
+    def tearDown(self):
+        self.s.close()
+
+    def read(self, port, model=F8HP, **extra):
+        return self.s.call("read_image", dict({"port": port, "expectedModel": model}, **extra), 60)
+
+    def candidate(self, base_b64):
+        dec = self.s.ok("decode", {"model": F8HP, "imageB64": base_b64})[0]
+        ch = next(c for c in dec["profile"]["channels"] if c["name"])
+        edited = dict(ch, name=(ch["name"][:5] + "ZQ")[:7])
+        return self.s.ok("encode", {"model": F8HP, "imageB64": base_b64, "set": [edited], "erase": []})[0]
+
+    def test_wrong_model_read_is_refused_unless_overridden(self):
+        with UV5REmulator(self.image) as emu:
+            msg, _ = self.read(emu.path, model=UV5R)
+            self.assertEqual(msg["error"]["code"], "WRONG_MODEL", msg)
+            self.assertIn("BF-F8HP", msg["error"]["message"])
+            msg, _ = self.read(emu.path, model=UV5R, allowModelMismatch=True)
+        self.assertTrue(msg["ok"], msg)
+        self.assertEqual(msg["result"]["identity"]["modelConflict"], [F8HP])
+        with UV5REmulator(self.image) as emu:
+            msg, _ = self.read(emu.path)
+        self.assertTrue(msg["ok"], msg)
+        self.assertIsNone(msg["result"]["identity"]["modelConflict"])
+
+    def test_decode_reports_a_model_conflict(self):
+        data = b64(self.image.read_bytes())
+        self.assertEqual(self.s.ok("decode", {"model": UV5R, "imageB64": data})[0]["modelConflict"], [F8HP])
+        self.assertIsNone(self.s.ok("decode", {"model": F8HP, "imageB64": data})[0]["modelConflict"])
+
+    def test_write_then_read_back_equals_the_candidate(self):
+        with UV5REmulator(self.image, accept_writes=True) as emu:
+            msg, _ = self.read(emu.path)
+            self.assertTrue(msg["ok"], msg)
+            base = base64.b64decode(msg["result"]["imageB64"])
+            enc = self.candidate(msg["result"]["imageB64"])
+            cand = base64.b64decode(enc["imageB64"])
+            self.assertNotEqual(cand, base)
+            res, events = self.s.call("write_image", {"port": emu.path, "expectedModel": F8HP, "imageB64": enc["imageB64"],
+                                                       "expectedSha256": sha(cand)}, 120)
+            self.assertTrue(res["ok"], res)
+            self.assertTrue(any((e.get("data") or {}).get("stage") == "writing" for e in events))
+            self.assertEqual(emu.image(), cand, "the radio now holds exactly the candidate")
+            back, _ = self.read(emu.path)
+        self.assertEqual(base64.b64decode(back["result"]["imageB64"]), cand)
+
+    def test_write_refusals_happen_before_the_port_is_opened(self):
+        data = self.image.read_bytes()
+        with UV5REmulator(self.image, accept_writes=True) as emu:
+            res, _ = self.s.call("write_image", {"port": emu.path, "expectedModel": UV5R, "imageB64": b64(data), "expectedSha256": sha(data)}, 60)
+            self.assertEqual(res["error"]["code"], "WRONG_MODEL")
+            res, _ = self.s.call("write_image", {"port": emu.path, "expectedModel": F8HP, "imageB64": b64(data), "expectedSha256": "0" * 64}, 60)
+            self.assertEqual(res["error"]["code"], "INVALID_IMAGE")
+            self.assertEqual((emu.blocks_served, emu.blocks_written), (0, 0), "the radio was never contacted")
+
+    def test_radio_that_refuses_uploads_reports_nothing_written(self):
+        data = self.image.read_bytes()
+        with UV5REmulator(self.image) as emu:  # accept_writes=False: blocks are never acked
+            res, _ = self.s.call("write_image", {"port": emu.path, "expectedModel": F8HP, "imageB64": b64(data), "expectedSha256": sha(data)}, 120)
+        self.assertEqual(res["error"]["code"], "DISCONNECTED")
+        self.assertIn("nothing was written", res["error"]["message"])
+
+    def test_cable_pull_mid_write_says_partly_written(self):
+        data = self.image.read_bytes()
+        with UV5REmulator(self.image, fault="pull-write", after=40, accept_writes=True) as emu:
+            res, _ = self.s.call("write_image", {"port": emu.path, "expectedModel": F8HP, "imageB64": b64(data), "expectedSha256": sha(data)}, 120)
+        self.assertEqual(res["error"]["code"], "DISCONNECTED")
+        self.assertIn("partly written", res["error"]["message"])
+        self.assertNotIn("/dev/", res["error"]["message"])
 

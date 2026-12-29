@@ -10,7 +10,9 @@
 use std::time::Duration;
 
 pub const USER_AGENT: &str = "Squawk/0.1 (local radio app; user-requested repeater list download)";
-const TIMEOUT: Duration = Duration::from_secs(20);
+/// The whole download, including the body: the free directory is about 10 MB (16 MiB at most),
+/// which needs about 90 s on a 1.5 Mbit/s connection.
+const TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SourceUrl { pub url: String, pub host: String }
@@ -69,7 +71,7 @@ pub fn fetch(src: &SourceUrl, max_bytes: usize) -> Result<Vec<u8>, FetchError> {
         .http_status_as_error(false)
         .build();
     let agent: ureq::Agent = config.into();
-    let mut resp = agent.get(&src.url).header("Accept", "text/csv, text/plain;q=0.9, */*;q=0.1").call().map_err(|e| FetchError::Network(e.to_string().chars().take(200).collect()))?;
+    let mut resp = agent.get(&src.url).header("Accept", "text/csv, application/json;q=0.9, text/plain;q=0.8, */*;q=0.1").call().map_err(|e| FetchError::Network(e.to_string().chars().take(200).collect()))?;
     let status = resp.status().as_u16();
     if (300..400).contains(&status) {
         let target = resp.headers().get("location").and_then(|v| v.to_str().ok()).and_then(|l| l.strip_prefix("https://").or_else(|| l.strip_prefix("http://")))

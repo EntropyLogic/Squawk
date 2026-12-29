@@ -15,6 +15,9 @@ Build a modern, free, GPLv3 open-source, **local-first** desktop app for analog 
 - Do not send USB/serial commands to a physical radio unless the user explicitly approves the exact target device, proposed diff, backup, and operation in the UI. The current starter has no such capability; leave hardware writes disabled until Phase 1/2 gates pass.
 - Do not let LLM responses run arbitrary executables or directly call USB, shell, network, or filesystem capabilities. Model output is untrusted and must be parsed against allowlisted typed tools.
 - Never infer a transmit frequency from a receive frequency, silently change a radio's identity, or silently reuse codeplug settings from a different hardware/firmware variant.
+  - **Owner-approved exception (ADR-008, 2026-11-23):** new channels on *amateur* frequencies default to transmitting, either simplex or on a repeater's input and access tone *as listed* in the user's repeater lists. The operator is responsible for their licence privileges.
+  - **Limits of the exception:** it is switchable in Settings. It never applies to non-amateur frequencies, and it never bypasses the write preview, typed approval or allowlist.
+  - **The assistant:** the model never supplies transmit values. For assistant proposals, the core adds them only from data: a listed repeater input, the reference list, or a frequency the user typed.
 - On all IO failures: do not retry writes automatically; preserve a rollback plan and user-visible diagnostic.
 - No cloud telemetry, tracking, scraping or remote AI dependencies by default.
 - Do not claim regulatory compliance. Help operators understand the restrictions, but never treat an AI-generated validation as legal permission to transmit.

@@ -2,6 +2,7 @@ pub mod adapters;
 pub mod agent;
 pub mod chirp;
 pub mod dmr;
+pub mod mesh;
 pub mod policy;
 pub mod profile;
 pub mod sdr;
@@ -26,8 +27,46 @@ pub const COMMANDS: &[&str] = &[
     "dmr_status", "dmr_models", "dmr_capabilities", "dmr_discover", "dmr_identify_codeplug", "dmr_import_codeplug", "dmr_read_radio", "dmr_cancel", "dmr_convert_preview",
     "write_preview", "write_approve", "write_execute",
     "agent_status", "agent_model_details", "agent_run", "agent_cancel", "agent_apply", "agent_reject", "agent_reset",
-    "sources_list", "sources_import_file", "sources_add_web", "sources_refresh", "sources_remove", "repeaters_search",
+    "sources_list", "sources_import_file", "sources_add_web", "sources_add_preset", "sources_refresh", "sources_remove", "repeaters_search", "repeaters_lookup",
     "sdr_status", "sdr_discover", "sdr_start", "sdr_tune", "sdr_gain", "sdr_demod", "sdr_record", "sdr_stop", "sdr_presets_list", "sdr_preset_save", "sdr_preset_delete",
+    "mesh_status", "mesh_discover", "mesh_connect", "mesh_disconnect", "mesh_conversations", "mesh_messages", "mesh_send", "mesh_queue", "mesh_resend", "mesh_read",
+    "mesh_draft", "mesh_nodes", "mesh_alias", "mesh_open_direct", "mesh_group_add", "mesh_invite", "mesh_invite_parse", "mesh_invite_join",
+    "mesh_config_plan", "mesh_config_apply", "mesh_backups", "mesh_restore_plan", "mesh_restore_apply",
+    "mesh_team_create", "mesh_teams", "mesh_team_link", "mesh_team_delete",
+];
+
+/// Squawk Messages commands (ADR-009) and what each does to the radio. A test requires every
+/// `mesh_*` command to be listed, and pins which ones transmit and which write the node's
+/// configuration. Transmissions happen only when the user presses Send or Retry; configuration
+/// writes only after the user approved the exact change.
+pub const MESSAGING: &[(&str, &str, &str)] = &[
+    ("mesh_status", "local", "reads the core's session and stored history"),
+    ("mesh_discover", "local", "lists serial ports in a short-lived worker; opens nothing"),
+    ("mesh_connect", "connect", "opens a session with one node (reads its identity, channels and node list)"),
+    ("mesh_disconnect", "connect", "closes the session"),
+    ("mesh_conversations", "local", "reads stored conversations"),
+    ("mesh_messages", "local", "reads stored messages"),
+    ("mesh_send", "transmit", "sends one message through the node; only when the user pressed Send"),
+    ("mesh_queue", "local", "saves a message to send later; nothing is transmitted"),
+    ("mesh_resend", "transmit", "sends a failed, unconfirmed or queued message again; only when the user pressed Retry or Send"),
+    ("mesh_read", "local", "marks a conversation read"),
+    ("mesh_draft", "local", "saves a draft"),
+    ("mesh_nodes", "local", "reads the stored node list"),
+    ("mesh_alias", "local", "saves the user's own name for a node"),
+    ("mesh_open_direct", "local", "finds or creates the conversation with a node"),
+    ("mesh_group_add", "configure", "writes a new group into an empty channel slot, after the user approved the exact change"),
+    ("mesh_invite", "local", "builds the invite link for a group (carries its key; never stored)"),
+    ("mesh_invite_parse", "local", "reads an invite link; the key stays in the worker"),
+    ("mesh_invite_join", "configure", "writes a group from an invite into an empty slot, after the user approved it"),
+    ("mesh_config_plan", "local", "shows the exact change a node-settings request would make; writes nothing"),
+    ("mesh_config_apply", "configure", "changes node settings the user approved (digest), after a backup; reads them back (ADR-010)"),
+    ("mesh_backups", "local", "lists node backup files by name"),
+    ("mesh_restore_plan", "local", "shows what restoring a backup would change; writes nothing"),
+    ("mesh_restore_apply", "configure", "restores a backup the user approved (digest), after a fresh backup; reads it back (ADR-010)"),
+    ("mesh_team_create", "local", "creates a team kit file on this computer (fresh keys); nothing is sent or written to a radio"),
+    ("mesh_teams", "local", "lists teams and the radios set up from them"),
+    ("mesh_team_link", "local", "builds a team's setup link for phones (carries its keys; never stored)"),
+    ("mesh_team_delete", "local", "deletes a team kit file and its roster; radios keep their settings"),
 ];
 
 /// Software-defined-radio commands (Phase 4, ADR-004), with why each is receive-only.
@@ -59,7 +98,7 @@ pub const HARDWARE_ADJACENT: &[(&str, &str)] = &[
     ("dmr_read_radio", "read-only dmrconf codeplug read (experimental, unverified on hardware); exact typed confirmation; port must come from the latest discovery"),
     ("write_preview", "builds an in-memory candidate image and stores the plan; no device IO"),
     ("write_approve", "records an in-core, single-use, expiring approval; no device IO"),
-    ("write_execute", "always refused with WRITE_DISABLED in Phases 1-2 (policy::tests, chirp and dmr services)"),
+    ("write_execute", "writes an approved plan only for models on policy::WRITE_ALLOWLIST (Baofeng BF-F8HP via CHIRP), after a fresh read matches the original backup; never retried; read-back verified; DMR always refused"),
 ];
 
 #[derive(Serialize)]
@@ -107,7 +146,8 @@ impl From<service::ServiceError> for CommandError {
 }
 
 pub struct AppState {
-    store: Result<Mutex<store::Store>, String>,
+    store: Result<std::sync::Arc<Mutex<store::Store>>, String>,
+    mesh: std::sync::Arc<mesh::MeshService>,
     chirp: chirp::ChirpService,
     dmr: dmr::DmrService,
     agent: agent::AgentService,
@@ -126,7 +166,10 @@ fn owner(adapter_id: &str) -> Result<Owner, CommandError> {
 
 impl AppState {
     fn store_mutex(&self) -> Result<&Mutex<store::Store>, CommandError> {
-        self.store.as_ref().map_err(|reason| CommandError::new("STORE_UNAVAILABLE", reason.clone()))
+        self.store.as_ref().map(|s| s.as_ref()).map_err(|reason| CommandError::new("STORE_UNAVAILABLE", reason.clone()))
+    }
+    fn store_arc(&self) -> Result<std::sync::Arc<Mutex<store::Store>>, CommandError> {
+        self.store.as_ref().cloned().map_err(|reason| CommandError::new("STORE_UNAVAILABLE", reason.clone()))
     }
     fn store(&self) -> Result<std::sync::MutexGuard<'_, store::Store>, CommandError> {
         self.store_mutex()?.lock().map_err(|_| CommandError::new("STORE_UNAVAILABLE", "store lock poisoned"))
@@ -143,7 +186,7 @@ fn native_status(state: State<'_, AppState>) -> NativeStatus {
     NativeStatus {
         app: "Squawk",
         version: env!("CARGO_PKG_VERSION"),
-        hardware_writes_enabled: policy::HARDWARE_WRITES_ENABLED,
+        hardware_writes_enabled: policy::any_writes_enabled(),
         driver_backends_connected: false,
         storage: if state.store.is_ok() { "sqlite" } else { "unavailable" },
         message: "Native shell initialized. Radio writes are disabled; CHIRP and QDMR reads are experimental and unverified on hardware. The assistant runs only on local Ollama models and can only propose drafts.",
@@ -208,9 +251,9 @@ async fn chirp_identify_image(state: State<'_, AppState>, image_b64: String) -> 
 }
 
 #[tauri::command]
-async fn chirp_import_image(state: State<'_, AppState>, image_b64: String, model: String) -> Result<chirp::ImportResult, CommandError> {
+async fn chirp_import_image(state: State<'_, AppState>, image_b64: String, model: String, allow_model_mismatch: Option<bool>) -> Result<chirp::ImportResult, CommandError> {
     let bytes = decode_b64(&image_b64)?;
-    Ok(state.chirp.import_image(state.store_mutex()?, &bytes, &model).await?)
+    Ok(state.chirp.import_image_with(state.store_mutex()?, &bytes, &model, allow_model_mismatch == Some(true)).await?)
 }
 
 #[derive(Clone, Serialize)]
@@ -218,11 +261,11 @@ async fn chirp_import_image(state: State<'_, AppState>, image_b64: String, model
 struct ProgressPayload { done: u64, total: u64, stage: String }
 
 #[tauri::command]
-async fn chirp_read_radio(app: tauri::AppHandle, state: State<'_, AppState>, port: String, model: String, confirmation: String) -> Result<chirp::ImportResult, CommandError> {
+async fn chirp_read_radio(app: tauri::AppHandle, state: State<'_, AppState>, port: String, model: String, confirmation: String, allow_model_mismatch: Option<bool>) -> Result<chirp::ImportResult, CommandError> {
     let mut on_progress = |e: adapters::protocol::AdapterEvent| {
         if let adapters::protocol::AdapterEvent::Progress { done, total, stage } = e { let _ = app.emit("chirp-progress", ProgressPayload { done, total, stage }); }
     };
-    Ok(state.chirp.read_radio(state.store_mutex()?, &port, &model, &confirmation, &mut on_progress).await?)
+    Ok(state.chirp.read_radio_with(state.store_mutex()?, &port, &model, &confirmation, allow_model_mismatch == Some(true), &mut on_progress).await?)
 }
 
 #[tauri::command]
@@ -277,8 +320,8 @@ async fn agent_model_details(state: State<'_, AppState>, model: String) -> Resul
 
 /// Runs one assistant request. Never changes the profile: proposals come back as a plan.
 #[tauri::command]
-async fn agent_run(state: State<'_, AppState>, profile_id: String, model: String, message: String) -> Result<agent::AgentTurn, CommandError> {
-    Ok(state.agent.run(state.store_mutex()?, &profile_id, &model, &message).await?)
+async fn agent_run(state: State<'_, AppState>, profile_id: String, model: String, message: String, context: Option<agent::UiContext>) -> Result<agent::AgentTurn, CommandError> {
+    Ok(state.agent.run_with_context(state.store_mutex()?, &profile_id, &model, &message, context.as_ref()).await?)
 }
 
 #[tauri::command]
@@ -311,9 +354,16 @@ fn sources_add_web(state: State<'_, AppState>, name: String, url: String, licenc
     Ok(sources::add_url(state.store_mutex()?, &name, &url, &licence_note, acknowledged)?)
 }
 
-/// The only network command (see NETWORK): the user pressed Refresh on a web source.
+/// The only network command (see NETWORK): the user pressed Refresh or Download on a web
+/// source, or Squawk's first start downloads the built-in free directory (ADR-007, amended).
 #[tauri::command]
 async fn sources_refresh(state: State<'_, AppState>, source_id: String) -> Result<sources::ImportOutcome, CommandError> { Ok(sources::refresh(state.store_mutex()?, &source_id).await?) }
+
+/// Records a built-in source (e.g. the HearHam directory). Downloads nothing; see sources_refresh.
+#[tauri::command]
+fn sources_add_preset(state: State<'_, AppState>, preset: String, acknowledged: bool) -> Result<store::repeaters::SourceMeta, CommandError> {
+    Ok(sources::add_preset(state.store_mutex()?, &preset, acknowledged)?)
+}
 
 #[tauri::command]
 fn sources_remove(state: State<'_, AppState>, source_id: String) -> Result<(), CommandError> { Ok(sources::remove(state.store_mutex()?, &source_id)?) }
@@ -322,6 +372,124 @@ fn sources_remove(state: State<'_, AppState>, source_id: String) -> Result<(), C
 fn repeaters_search(state: State<'_, AppState>, query: Option<String>, band: Option<String>, mode: Option<String>, limit: Option<u32>) -> Result<Vec<store::repeaters::RepeaterHit>, CommandError> {
     Ok(sources::search(state.store_mutex()?, query.as_deref(), band.as_deref(), mode.as_deref(), limit.unwrap_or(50).clamp(1, 200) as usize)?)
 }
+
+/// The library's add-channel search (local lists only). Async so a near search over the
+/// whole directory runs off the main thread.
+#[tauri::command]
+async fn repeaters_lookup(state: State<'_, AppState>, query: Option<String>, near: Option<String>, radius_km: Option<f64>, band: Option<String>, limit: Option<u32>) -> Result<sources::Lookup, CommandError> {
+    Ok(sources::lookup(state.store_mutex()?, query.as_deref(), near.as_deref(), radius_km.unwrap_or(40.0), band.as_deref(), limit.unwrap_or(60) as usize)?)
+}
+
+// ---- Squawk Messages (ADR-009): Meshtastic ----
+
+fn mesh_sink(app: &tauri::AppHandle) -> mesh::Sink {
+    let app = app.clone();
+    std::sync::Arc::new(move |e: mesh::MeshUiEvent| { let _ = app.emit("mesh-event", &e); })
+}
+
+#[tauri::command]
+async fn mesh_status(state: State<'_, AppState>) -> Result<mesh::MeshStatus, CommandError> { Ok(state.mesh.status(state.store_mutex()?).await?) }
+
+#[tauri::command]
+async fn mesh_discover(state: State<'_, AppState>) -> Result<Vec<mesh::PortInfo>, CommandError> { Ok(state.mesh.discover().await?) }
+
+#[tauri::command]
+async fn mesh_connect(app: tauri::AppHandle, state: State<'_, AppState>, transport: String, port: Option<String>) -> Result<mesh::MeshStatus, CommandError> {
+    Ok(state.mesh.connect(state.store_arc()?, &transport, port.as_deref(), mesh_sink(&app)).await?)
+}
+
+#[tauri::command]
+async fn mesh_disconnect(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), CommandError> { Ok(state.mesh.disconnect(state.store_mutex()?, mesh_sink(&app)).await?) }
+
+#[tauri::command]
+async fn mesh_conversations(state: State<'_, AppState>) -> Result<Vec<store::mesh::Conversation>, CommandError> { Ok(state.mesh.conversations(state.store_mutex()?).await?) }
+
+#[tauri::command]
+fn mesh_messages(state: State<'_, AppState>, conversation_id: String) -> Result<Vec<store::mesh::Message>, CommandError> { Ok(state.store()?.mesh_messages(&conversation_id, 500)?) }
+
+/// Transmits (see MESSAGING): the user pressed Send.
+#[tauri::command]
+async fn mesh_send(state: State<'_, AppState>, conversation_id: String, text: String) -> Result<store::mesh::Message, CommandError> {
+    Ok(state.mesh.send(state.store_mutex()?, &conversation_id, &text).await?)
+}
+
+#[tauri::command]
+fn mesh_queue(state: State<'_, AppState>, conversation_id: String, text: String) -> Result<store::mesh::Message, CommandError> {
+    Ok(state.mesh.queue(state.store_mutex()?, &conversation_id, &text)?)
+}
+
+/// Transmits (see MESSAGING): the user pressed Retry, or Send on a queued message.
+#[tauri::command]
+async fn mesh_resend(state: State<'_, AppState>, message_id: String) -> Result<store::mesh::Message, CommandError> {
+    Ok(state.mesh.resend(state.store_mutex()?, &message_id).await?)
+}
+
+#[tauri::command]
+fn mesh_read(state: State<'_, AppState>, conversation_id: String) -> Result<(), CommandError> { Ok(state.store()?.mesh_mark_read(&conversation_id)?) }
+
+#[tauri::command]
+fn mesh_draft(state: State<'_, AppState>, conversation_id: String, text: Option<String>) -> Result<(), CommandError> { Ok(state.store()?.mesh_save_draft(&conversation_id, text.as_deref())?) }
+
+#[tauri::command]
+async fn mesh_nodes(state: State<'_, AppState>) -> Result<Vec<store::mesh::MeshNode>, CommandError> { Ok(state.mesh.nodes(state.store_mutex()?).await?) }
+
+#[tauri::command]
+async fn mesh_alias(state: State<'_, AppState>, num: i64, alias: Option<String>) -> Result<(), CommandError> { Ok(state.mesh.set_alias(state.store_mutex()?, num, alias.as_deref()).await?) }
+
+#[tauri::command]
+async fn mesh_open_direct(state: State<'_, AppState>, num: i64) -> Result<String, CommandError> { Ok(state.mesh.open_direct(state.store_mutex()?, num).await?) }
+
+/// Writes the node's configuration (see MESSAGING), after the user approved this exact change.
+#[tauri::command]
+async fn mesh_group_add(app: tauri::AppHandle, state: State<'_, AppState>, device_id: String, index: i64, name: String, privacy: String) -> Result<store::mesh::MeshChannel, CommandError> {
+    Ok(state.mesh.add_group(state.store_mutex()?, &device_id, index, &name, &privacy, &mesh_sink(&app)).await?)
+}
+
+#[tauri::command]
+async fn mesh_invite(state: State<'_, AppState>, index: i64) -> Result<mesh::InviteLink, CommandError> { Ok(state.mesh.invite(state.store_mutex()?, index).await?) }
+
+#[tauri::command]
+async fn mesh_invite_parse(state: State<'_, AppState>, url: String) -> Result<mesh::InvitePreview, CommandError> { Ok(state.mesh.parse_invite(&url).await?) }
+
+/// Writes the node's configuration (see MESSAGING), after the user approved it.
+#[tauri::command]
+async fn mesh_invite_join(app: tauri::AppHandle, state: State<'_, AppState>, device_id: String, token: String, channel: i64, index: i64) -> Result<store::mesh::MeshChannel, CommandError> {
+    Ok(state.mesh.join_invite(state.store_mutex()?, &device_id, &token, channel, index, &mesh_sink(&app)).await?)
+}
+
+#[tauri::command]
+async fn mesh_config_plan(state: State<'_, AppState>, request: mesh::settings::ConfigRequest) -> Result<mesh::settings::ConfigPlan, CommandError> { Ok(state.mesh.config_plan(&request).await?) }
+
+/// Changes the node's settings (see MESSAGING): only the plan the user approved (its digest), after a backup.
+#[tauri::command]
+async fn mesh_config_apply(app: tauri::AppHandle, state: State<'_, AppState>, device_id: String, request: mesh::settings::ConfigRequest, digest: String) -> Result<mesh::settings::ApplyOutcome, CommandError> {
+    Ok(state.mesh.config_apply(state.store_mutex()?, &device_id, &request, &digest, &mesh_sink(&app)).await?)
+}
+
+#[tauri::command]
+fn mesh_backups(state: State<'_, AppState>) -> Result<Vec<mesh::settings::BackupInfo>, CommandError> { Ok(state.mesh.backups()?) }
+
+#[tauri::command]
+async fn mesh_restore_plan(state: State<'_, AppState>, file: String) -> Result<mesh::settings::ConfigPlan, CommandError> { Ok(state.mesh.restore_plan(&file).await?) }
+
+/// Restores a node backup (see MESSAGING): only the plan the user approved (its digest), after a fresh backup.
+#[tauri::command]
+async fn mesh_restore_apply(app: tauri::AppHandle, state: State<'_, AppState>, device_id: String, file: String, digest: String) -> Result<mesh::settings::ApplyOutcome, CommandError> {
+    Ok(state.mesh.restore_apply(state.store_mutex()?, &device_id, &file, &digest, &mesh_sink(&app)).await?)
+}
+
+#[tauri::command]
+async fn mesh_team_create(state: State<'_, AppState>, spec: mesh::team::TeamSpec) -> Result<mesh::team::TeamInfo, CommandError> { Ok(state.mesh.team_create(state.store_mutex()?, &spec).await?) }
+
+#[tauri::command]
+fn mesh_teams(state: State<'_, AppState>) -> Result<Vec<mesh::team::TeamInfo>, CommandError> { Ok(state.mesh.teams(state.store_mutex()?)?) }
+
+/// The team's setup link for phones. It carries the team's keys: returned, never stored.
+#[tauri::command]
+async fn mesh_team_link(state: State<'_, AppState>, file: String) -> Result<mesh::team::TeamLink, CommandError> { Ok(state.mesh.team_link(state.store_mutex()?, &file).await?) }
+
+#[tauri::command]
+fn mesh_team_delete(state: State<'_, AppState>, file: String) -> Result<(), CommandError> { Ok(state.mesh.team_delete(state.store_mutex()?, &file)?) }
 
 // ---- SDR receiver (Phase 4, ADR-004): receive only ----
 
@@ -400,13 +568,21 @@ fn write_approve(state: State<'_, AppState>, plan_id: String, confirmation: Stri
     })
 }
 
+/// Writes an approved plan (allowlisted models only; see policy.rs and chirp.rs `execute`).
 #[tauri::command]
-fn write_execute(state: State<'_, AppState>, plan_id: String) -> Result<(), CommandError> {
+async fn write_execute(app: tauri::AppHandle, state: State<'_, AppState>, plan_id: String, port: String) -> Result<chirp::WriteOutcome, CommandError> {
     match plan_owner(&state, &plan_id)? {
-        Owner::Chirp => state.chirp.execute(state.store_mutex()?, &plan_id)?,
-        Owner::Dmr => state.dmr.execute(state.store_mutex()?, &plan_id)?,
+        Owner::Chirp => {
+            let mut on_progress = |e: adapters::protocol::AdapterEvent| {
+                if let adapters::protocol::AdapterEvent::Progress { done, total, stage } = e { let _ = app.emit("chirp-progress", ProgressPayload { done, total, stage }); }
+            };
+            Ok(state.chirp.execute(state.store_mutex()?, &plan_id, &port, &mut on_progress).await?)
+        }
+        Owner::Dmr => {
+            state.dmr.execute(state.store_mutex()?, &plan_id)?;
+            Err(CommandError::new("WRITE_DISABLED", "DMR codeplug writes are not available"))
+        }
     }
-    Ok(())
 }
 
 fn open_store(app: &tauri::App) -> Result<store::Store, String> {
@@ -427,7 +603,10 @@ pub fn run() {
             if let Err(reason) = &store { eprintln!("squawk: local store unavailable: {reason}"); }
             let recordings = app.path().app_data_dir().ok().map(|d| d.join("recordings"));
             let sdr = std::sync::Arc::new(sdr::service::SdrService::new(sdr::service::Launcher::current_exe(), recordings));
-            app.manage(AppState { store: store.map(Mutex::new), chirp: chirp::ChirpService::new(chirp::ChirpConfig::resolve()), dmr: dmr::DmrService::new(dmr::QdmrConfig::resolve()),
+            let data = app.path().app_data_dir().ok();
+            let mesh_cfg = mesh::MeshConfig { backup_dir: data.as_ref().map(|d| d.join("backups").join("meshtastic")), teams_dir: data.as_ref().map(|d| d.join("meshtastic-teams")),
+                ..mesh::MeshConfig::resolve() };
+            app.manage(AppState { store: store.map(|s| std::sync::Arc::new(Mutex::new(s))), mesh: std::sync::Arc::new(mesh::MeshService::new(mesh_cfg)), chirp: chirp::ChirpService::new(chirp::ChirpConfig::resolve()), dmr: dmr::DmrService::new(dmr::QdmrConfig::resolve()),
                 agent: agent::AgentService::new(agent::ollama::Ollama::from_env(), agent::AgentConfig::default()), sdr });
             Ok(())
         })
@@ -438,8 +617,12 @@ pub fn run() {
             dmr_status, dmr_models, dmr_capabilities, dmr_discover, dmr_identify_codeplug, dmr_import_codeplug, dmr_read_radio, dmr_cancel, dmr_convert_preview,
             write_preview, write_approve, write_execute,
             agent_status, agent_model_details, agent_run, agent_cancel, agent_apply, agent_reject, agent_reset,
-            sources_list, sources_import_file, sources_add_web, sources_refresh, sources_remove, repeaters_search,
-            sdr_status, sdr_discover, sdr_start, sdr_tune, sdr_gain, sdr_demod, sdr_record, sdr_stop, sdr_presets_list, sdr_preset_save, sdr_preset_delete
+            sources_list, sources_import_file, sources_add_web, sources_add_preset, sources_refresh, sources_remove, repeaters_search, repeaters_lookup,
+            sdr_status, sdr_discover, sdr_start, sdr_tune, sdr_gain, sdr_demod, sdr_record, sdr_stop, sdr_presets_list, sdr_preset_save, sdr_preset_delete,
+            mesh_status, mesh_discover, mesh_connect, mesh_disconnect, mesh_conversations, mesh_messages, mesh_send, mesh_queue, mesh_resend, mesh_read,
+            mesh_draft, mesh_nodes, mesh_alias, mesh_open_direct, mesh_group_add, mesh_invite, mesh_invite_parse, mesh_invite_join,
+            mesh_config_plan, mesh_config_apply, mesh_backups, mesh_restore_plan, mesh_restore_apply,
+            mesh_team_create, mesh_teams, mesh_team_link, mesh_team_delete
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Squawk desktop application");
@@ -511,5 +694,11 @@ mod tests {
             if text.contains("TcpStream::connect") { assert_eq!(rel, "agent/ollama.rs", "{rel} opens sockets"); }
         }
         assert_eq!(super::NETWORK.iter().map(|(c, _)| *c).collect::<Vec<_>>(), ["sources_refresh"]);
+        let mesh: Vec<&str> = super::COMMANDS.iter().copied().filter(|c| c.starts_with("mesh_")).collect();
+        assert_eq!(mesh, super::MESSAGING.iter().map(|(c, _, _)| *c).collect::<Vec<_>>(), "every mesh_* command is listed in MESSAGING, in order");
+        let of = |kind: &str| super::MESSAGING.iter().filter(|(_, k, _)| *k == kind).map(|(c, _, _)| *c).collect::<Vec<_>>();
+        assert_eq!(of("transmit"), ["mesh_send", "mesh_resend"], "only Send and Retry transmit");
+        assert_eq!(of("configure"), ["mesh_group_add", "mesh_invite_join", "mesh_config_apply", "mesh_restore_apply"], "only approved changes write the node");
+        assert!(super::MESSAGING.iter().all(|(_, k, _)| ["local", "connect", "transmit", "configure"].contains(k)));
     }
 }
